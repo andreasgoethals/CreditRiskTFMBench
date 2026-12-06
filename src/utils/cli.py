@@ -419,6 +419,30 @@ def _sweep_points(experiment: str, config: dict, cell: dict, *, archived: bool =
     return [{"name": build_method_name(method, {"HPO": tune}), "tune": tune, "row_limit": base_row, "sampling": base_sampling}]
 
 
+def _fit_point(config: dict, cell: dict, point: dict, *, verbose: bool = False,
+               only_fold: Optional[int] = None) -> dict:
+    """Fit the selected outer folds using the frozen settings of a planned point."""
+    return run_talent_method(
+        task=cell["task"], dataset=cell["dataset"], method=cell["method"],
+        test_size=config["split"]["test_size"],
+        val_size=config["split"]["val_size"],
+        cv_splits=config["split"]["cv_splits"],
+        seed=config["split"]["seed"],
+        row_limit=point.get("row_limit"),
+        sampling=point.get("sampling"),
+        max_epoch=config["training"]["max_epochs"],
+        batch_size=config["training"]["batch_size"],
+        tune=point.get("tune", False),
+        n_trials=config["tuning"]["n_trials"] if point.get("tune") else 1,
+        early_stopping=config["training"]["early_stopping"],
+        early_stopping_patience=config["training"]["early_stopping_patience"],
+        seed_num=config["training"].get("seed_num", 1),
+        inference_batch_size=point.get("inference_batch_size"),
+        verbose=verbose,
+        only_fold=only_fold,
+    )
+
+
 def _run_one_point(
     experiment: str, config: dict, cell: dict, point: dict, results_root: Path,
     *, verbose: bool = False, shard: Optional[str] = None,
@@ -483,24 +507,7 @@ def _run_one_point(
 
     console.print(f"  [bold]run[/bold]  {task}/{dataset}/{name}")
     try:
-        fold_results = run_talent_method(
-            task=task, dataset=dataset, method=method,
-            test_size=config["split"]["test_size"],
-            val_size=config["split"]["val_size"],
-            cv_splits=cv,
-            seed=config["split"]["seed"],
-            row_limit=point.get("row_limit"),
-            sampling=point.get("sampling"),
-            max_epoch=config["training"]["max_epochs"],
-            batch_size=config["training"]["batch_size"],
-            tune=point.get("tune", False),
-            n_trials=config["tuning"]["n_trials"] if point.get("tune") else 1,
-            early_stopping=config["training"]["early_stopping"],
-            early_stopping_patience=config["training"]["early_stopping_patience"],
-            seed_num=config["training"].get("seed_num", 1),
-            inference_batch_size=point.get("inference_batch_size"),
-            verbose=verbose,
-        )
+        fold_results = _fit_point(config, cell, point, verbose=verbose)
         if revision:
             verify_revision_inputs(results_root, experiment, task, dataset, config)
         if packed:
