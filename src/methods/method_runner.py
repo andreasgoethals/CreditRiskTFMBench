@@ -631,6 +631,7 @@ def run_talent_method(
     model_config: Optional[dict] = None,
     fit_config: Optional[dict] = None,
     config_base_dir: Optional[Path] = None,
+    only_fold: Optional[int] = None,
     verbose: bool = False,
     clean_temp_dir: bool = True,
     inference_batch_size: Optional[int] = None,
@@ -687,6 +688,11 @@ def run_talent_method(
         train_row_limit=train_row_limit,
         sampling=sampling,
     )
+
+    if only_fold is not None:
+        if type(only_fold) is not int or only_fold not in folds:
+            raise ValueError(f"Unknown outer fold {only_fold!r}. Available folds: {sorted(folds)}")
+        folds = {only_fold: folds[only_fold]}
 
     # ``config_base_dir`` is kept on the signature for backwards
     # compatibility (older callers passed it in) but is unused now -- we
