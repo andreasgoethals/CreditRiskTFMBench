@@ -3872,7 +3872,7 @@ def _fold_costs(panel):
 
 
 def _timing_phases(df: pd.DataFrame, keys=("fit_time", "predict_time", "hpo_time")) -> pd.DataFrame:
-    """Restrict time comparisons to instrumented foundation and reference models."""
+    """Keep native timing for foundation models, boosted trees and the linear baselines."""
     phases = pd.DataFrame(index=df.index)
     measured = df.get("timing_source", pd.Series("", index=df.index)).eq("talent_phases")
     methods = df["method"]
@@ -3882,7 +3882,7 @@ def _timing_phases(df: pd.DataFrame, keys=("fit_time", "predict_time", "hpo_time
     if task is not None:
         logistic &= task.str.lower().eq("pd")
         linear &= task.str.lower().eq("lgd")
-    measured &= methods.map(_method_class).eq(FOUNDATION) | methods.eq("catboost") | logistic | linear
+    measured &= methods.map(_method_class).isin((FOUNDATION, BOOSTING)) | logistic | linear
     for key in keys:
         column = key if key in df else key + "_mean"
         values = pd.to_numeric(df.get(column, pd.Series(np.nan, index=df.index)), errors="coerce")

@@ -7,9 +7,11 @@ experiment1:
     causilo_v1_0: new
     exaone_tabular: new
     kumo_tabular: new
+    lightgbm: new
     limix_v2_1016: new
     mitra_v2: new
     tabldm: new
     tabpfn_v3_5: new
+    xgboost: new
 experiment2: {source: new, protocol: fixed_context}
 experiment3: {source: new, protocol: fixed_prevalence}
