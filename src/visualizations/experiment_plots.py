@@ -111,7 +111,7 @@ def _vbar_figsize(n: int) -> Tuple[float, float]:
     compute bar / compute box). Width grows with the method count so the slanted
     labels never collide; height is fixed, so all such charts of the same method
     set are byte-for-byte identical and scale the same way in the paper."""
-    return (round(min(0.50 * n + 4.0, 19.0), 2), 6.0)
+    return (round(min(0.27 * n + 2.4, 13.0), 2), 4.9)
 
 
 def _hbar_figsize(n: int) -> Tuple[float, float]:
@@ -160,36 +160,44 @@ NOTABLE_METHODS = {
     "NaiveBayes", "ftt", "FTTransformer", "resnet", "tabnet", "node",
 }
 
-# Fixed method -> colour map for the SWEEP curves (Experiments 2 & 3), matching
-# the tab10 order used by the existing per-dataset sweep plots. Keeping this
-# map explicit means adding CatBoost later will not shift the colours of the
-# four methods that are already in the notebooks.
-SWEEP_METHOD_COLORS = {
-    "LogReg":           "#1f77b4",   # tab10 blue
-    "LinearRegression": "#1f77b4",   # tab10 blue
-    "tabicl_v2":        "#ff7f0e",   # tab10 orange
-    "tabpfn_v3_5":      "#00876c",
-    "tabpfn_v3":        "#2ca02c",   # tab10 green
-    "xgboost":          "#d62728",   # tab10 red
-    "catboost":         "#9467bd",   # tab10 purple
+# One colour code for every figure that names a handful of methods (learning
+# and prevalence curves, calibration, prediction densities, Bayesian and cost
+# panels). The hue always gives the model CLASS, exactly as in the many-method
+# bar charts: foundation models blue, gradient boosting orange, deep networks
+# green, the regression baseline grey. Within a class, members get distinct
+# shades in a fixed preference order, so the same model has the same colour in
+# every notebook.
+CLASS_SHADES = {
+    FOUNDATION: ("#0B3C78", "#8E44AD", "#29A3C9", "#5B7FD6", "#B39DDB"),
+    BOOSTING: ("#E69F00", "#B5651D", "#F4C266"),
+    DEEP: ("#009E73", "#4DC4A0", "#00664A"),
+    "Classical ML": ("#4D4D4D", "#8C8C8C", "#B3B3B3"),
 }
-# Remaining tab10 colours cycled for any method not pinned above.
-_SWEEP_FALLBACK_COLORS = [
-    "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf", "#000000"
-]
+_SHADE_PREFERENCE = (
+    "tabpfn_v3_5", "tabicl_v2", "tabpfn_v3", "causilo", "tabpfn_v2_5", "tabdpt",
+    "catboost", "xgboost", "lightgbm", "LogReg", "LinearRegression",
+)
+#: Task colours: PD light blue, LGD dark orange (data exploration, overviews).
+TASK_COLORS = {"pd": "#2B7BBA", "lgd": "#D55E00"}
 
 
 def _sweep_colors(methods) -> dict:
-    """Colour per sweep method: the fixed map first, then the fallback cycle
-    for anything unmapped (deterministic in ``methods`` order)."""
-    out, i = {}, 0
-    for m in methods:
-        if m in SWEEP_METHOD_COLORS:
-            out[m] = SWEEP_METHOD_COLORS[m]
-        else:
-            out[m] = _SWEEP_FALLBACK_COLORS[i % len(_SWEEP_FALLBACK_COLORS)]
-            i += 1
-    return out
+    """Class-coded colour per method; shades separate members of one class.
+
+    Shades are assigned in a fixed preference order rather than call order,
+    so a method keeps its colour wherever it appears with the same peers.
+    """
+    methods = list(dict.fromkeys(methods))
+    rank = {m: i for i, m in enumerate(_SHADE_PREFERENCE)}
+    ordered = sorted(methods, key=lambda m: (rank.get(m, len(rank)), str(m)))
+    used: Dict[str, int] = {}
+    out = {}
+    for m in ordered:
+        cls = _method_class(m)
+        shades = CLASS_SHADES.get(cls, CLASS_SHADES["Classical ML"])
+        out[m] = shades[used.get(cls, 0) % len(shades)]
+        used[cls] = used.get(cls, 0) + 1
+    return {m: out[m] for m in methods}
 
 
 def apply_style(rc: Optional[dict] = None, sns_style: str = "whitegrid") -> None:
@@ -260,8 +268,8 @@ def method_class_legend(ax, methods, *, loc: Optional[str] = None,
     else:
         loc = loc or "best"
         ncol = ncol or 1
-    legend = ax.legend(handles=handles, loc=loc, ncol=ncol,
-                       fontsize=LEGEND_FS, framealpha=0.92, **legend_kw)
+    legend_kw.setdefault("fontsize", LEGEND_FS)
+    legend = ax.legend(handles=handles, loc=loc, ncol=ncol, framealpha=0.92, **legend_kw)
     if above and ax.get_title():
         # Lift a title that was set BEFORE the legend clear of the strip.
         title = ax.title
@@ -632,18 +640,27 @@ def _method_bar(
     n = len(names)
     values = series.to_numpy(dtype=float)
     fig, ax = plt.subplots(figsize=figsize or _vbar_figsize(n))
-    ax.bar(range(n), values, color=method_class_colors(names), edgecolor="black", linewidth=EDGE_LW)
+    ax.bar(range(n), values, width=.74, color=method_class_colors(names), edgecolor="black",
+           linewidth=.5)
     if value_fmt is None:
         value_fmt = "{:.3f}" if np.max(np.abs(values)) < 10 else "{:.1f}"
+    # Diagonal value labels, anchored at the bar top: easy to read, and parallel
+    # neighbours never touch even with 40 bars.
+    diagonal = n > 12
     for i, value in enumerate(values):
-        ax.annotate(value_fmt.format(value), (i, value), xytext=(0, 4), textcoords="offset points",
-                    ha="center", va="bottom", fontsize=VALUE_FS, fontweight="bold", rotation=45)
+        text = value_fmt.format(value)
+        if text.startswith("0."):
+            text = text[1:]
+        ax.annotate(text, (i, value), xytext=(-1.5, 3) if diagonal else (0, 3), textcoords="offset points",
+                    ha="left" if diagonal else "center", va="bottom", fontsize=8.5 if diagonal else 10,
+                    color="#262626", rotation=45 if diagonal else 0, rotation_mode="anchor")
+    headroom = .2 if diagonal else .16
     if y_floor is None:
-        ax.margins(y=.16)
+        ax.margins(y=headroom)
     else:
         lower = min(y_floor, values.min())
         upper = max(0, values.max())
-        ax.set_ylim(lower, upper + .18 * max(upper - lower, 1e-6))
+        ax.set_ylim(lower, upper + headroom * max(upper - lower, 1e-6))
     ax.set_xticks(range(n))
     ax.set_xticklabels(names)
     # Trim the dead space before the first bar and after the last one.
@@ -652,13 +669,20 @@ def _method_bar(
     # axis. Half a bar plus a hair is all that's needed for the bar edges.
     ax.set_xlim(-0.6, n - 0.4)
     _style_method_axis(ax)
-    ax.set_ylabel(ylabel, fontsize=LABEL_FS, fontweight="bold")
+    ax.tick_params(axis="x", labelsize=10 if n > 20 else TICK_FS, length=0)
+    ax.tick_params(axis="y", labelsize=10)
+    for label in ax.get_xticklabels():
+        label.set_rotation(60)
+        label.set_rotation_mode("anchor")
+    ax.grid(axis="x", visible=False)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_ylabel(ylabel, fontsize=12, fontweight="bold")
     # Model-class legend: a horizontal strip CENTRED above the axes, with the
     # title padded to clear it. Inside the axes it covered the tallest bars and
     # their value labels (both on the left after the best-first sort).
-    method_class_legend(ax, names)
-    ax.set_title(title, fontsize=TITLE_FS, fontweight="bold",
-                 pad=CLASS_LEGEND_TITLE_PAD if ax.get_legend() is not None else 6)
+    method_class_legend(ax, names, fontsize=10, handlelength=1.4, columnspacing=1.4)
+    ax.set_title(title, fontsize=14, fontweight="bold",
+                 pad=22 if ax.get_legend() is not None else 6)
     plt.tight_layout()
     return _save(fig, out_dir, stem)
 
@@ -1163,7 +1187,7 @@ def selected_method_calibration_summary(
         _color_foundation_ticks(ax, axis="x")
         ax.grid(True, axis="y", alpha=0.25)
     fig.suptitle(
-        f"{task_name}: observed versus predicted values across datasets",
+        f"{task_name} · Observed and predicted {'default rates' if task.lower() == 'pd' else 'LGD'} across datasets",
         fontsize=TITLE_FS, fontweight="bold",
     )
     fig.tight_layout(rect=(0, 0, 1, 0.95))
@@ -1677,10 +1701,7 @@ def per_dataset_prediction_density(
                             lw=1.2, edgecolor=color, ls=ls, zorder=2 + int(cls))
                         ax.axhline(base, color="0.6", lw=0.8, zorder=1)
                     ax.set_yticks([0.0, _RIDGE_SEPARATION])
-                    # "0 (no default)" / "1 (default)" spelled out cost a wide
-                    # left margin on all 24 panels; the axis label says
-                    # "actual outcome", so the bare indicator is unambiguous.
-                    ax.set_yticklabels(["0", "1"])
+                    ax.set_yticklabels(["No default", "Default"] if c == 0 else ["", ""])
                     margin = _RIDGE_MARGIN_FRAC * _RIDGE_SEPARATION
                     ax.set_ylim(
                         -margin,
@@ -1732,22 +1753,18 @@ def per_dataset_prediction_density(
                                  color="crimson" if method in _foundation_methods() else "black")
                 if c == 0:
                     ax.set_ylabel(textwrap.fill(_ds_name(dataset), 18), fontsize=tick_fs,
-                                  rotation=0, ha="right", va="center", fontweight="bold")
-        ylabel = "Actual outcome" if is_binary else f"Actual {quantity} (%)"
+                                  rotation=0, ha="right", va="center", fontweight="bold",
+                                  labelpad=16 if is_binary else 4)
+        ylabel = "Realised outcome" if is_binary else f"Realised {quantity} (%)"
         fig.supylabel(ylabel, fontsize=tick_fs, fontweight="bold", x=0.01)
         fig.supxlabel(f"Predicted {quantity} (%)", fontsize=tick_fs, fontweight="bold", y=0.02)
-        page_note = f" -- page {page} of {n_pages}" if n_pages > 1 else ""
-        detail = ("density of the predicted probability for defaulters vs non-defaulters"
-                  if is_binary else
-                  "2D kernel density of the raw prediction/actual pairs; dashed = perfect calibration")
-        fig.suptitle(
-            f"{task_name}: prediction density per dataset{page_note}\n{detail}",
-            fontsize=TITLE_FS, fontweight="bold",
-        )
-        # Reserve a FIXED 0.62 in for the two-line suptitle. A fraction of the
-        # figure height (the old 0.45/n_rows) asked tight_layout for margins it
-        # could not satisfy on short pages, which it warned about and ignored.
-        fig.tight_layout(rect=(0.025, 0.28 / fig.get_figheight(), 1, 1 - 0.62 / fig.get_figheight()))
+        page_note = f" (page {page} of {n_pages})" if n_pages > 1 else ""
+        detail = ("Predicted default probability by realised outcome" if is_binary
+                  else "Predicted against realised LGD")
+        fig.suptitle(f"{task_name} · {detail}{page_note}", fontsize=TITLE_FS, fontweight="bold")
+        # Reserve a FIXED height for the one-line suptitle; a fraction of the
+        # figure height asks tight_layout for margins it cannot meet on short pages.
+        fig.tight_layout(rect=(0.025, 0.28 / fig.get_figheight(), 1, 1 - 0.42 / fig.get_figheight()))
         stem = f"{task}_per_dataset_prediction_density"
         if n_pages > 1:
             stem = f"{stem}_p{page}"
@@ -1755,6 +1772,70 @@ def per_dataset_prediction_density(
         if saved:
             paths.append(saved)
     return paths
+def _short_decimal(value: float, decimals: int) -> str:
+    """'.775' rather than '0.775': the leading zero is the same on every cell."""
+    if pd.isna(value):
+        return ""
+    text = f"{value:.{decimals}f}"
+    if text.startswith("0."):
+        return text[1:]
+    if text.startswith("-0."):
+        return "−" + text[2:]
+    return text.replace("-", "−")
+
+
+def _method_matrix(
+    pivot: pd.DataFrame,
+    *,
+    labels: pd.DataFrame,
+    title: str,
+    cbar_label: str,
+    stem: str,
+    out_dir: Optional[Path],
+    cmap,
+    norm=None,
+    vmin=None,
+    vmax=None,
+    cbar_ticks=None,
+    figsize: Optional[Tuple[float, float]] = None,
+) -> Optional[Path]:
+    """Methods x datasets matrix, one row per method, sized for an A4 page.
+
+    ``pivot`` arrives as datasets x methods with the methods already in their
+    display order (best first). Methods become rows so a 40-method roster runs
+    down the page rather than across it: every cell is wide enough for a
+    three-digit value and every method name is horizontal.
+    """
+    data = pivot.T
+    text = labels.T
+    n_methods, n_datasets = data.shape
+    cell_w, cell_h = 0.44, 0.235
+    width = 2.9 + cell_w * n_datasets + 0.9
+    height = 2.15 + cell_h * n_methods
+    fig, ax = plt.subplots(figsize=figsize or (width, height))
+    ax.set_facecolor("#e6e6e6")   # a missing run reads as grey, not as a pale score
+    annot_fs = 8.2 if n_datasets > 10 else 9
+    sns.heatmap(data, annot=text, fmt="", cmap=cmap, norm=norm, vmin=vmin, vmax=vmax,
+                linewidths=.4, linecolor="white", ax=ax, xticklabels=True, yticklabels=True,
+                annot_kws={"size": annot_fs},
+                cbar_kws={"label": cbar_label, "pad": .015, "fraction": .05, "aspect": 40,
+                          **({"ticks": cbar_ticks} if cbar_ticks is not None else {})})
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    ax.set_title(title, fontsize=13, fontweight="bold", pad=8)
+    ax.tick_params(axis="both", length=0, labelsize=9.5)
+    _color_foundation_ticks(ax, "y")
+    ax.set_xticks(np.arange(n_datasets) + .5,
+                  [textwrap.fill(_ds_name(d), 26, break_long_words=False) for d in data.columns],
+                  rotation=90, ha="center", va="top", fontsize=9, linespacing=.95)
+    cbar = ax.collections[0].colorbar
+    if cbar is not None:
+        cbar.ax.tick_params(labelsize=9)
+        cbar.set_label(cbar_label, fontsize=10)
+    fig.tight_layout()
+    return _save(fig, out_dir, stem)
+
+
 def performance_heatmap(
     df: pd.DataFrame,
     metric: str,
@@ -1766,59 +1847,42 @@ def performance_heatmap(
     figsize: Optional[Tuple[float, float]] = None,
     out_dir: Optional[Path] = None,
 ) -> Optional[Path]:
-    """Datasets x methods heatmap of ``metric`` (mean across folds).
+    """Methods x datasets matrix of ``metric`` (mean across folds).
 
-    Columns are ALWAYS sorted best -> worst from left to right, where "best"
-    follows ``higher_is_better`` (e.g. highest AUC left; lowest Brier left).
-    The colormap likewise maps green to good: pass ``higher_is_better=False``
-    for lower-is-better metrics and the default cmap flips to ``RdYlGn_r``.
-    Values use three decimals by default. Annotation sizes adapt to the matrix width.
+    Rows are sorted best -> worst by the method's mean over its datasets; the
+    colour map runs red (poor) to green (good) whichever way the metric points.
+    Normalized scores use a fixed 0-1 scale and R2 a scale centred on zero.
     """
     mean_col = _resolve_mean_column(df, metric)
-    # Rows in PAPER order (public alphabetical, then proprietary) -- NOT
-    # .sort_index(), which sorts by slug and reproduces the old numbering.
     pivot = _order_datasets_index(
-        df.pivot_table(index="dataset", columns="method",
-                       values=mean_col, aggfunc="mean")
-    )
-    # Best performance on the LEFT, worst on the RIGHT.
+        df.pivot_table(index="dataset", columns="method", values=mean_col, aggfunc="mean"))
     method_order = pivot.mean(axis=0).sort_values(ascending=not higher_is_better).index
     pivot = pivot[method_order]
-    if cmap is None:
-        cmap = "RdYlGn" if higher_is_better else "RdYlGn_r"
-
-    n_rows, n_cols = pivot.shape
-    if fmt is None:
-        fmt = ".3f"
-    fig, ax = plt.subplots(figsize=figsize or _heatmap_figsize(n_rows, n_cols))
-    # A missing result left on the white page is indistinguishable from the
-    # palest end of the colour map; grey says "no run" unambiguously.
-    ax.set_facecolor("#e6e6e6")
+    if pivot.empty:
+        return None
+    cmap = cmap or ("RdYlGn" if higher_is_better else "RdYlGn_r")
     pm = _pretty_metric(metric)
-    common = dict(annot=True, fmt=fmt, cmap=cmap, linewidths=0.5, ax=ax,
-                  annot_kws={"size": _annot_fontsize(n_cols)},
-                  # xticklabels="auto" (seaborn default) DROPS labels once space
-                  # gets tight; every method must stay named. No visual change at
-                  # this width -- it is a guard, not a restyle.
-                  xticklabels=True, yticklabels=True,
-                  cbar_kws={"label": pm, **MATRIX_CBAR_KW})
-    if metric.upper() in {"NORMALIZED_AUC", "NORMALIZED_R2"}:
-        sns.heatmap(pivot, vmin=0, vmax=1, **common)
-    elif metric.upper() == "R2":  # diverging, centred on zero
-        abs_max = float(np.nanmax(np.abs(pivot.values)))
-        sns.heatmap(pivot, center=0, vmin=-abs_max, vmax=abs_max, **common)
+    normalized = metric.upper() in {"NORMALIZED_AUC", "NORMALIZED_R2"}
+    decimals = 2 if normalized else 3
+    if fmt is not None:
+        labels = pivot.map(lambda v: "" if pd.isna(v) else format(v, fmt))
     else:
-        sns.heatmap(pivot, vmin=float(np.nanmin(pivot.values)),
-                    vmax=float(np.nanmax(pivot.values)), **common)
-    ax.set_title(f"{task_name} performance: {pm} (datasets x methods)",
-                 fontsize=TITLE_FS, fontweight="bold", pad=20)
-    ax.set_xlabel("Method", fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel("Dataset", fontsize=LABEL_FS, fontweight="bold")
-    _style_method_axis(ax)
-    _style_dataset_axis(ax, "y")           # rows are datasets -> registry labels
-    ax.tick_params(axis="y", rotation=0)
-    plt.tight_layout()
-    return _save(fig, out_dir, f"{task_name.lower()}_heatmap_{metric.lower()}")
+        labels = pivot.map(lambda v: _short_decimal(v, decimals))
+    scale = {}
+    if normalized:
+        scale = dict(vmin=0, vmax=1, cbar_ticks=[0, .25, .5, .75, 1])
+    elif metric.upper() == "R2":
+        abs_max = float(np.nanmax(np.abs(pivot.values)))
+        scale = dict(vmin=-abs_max, vmax=abs_max)
+    else:
+        scale = dict(vmin=float(np.nanmin(pivot.values)), vmax=float(np.nanmax(pivot.values)))
+    title = f"{task_name} · {pm} by method and dataset"
+    return _method_matrix(
+        pivot, labels=labels, title=title,
+        cbar_label=(f"{pm} (0 = worst, 1 = best on the dataset)" if normalized
+                    else f"{pm} (mean over folds)"),
+        stem=f"{task_name.lower()}_heatmap_{metric.lower()}", out_dir=out_dir, cmap=cmap,
+        figsize=figsize, **scale)
 
 
 # ---------------------------------------------------------------------------
@@ -1877,38 +1941,62 @@ def normalized_score_plot(scores, metric, *, task_name, out_dir):
 
 
 def normalized_dataset_dots(scores, metric, *, task_name, out_dir):
-    """Show every normalized dataset score in the order of the mean-score bars."""
+    """Every normalized dataset score per method, in the order of the mean bars.
+
+    One row per method (best mean on top). Dots are datasets, coloured by model
+    class; the grey band spans the middle half of the datasets and the black
+    diamond marks the mean that the bar chart reports. A method that lacks
+    some datasets states how many it has.
+    """
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
     scores = scores.replace([np.inf, -np.inf], np.nan).dropna(axis=1, how="all")
     order = scores.mean().sort_index().sort_values(ascending=False, kind="stable").index.tolist()
     if not order:
         return None
-
-    mid = (len(order) + 1) // 2
-    panels = [order[:mid], order[mid:]] if len(order) > 20 else [order]
-    height = max(3.6, .54 * len(panels[0]) + 2)
-    fig, axes = plt.subplots(1, len(panels), squeeze=False, layout="constrained",
-                             figsize=(6.3 * len(panels), height))
+    n = len(order)
+    total = int(scores.notna().any(axis=1).sum())
+    fig, ax = plt.subplots(figsize=(7.4, 1.75 + .25 * n))
+    for y, method in enumerate(order):
+        values = scores[method].dropna().sort_values()
+        if values.empty:
+            continue
+        q1, q3 = values.quantile([.25, .75])
+        ax.plot([q1, q3], [y, y], color="#c9c9c9", lw=6.5, solid_capstyle="round", zorder=1)
+        # Spread equal-looking scores vertically so overlapping datasets stay visible.
+        offsets = np.zeros(len(values))
+        for i in range(1, len(values)):
+            if values.iloc[i] - values.iloc[i - 1] < .012:
+                offsets[i] = -offsets[i - 1] if offsets[i - 1] else .17
+        ax.scatter(values, y + offsets, s=15, color=_method_class_color(method), alpha=.85,
+                   edgecolors="white", linewidths=.35, zorder=2)
+        ax.scatter(values.mean(), y, marker="D", s=30, color="black", zorder=3)
+        if len(values) < total:
+            ax.text(1.02, y, f"{len(values)} of {total}", transform=ax.get_yaxis_transform(),
+                    va="center", ha="left", fontsize=8, color="#666666")
+    ax.set_yticks(range(n), order)
+    ax.set_ylim(n - .4, -.6)
+    ax.set_xlim(-.03, 1.03)
+    ax.set_xticks([0, .25, .5, .75, 1], ["0\nworst", ".25", ".5", ".75", "1\nbest"])
     metric_label = _pretty_metric(metric)
-    dot_size = 3.4 if scores.count().max() > 10 else 3.8
-    for ax, methods in zip(axes.flat, panels):
-        observed = (scores[methods].rename_axis(index="dataset", columns="method")
-                    .stack().rename("score").reset_index())
-        sns.swarmplot(data=observed, x="score", y="method", order=methods, orient="h",
-                      size=dot_size, linewidth=.35, edgecolor="white", color="#285d76", ax=ax)
-        ax.set(xlim=(-.035, 1.035), ylim=(len(panels[0]) - .5, -.5), xticks=[0, .25, .5, .75, 1],
-               xlabel=f"Normalized {metric_label} (0 = worst, 1 = best)", ylabel="")
-        ax.tick_params(axis="both", labelsize=10, length=0)
-        ax.grid(axis="x", color="#dce3e6", lw=.65)
-        ax.grid(axis="y", color="#edf0f1", lw=.6)
-        ax.set_axisbelow(True)
-        _color_foundation_ticks(ax, "y")
-        ax.text(1.015, 1.01, "Datasets", transform=ax.transAxes,
-                ha="center", va="bottom", color="#485864", fontsize=9)
-        for row, count in enumerate(scores[methods].count()):
-            ax.text(1.015, row, str(count), transform=ax.get_yaxis_transform(),
-                    ha="center", va="center", color="#485864", fontsize=9)
-    fig.suptitle(f"{task_name} · Normalized {metric_label} on individual datasets",
-                 fontsize=TITLE_FS, fontweight="bold")
+    ax.set_xlabel(f"Normalized {metric_label} on the dataset", fontsize=11)
+    ax.tick_params(axis="y", length=0, labelsize=9.5)
+    ax.tick_params(axis="x", labelsize=9.5)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color="#e1e1e1", lw=.6)
+    ax.spines[["top", "right"]].set_visible(False)
+    _color_foundation_ticks(ax, "y")
+    present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in order)]
+    handles = [Line2D([], [], ls="", marker="o", ms=5, color=METHOD_CLASS_COLORS[c], label=c)
+               for c in present]
+    handles += [Line2D([], [], ls="", marker="D", ms=5, color="black", label="Mean"),
+                Patch(color="#c9c9c9", label="Middle 50%")]
+    ax.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, 1.0), ncol=len(handles),
+              frameon=False, fontsize=8.5, handletextpad=.3, columnspacing=1.0, borderaxespad=.3)
+    ax.set_title(f"{task_name} · Normalized {metric_label} on each dataset",
+                 fontsize=13, fontweight="bold", pad=24)
+    fig.tight_layout()
     return _save(fig, out_dir, f"{task_name.lower()}_dataset_dots_normalized_{metric.lower()}")
 
 
@@ -1994,6 +2082,28 @@ def _sweep_moving_average(y, *, smooth_window: str = "standard") -> np.ndarray:
     return ser.rolling(win, min_periods=1, center=True).mean().to_numpy()
 
 
+def pooled_sweep_scores(df, metric, *, sweep_axis):
+    """Return one mean per method and setting, giving each observed dataset equal weight."""
+    col = _resolve_mean_column(df, metric)
+    keys = ["method", "sweep_value"]
+    rows = df.loc[df.sweep_axis.eq(sweep_axis)].dropna(subset=[col, "sweep_value"])
+    rows = rows.loc[np.isfinite(rows[col])]
+    if "dataset" in rows:
+        if "fold_id" in rows:
+            rows = rows.groupby([*keys, "dataset", "fold_id"], as_index=False)[col].mean()
+        rows = rows.groupby([*keys, "dataset"], as_index=False)[col].mean()
+    return rows.groupby(keys, as_index=False)[col].mean()
+
+
+def _format_sweep_axis(ax, sweep_axis):
+    from matplotlib.ticker import FuncFormatter, StrMethodFormatter
+
+    if sweep_axis == "minority_proportion":
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{100 * value:g}%"))
+    else:
+        ax.xaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
+
+
 def _add_raw_sweep_zoom(
     ax,
     series: Sequence[dict],
@@ -2051,12 +2161,11 @@ def _sweep_curve(
     from matplotlib.ticker import MaxNLocator
 
     mean_col = _resolve_mean_column(df, metric)
-    sub = df[df["sweep_axis"] == sweep_axis].dropna(subset=["sweep_value"])
-    if sub.empty:
+    grp = pooled_sweep_scores(df, metric, sweep_axis=sweep_axis)
+    if grp.empty:
         logger.warning("No rows with sweep_axis=%s -- is this the right experiment?",
                        sweep_axis)
         return None
-    grp = sub.groupby(["method", "sweep_value"])[mean_col].mean().reset_index()
     if logx:
         grp = grp[grp["sweep_value"] > 0]               # a log axis can't show <= 0
 
@@ -2090,7 +2199,7 @@ def _sweep_curve(
         ax.xaxis.set_major_locator(MaxNLocator(nbins=5 if zoom_active else 8, steps=[1, 2, 2.5, 5, 10]))
     if relative:
         ax.axhline(100.0, color="0.6", lw=0.8, ls="--")
-        if sweep_axis == "row_limit":
+        if sweep_axis != "minority_proportion":
             ax.axhline(95.0, color=".6", lw=.8, ls=":")
     if zoom_active and zoom_series:
         _add_raw_sweep_zoom(
@@ -2099,15 +2208,13 @@ def _sweep_curve(
             zoom_limit=float(zoom_limit),
             title=zoom_title or f"x <= {zoom_limit:g}",
         )
-    if sweep_axis == "minority_proportion":
-        from matplotlib.ticker import PercentFormatter
-
-        ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=1))
+    if not logx:
+        _format_sweep_axis(ax, sweep_axis)
         for inset in ax.child_axes:
-            inset.xaxis.set_major_formatter(PercentFormatter(1, decimals=1))
+            _format_sweep_axis(inset, sweep_axis)
     pm = _pretty_metric(metric)
     ax.set_xlabel(xlabel, fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel(f"{pm} (% of each method's own best)" if relative else pm,
+    ax.set_ylabel(f"{pm} (% of own best)" if relative else f"Mean held-out {pm}",
                   fontsize=LABEL_FS, fontweight="bold")
     ax.set_title(title, fontsize=TITLE_FS, fontweight="bold",
                  pad=10)
@@ -2127,11 +2234,11 @@ def _sweep_curve(
         detail = ax.child_axes[0]
         detail.set_xlabel(xlabel, fontsize=10)
         fig.subplots_adjust(left=.085, right=.565, top=.86, bottom=.22)
-        fig.legend(handles, labels, loc="lower center", ncol=max(1, len(labels)),
+        fig.legend(handles, labels, loc="lower center", ncol=min(4, max(1, len(labels))),
                    frameon=False, fontsize=LEGEND_FS)
     else:
         ax.legend(handles, labels, loc="upper center", bbox_to_anchor=(.5, -.14),
-                  ncol=max(1, len(labels)), fontsize=LEGEND_FS, frameon=False)
+                  ncol=min(4, max(1, len(labels))), fontsize=LEGEND_FS, frameon=False)
         fig.tight_layout()
     smooth_suffix = _smooth_suffix("_smooth", smooth_window) if smooth else ""
     suffix = (("_relative" if relative else "") + smooth_suffix
@@ -2162,12 +2269,7 @@ def _sweep_curve_combined(
     from matplotlib.ticker import MaxNLocator
 
     mean_col = _resolve_mean_column(df, metric)
-    sub = df[df["sweep_axis"] == sweep_axis].dropna(subset=["sweep_value"])
-    if sub.empty:
-        logger.warning("No rows with sweep_axis=%s -- is this the right experiment?",
-                       sweep_axis)
-        return None
-    grp = sub.groupby(["method", "sweep_value"])[mean_col].mean().reset_index()
+    grp = pooled_sweep_scores(df, metric, sweep_axis=sweep_axis)
     if grp.empty:
         logger.warning("No grouped rows for sweep_axis=%s and metric=%s", sweep_axis, metric)
         return None
@@ -2209,19 +2311,15 @@ def _sweep_curve_combined(
                         solid_capstyle="round")
         handles[s["method"]] = ln
 
-    if sweep_axis == "minority_proportion":
-        from matplotlib.ticker import PercentFormatter
-        ax.xaxis.set_major_formatter(PercentFormatter(1))
+    _format_sweep_axis(ax, sweep_axis)
     pm = _pretty_metric(metric)
-    # Fewer, rounder ticks than the sibling curves: this figure also carries
-    # the dot clouds and the inset, so the axis must stay quiet.
     ax.xaxis.set_major_locator(MaxNLocator(nbins=8, steps=[1, 2, 2.5, 5, 10]))
     ax.set_xlabel(xlabel, fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel(pm, fontsize=LABEL_FS, fontweight="bold")
+    ax.set_ylabel(f"Mean held-out {pm}", fontsize=LABEL_FS, fontweight="bold")
     ax.set_title(title, fontsize=TITLE_FS, fontweight="bold", pad=10)
     best_first = sorted(series, key=lambda s: -s["final"])
     ax.legend(handles=[handles[s["method"]] for s in best_first],
-              loc="upper center", bbox_to_anchor=(.5, -.14), ncol=len(series),
+              loc="upper center", bbox_to_anchor=(.5, -.14), ncol=min(4, len(series)),
               fontsize=LEGEND_FS, frameon=False, handlelength=1.6, columnspacing=1.2)
     plt.tight_layout()
     return _save(fig, out_dir, plot_name + _smooth_suffix("_combined", smooth_window))
@@ -2252,7 +2350,7 @@ def learning_curve(
     return _sweep_curve(
         df, sweep_axis="row_limit", metric=metric,
         title=f"{task_name} learning curve",
-        xlabel="Dataset size (rows)", figsize=figsize, out_dir=out_dir,
+        xlabel="Dataset size before splitting (rows)", figsize=figsize, out_dir=out_dir,
         relative=relative, smooth=smooth, zoom=zoom, zoom_limit=zoom_limit,
         zoom_title="Low-data range", logx=logx, smooth_window=smooth_window,
         plot_name=f"{task_name.lower()}_learning_curve_{metric.lower()}",
@@ -2274,7 +2372,7 @@ def learning_curve_moving_average_with_dots(
     return _sweep_curve_combined(
         df, sweep_axis="row_limit", metric=metric,
         title=f"{task_name} learning curve",
-        xlabel="Dataset size (rows)", figsize=figsize, out_dir=out_dir,
+        xlabel="Dataset size before splitting (rows)", figsize=figsize, out_dir=out_dir,
         smooth_window=smooth_window,
         plot_name=f"{task_name.lower()}_learning_curve_{metric.lower()}",
     )
@@ -2303,7 +2401,7 @@ def imbalance_curve(
     return _sweep_curve(
         df, sweep_axis="minority_proportion", metric=metric,
         title=f"{task_name} imbalance-robustness curve",
-        xlabel="Minority-class proportion", figsize=figsize, out_dir=out_dir,
+        xlabel="Target default rate in the sampled dataset", figsize=figsize, out_dir=out_dir,
         relative=relative, smooth=smooth, zoom=zoom, zoom_limit=zoom_limit,
         zoom_title="Severe-imbalance range", logx=logx, smooth_window=smooth_window,
         plot_name=f"{task_name.lower()}_imbalance_curve_{metric.lower()}",
@@ -2325,7 +2423,7 @@ def imbalance_curve_moving_average_with_dots(
     return _sweep_curve_combined(
         df, sweep_axis="minority_proportion", metric=metric,
         title=f"{task_name} imbalance-robustness curve",
-        xlabel="Minority-class proportion", figsize=figsize, out_dir=out_dir,
+        xlabel="Target default rate in the sampled dataset", figsize=figsize, out_dir=out_dir,
         smooth_window=smooth_window,
         plot_name=f"{task_name.lower()}_imbalance_curve_{metric.lower()}",
     )
@@ -2344,9 +2442,93 @@ def _dataset_curve_points(scores, max_intervals=24):
     return pd.concat([scores.iloc[:1], points.set_index("x").y, scores.iloc[-1:]])
 
 
+def learning_curve_milestones(df, metric, *, task_name, out_dir):
+    """Plot and return the first and sustained crossings of 95% of each method's observed peak."""
+    from matplotlib.lines import Line2D
+
+    col = _resolve_mean_column(df, metric)
+    scores = pooled_sweep_scores(df, metric, sweep_axis="row_limit")
+    rows = []
+    for method, group in scores.groupby("method"):
+        curve = group.set_index("sweep_value")[col].sort_index()
+        if curve.max() <= 0:
+            continue
+        reached = curve.ge(.95 * curve.max())
+        sustained = reached.iloc[::-1].cummin().iloc[::-1]
+        rows.append((method, curve.index[reached][0], curve.index[sustained].min()))
+    table = pd.DataFrame(rows, columns=["method", "First crossing", "Sustained crossing"])
+    if table.empty:
+        return table
+    table = table.set_index("method").sort_values(["Sustained crossing", "First crossing"])
+    colours = _sweep_colors(sorted(table.index))
+    fig, ax = plt.subplots(figsize=(8, 1.9 + .55 * len(table)), layout="constrained")
+    for y, (method, (first, sustained)) in enumerate(table.iterrows()):
+        color = colours[method]
+        ax.plot(first, y, marker="o", ms=8, markeredgecolor=color, markerfacecolor="white", zorder=3)
+        ax.annotate(f"{first:,.0f}", (first, y), xytext=(0, 7), textcoords="offset points",
+                    ha="center", va="bottom", fontsize=9, color=".2")
+        if pd.notna(sustained):
+            ax.hlines(y, first, sustained, color=color, lw=1.6)
+            ax.plot(sustained, y, marker="o", ms=5, color=color, zorder=4)
+            if sustained != first:
+                ax.annotate(f"{sustained:,.0f}", (sustained, y), xytext=(0, -6), textcoords="offset points",
+                            ha="center", va="top", fontsize=9, color=".2")
+    ax.set_yticks(range(len(table)), [_display_name(m) for m in table.index])
+    ax.set_ylim(len(table) - .4, -.6)
+    ax.grid(axis="y", visible=False)
+    ax.margins(x=.07)
+    _format_sweep_axis(ax, "row_limit")
+    ax.set_xlabel("Dataset size before splitting (rows)")
+    ax.set_title(f"{task_name} · When does each method reach 95% of its best {_pretty_metric(metric)}?",
+                 fontweight="bold")
+    handles = [
+        Line2D([], [], ls="", marker="o", markerfacecolor="white", color=".25", label="First crossing"),
+        Line2D([], [], ls="", marker="o", color=".25", label="All later scores also meet 95%"),
+    ]
+    fig.legend(handles=handles, loc="outside lower center", ncol=2, frameon=False, fontsize=11)
+    _save(fig, out_dir, f"{task_name.lower()}_sweep_milestones_{metric.lower()}")
+    return table.rename(index=_display_name).astype("Int64")
+
+
+def prevalence_precision(df, *, out_dir):
+    """Show absolute average precision against the observed test default rate."""
+    from matplotlib.ticker import MaxNLocator, PercentFormatter
+
+    axis = "minority_proportion"
+    if not {"metric.AP", "metric.AP_baseline"}.issubset(df):
+        return None
+    data = df.loc[df.sweep_axis.eq(axis)].dropna(subset=["metric.AP", "metric.AP_baseline"])
+    if data.empty:
+        return None
+    scores = pooled_sweep_scores(data, "AP", sweep_axis=axis)
+    # Each test split has the same prevalence for every method that evaluated it.
+    baseline = data.groupby(["sweep_value", "dataset", "fold_id"])["metric.AP_baseline"].first()
+    baseline = baseline.groupby(["sweep_value", "dataset"]).mean().groupby("sweep_value").mean()
+    colours = _sweep_colors(sorted(scores.method.unique()))
+    fig, ax = plt.subplots(figsize=FIG_WIDE, layout="constrained")
+    for method, group in scores.groupby("method"):
+        ax.plot(group.sweep_value, group["metric.AP"], color=colours[method],
+                ls="-", lw=.85, marker="o", ms=1.6, markeredgewidth=0, label=_display_name(method))
+    ax.plot(baseline.index, baseline.values, color=".25", ls="--", lw=1.4)
+    label_at = len(baseline) // 2
+    ax.annotate("Random-ranking reference\n(observed test default rate)",
+                (baseline.index[label_at], baseline.iloc[label_at]), xytext=(3, -9), textcoords="offset points",
+                ha="left", va="top", color=".25", fontsize=10)
+    ax.xaxis.set_major_locator(MaxNLocator(4, steps=[1, 2, 2.5, 5, 10]))
+    _format_sweep_axis(ax, axis)
+    ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    ax.set_ylim(bottom=0)
+    ax.set_xlabel("Target default rate in the sampled dataset")
+    ax.set_ylabel("Mean held-out average precision")
+    ax.set_title("PD · Average precision as defaults become rarer", fontweight="bold")
+    fig.legend(*ax.get_legend_handles_labels(), loc="outside lower center", ncol=min(4, len(colours)),
+               frameon=False, fontsize=11)
+    return _save(fig, out_dir, "pd_prevalence_precision")
+
+
 def sweep_dataset_grid(df, metric, *, sweep_axis, task_name, out_dir):
     """Use one panel per dataset with a shared horizontal scale to compare the observed sweeps."""
-    from matplotlib.ticker import MaxNLocator, PercentFormatter, StrMethodFormatter
+    from matplotlib.ticker import MaxNLocator, StrMethodFormatter
 
     col = _resolve_mean_column(df, metric)
     sub = df.loc[df.sweep_axis.eq(sweep_axis)].dropna(subset=[col, "sweep_value"])
@@ -2374,17 +2556,19 @@ def sweep_dataset_grid(df, metric, *, sweep_axis, task_name, out_dir):
             ax.xaxis.set_major_locator(MaxNLocator(4, integer=True, steps=[1, 2, 2.5, 5, 10]))
             ax.xaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
         else:
-            ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+            ax.xaxis.set_major_locator(MaxNLocator(4, steps=[1, 2, 2.5, 5, 10]))
+            _format_sweep_axis(ax, sweep_axis)
         ax.yaxis.set_major_locator(MaxNLocator(4, min_n_ticks=3))
         ax.margins(y=.10)
         ax.tick_params(labelsize=10)
     for ax in list(grid.flat)[len(datasets):]:
         ax.set_visible(False)
-    xlabel = "Dataset size before splitting (rows)" if sweep_axis == "row_limit" else "Minority-class proportion"
+    xlabel = "Dataset size before splitting (rows)" if sweep_axis == "row_limit" else "Target default rate"
     for j in range(ncols):
         last = j + ((len(datasets) - 1 - j) // ncols) * ncols
-        grid.flat[last].set_xlabel(xlabel, fontsize=10)
         grid.flat[last].tick_params(labelbottom=True)
+        if j == (ncols - 1) // 2:
+            grid.flat[last].set_xlabel(xlabel, x=.5 if ncols % 2 else 1.07, fontsize=12)
     fig.supylabel(f"Mean held-out {_pretty_metric(metric)}")
     fig.suptitle(f"{task_name} · {_pretty_metric(metric)} across datasets", fontweight="bold")
     fig.legend(handles=[handles[m] for m in methods], loc="outside lower center",
@@ -2414,8 +2598,9 @@ def prevalence_endpoint_changes(df, metric, *, task_name, out_dir):
     ax.set_yticks(range(len(ordered)), [textwrap.fill(_ds_name(d), 28) for d in ordered], fontsize=9)
     ax.invert_yaxis()
     ax.grid(axis="y", visible=False)
-    ax.set_xlabel(f"AUC at {100 * high:g}% defaults minus AUC at {100 * low:g}% defaults")
-    ax.set_title(f"{task_name} · How much discrimination is lost as defaults become rare?",
+    score = _pretty_metric(metric)
+    ax.set_xlabel(f"{score} at {100 * high:g}% defaults minus {score} at {100 * low:g}% defaults")
+    ax.set_title(f"{task_name} · Change in {score} between the two default rates",
                  fontsize=13, fontweight="bold")
     fig.legend(*ax.get_legend_handles_labels(), loc="outside lower center", ncol=len(methods),
                frameon=False, fontsize=9)
@@ -2511,7 +2696,10 @@ def sweep_evolution_summary(
     if sub.empty:
         print(f"(no {sweep_axis} sweep rows for {metric})")
         return ""
-    grp = sub.groupby(["method", "sweep_value"])[mean_col].mean().reset_index()
+    grp = pooled_sweep_scores(sub, metric, sweep_axis=sweep_axis)
+    if grp.empty:
+        print(f"(no observed {metric} scores for {sweep_axis})")
+        return ""
     n_all = grp["sweep_value"].nunique()
     piv = grp.pivot(index="method", columns="sweep_value", values=mean_col)
     cols_all = sorted(piv.columns)
@@ -2527,11 +2715,10 @@ def sweep_evolution_summary(
             cols = [cols_all[i] for i in sorted(set(idx))]
     else:
         cols = cols_all
-    piv = piv[cols]
     piv = piv.loc[piv.mean(axis=1).sort_values(ascending=not higher_is_better).index]
-    # Relative to each method's OWN best over the FULL sweep (peak = 100%).
     own_best = piv.max(axis=1) if higher_is_better else piv.min(axis=1)
-    rel = 100.0 * piv.div(own_best, axis=0)
+    piv = piv[cols]
+    rel = 100.0 * piv.div(own_best.where(own_best > 0), axis=0)
     pm = _pretty_metric(metric)
     rule = "=" * 118
 
@@ -2726,32 +2913,19 @@ def rank_heatmap(
     figsize: Optional[Tuple[float, float]] = None,
     out_dir: Optional[Path] = None,
 ) -> Optional[Path]:
-    """Datasets x methods matrix of the method's RANK on that dataset by
-    ``metric`` (1 = best; ties share average ranks). Best mean rank left.
-    Auto-sizes to the matrix shape for legible cells and labels."""
+    """Methods x datasets matrix of within-dataset ranks (1 = best; ties share
+    the average rank). Rows follow the mean rank, best first."""
     ranks = _rank_pivot(df, metric, higher_is_better)
-    n_rows, n_cols = ranks.shape
-    fig, ax = plt.subplots(figsize=figsize or _heatmap_figsize(n_rows, n_cols))
-    pm = _pretty_metric(metric)
     if ranks.empty:
-        plt.close(fig)
         return None
+    pm = _pretty_metric(metric)
     labels = ranks.map(lambda v: f"{v:g}" if pd.notna(v) else "")
-    sns.heatmap(ranks, annot=labels, fmt="", cmap="RdYlGn_r",
-                vmin=1, vmax=n_cols, annot_kws={"size": _annot_fontsize(n_cols) + 1},
-                cbar_kws={"label": f"rank by {pm} (1 = best)", **MATRIX_CBAR_KW},
-                # see metric_heatmap: never let seaborn drop a method label
-                xticklabels=True, yticklabels=True,
-                linewidths=0.5, ax=ax)
-    ax.set_title(f"{task_name} rank matrix by {pm} (1 = best; best mean rank left)",
-                 fontsize=TITLE_FS, fontweight="bold", pad=20)
-    ax.set_xlabel("Method", fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel("Dataset", fontsize=LABEL_FS, fontweight="bold")
-    _style_method_axis(ax)
-    _style_dataset_axis(ax, "y")           # rows are datasets -> registry labels
-    ax.tick_params(axis="y", rotation=0)
-    plt.tight_layout()
-    return _save(fig, out_dir, f"{task_name.lower()}_rank_matrix_{metric.lower()}")
+    n = ranks.shape[1]
+    return _method_matrix(
+        ranks, labels=labels, title=f"{task_name} · Rank by {pm} on each dataset",
+        cbar_label=f"Rank by {pm} (1 = best)", stem=f"{task_name.lower()}_rank_matrix_{metric.lower()}",
+        out_dir=out_dir, cmap="RdYlGn_r", vmin=1, vmax=n, figsize=figsize,
+        cbar_ticks=sorted({1, *range(5, n + 1, 5), n}))
 
 
 def rank_boxplots(
@@ -2785,6 +2959,36 @@ def rank_boxplots(
 
 
 
+def format_duration(seconds: float, *, space: bool = False) -> str:
+    """Plain seconds or minutes, never scientific notation: '0.0015s', '2.1s', '19s', '2.3m'."""
+    if seconds is None or not np.isfinite(seconds):
+        return ""
+    sep = " " if space else ""
+    if seconds >= 60:
+        minutes = seconds / 60
+        return f"{minutes:.0f}{sep}m" if minutes >= 10 else f"{minutes:.1f}{sep}m"
+    if seconds >= 10:
+        return f"{seconds:.0f}{sep}s"
+    if seconds == 0:
+        return f"0{sep}s"
+    return f"{seconds:.2g}{sep}s" if seconds >= .0001 else f"<0.0001{sep}s"
+
+
+def _duration_axis(ax, axis="x"):
+    """Log time axis labelled in plain seconds and minutes."""
+    from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter, LogLocator
+
+    target = ax.xaxis if axis == "x" else ax.yaxis
+    lo, hi = (ax.get_xlim() if axis == "x" else ax.get_ylim())
+    candidates = [1e-4, 1e-3, .01, .1, 1, 10, 60, 600, 3600, 36000]
+    ticks = [t for t in candidates if lo <= t <= hi]
+    target.set_major_locator(FixedLocator(ticks))
+    target.set_major_formatter(FuncFormatter(
+        lambda v, _: {60: "1m", 600: "10m", 3600: "60m", 36000: "600m"}.get(v, format_duration(v))))
+    target.set_minor_locator(LogLocator(base=10, subs=np.arange(2, 10)))
+    target.set_minor_formatter(NullFormatter())
+
+
 def runtime_performance_scatter(
     df: pd.DataFrame,
     metric: str,
@@ -2797,23 +3001,32 @@ def runtime_performance_scatter(
     n_trials: int = 1,
     normalized_scores: Optional[pd.DataFrame] = None,
 ) -> Optional[Path]:
-    """Mean dataset quality against median total and inference costs on matched datasets."""
+    """Quality against compute on matched datasets, with the Pareto frontier.
+
+    Two panels share the quality axis: the time to complete one evaluation fold
+    (search, fit or context set-up, and prediction) and the time to score 1,000
+    new rows. Each marker is a method, coloured and shaped by model class. The
+    staircase joins the Pareto-efficient methods -- no other method is both
+    faster and better -- and an arrow points to the better corner.
+    """
     from matplotlib.lines import Line2D
-    from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
     normalized = normalized_scores is not None
     pm = _pretty_metric(metric)
-    quality = f"Normalized {pm}" if normalized else pm
+    quality = f"normalized {pm}" if normalized else pm
     stem = f"{task_name.lower()}_cost_quality_{'normalized_' if normalized else ''}{metric.lower()}"
     phases = _timing_phases(df)
     if "used_hpo" in df:
         phases["used_hpo"] = df["used_hpo"]
     timed = df.assign(total_seconds=_fold_costs(phases)["total"],
                       score=df[_resolve_mean_column(df, metric)]).copy()
-    cost_axes = [("total_seconds", "Total seconds per fold", "Completing one evaluation fold")]
+    cost_axes = [("total_seconds", "Time per evaluation fold (search + fit + prediction)",
+                  "Total cost of one evaluation fold")]
     if "seconds_per_1000" in timed:
         timed["seconds_per_1000"] = timed.seconds_per_1000.where(phases.predict_time.notna())
-        cost_axes.append(("seconds_per_1000", "Inference seconds per 1,000 test rows", "Scoring new observations"))
+        cost_axes.append(("seconds_per_1000", "Prediction time per 1,000 test rows",
+                          "Cost of scoring new borrowers" if task_name.upper().startswith("PD")
+                          else "Cost of scoring new defaults"))
     cols = [key for key, _, _ in cost_axes]
     eligible = timed.replace([np.inf, -np.inf], np.nan).dropna(subset=["score", *cols])
     if eligible.empty:
@@ -2829,189 +3042,192 @@ def runtime_performance_scatter(
         return _unmeasured_time_figure(task_name, stem, out_dir)
     costs = cells[cols].median().loc[pd.IndexSlice[scores.index, :], :].groupby("method").median()
     quality_values = scores.mean()
-    foundation = _foundation_methods()
-    colour = "#00665b"
+    markers = {FOUNDATION: "o", BOOSTING: "s", DEEP: "D", "Classical ML": "^"}
+    frontier_colour = "#3a3a3a"
     fig, grid = plt.subplots(len(cost_axes), 1, sharey=True, squeeze=False,
-                             figsize=figsize or (10.4, 4.35 * len(cost_axes) + .75))
-    fig.subplots_adjust(left=.095, right=.985, bottom=.13, top=.88, hspace=.51)
-    label_jobs = []
+                             figsize=figsize or (7.6, 4.1 * len(cost_axes) + .9))
+    jobs = []
     for ax, (column, xlabel, title) in zip(grid.flat, cost_axes):
         frame = pd.concat([costs[column].rename("time"), quality_values.rename("quality")], axis=1).dropna()
         ordered = frame.sort_values(["time", "quality"], ascending=[True, not higher_is_better])
         best_at_price = ordered.drop_duplicates("time")
         oriented = best_at_price.quality * (1 if higher_is_better else -1)
         front = best_at_price[oriented.gt(oriented.cummax().shift(fill_value=-np.inf))]
-        efficient = frame.index[pd.MultiIndex.from_frame(frame).isin(pd.MultiIndex.from_frame(front))]
-        line, = ax.step(np.r_[front.time, frame.time.max()], np.r_[front.quality, front.quality.iloc[-1]],
-                        where="post", lw=1.2, ls="--", color=colour, zorder=2)
-        ax.scatter(frame.loc[efficient, "time"], frame.loc[efficient, "quality"],
-                   s=230, facecolors="none", edgecolors=colour, linewidth=1.25, zorder=3)
-        for method, row in frame.iterrows():
-            is_foundation = method in foundation
-            ax.scatter(row.time, row.quality, s=118 if is_foundation else 46,
-                       marker="*" if is_foundation else "o",
-                       color="crimson" if is_foundation else "#2576a2",
-                       edgecolor="#27343c", linewidth=.5, zorder=4)
+        efficient = set(front.index)
         logarithmic = frame.time.gt(0).all()
         if logarithmic:
             ax.set_xscale("log")
-            ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
-            ax.xaxis.set_minor_locator(LogLocator(base=10, subs=np.arange(2, 10)))
-            ax.xaxis.set_minor_formatter(NullFormatter())
-            ax.grid(True, axis="x", which="minor", color="#ccd5d9", lw=.55)
-        ax.grid(True, axis="x", which="major", color="#a8b6bf", lw=.85)
-        ax.grid(True, axis="y", color="#dce1e4", lw=.55)
+        x_lo, x_hi = frame.time.min(), frame.time.max()
+        span = np.log10(x_hi / x_lo) if logarithmic and x_hi > x_lo else 1
+        if logarithmic:
+            ax.set_xlim(x_lo / 10 ** (.12 * span + .15), x_hi * 10 ** (.10 * span + .15))
+        y_lo, y_hi = frame.quality.min(), frame.quality.max()
+        ax.set_ylim(y_lo - .14 * (y_hi - y_lo + 1e-9), y_hi + .10 * (y_hi - y_lo + 1e-9))
+        stair, = ax.step(np.r_[front.time, ax.get_xlim()[1]], np.r_[front.quality, front.quality.iloc[-1]],
+                         where="post", lw=1.3, color=frontier_colour, zorder=2, alpha=.85)
+        for method, row in frame.iterrows():
+            cls = _method_class(method)
+            ax.scatter(row.time, row.quality, s=70 if method in efficient else 42,
+                       marker=markers.get(cls, "o"), color=METHOD_CLASS_COLORS[cls],
+                       edgecolor="black" if method in efficient else "white",
+                       linewidth=1.0 if method in efficient else .6, zorder=4)
+        if logarithmic:
+            _duration_axis(ax)
+        ax.grid(True, axis="x", which="major", color="#d6d6d6", lw=.7)
+        ax.grid(True, axis="x", which="minor", color="#eeeeee", lw=.45)
+        ax.grid(True, axis="y", color="#e6e6e6", lw=.6)
         ax.set_axisbelow(True)
-        ax.set_ylabel(f"Mean dataset {quality}")
-        ax.set_xlabel(xlabel + (" (log scale)" if logarithmic else ""))
-        ax.set_title(title, fontsize=12, fontweight="bold", loc="left")
-        ax.margins(x=.23, y=.27)
-        label_jobs.append((ax, frame, line, efficient))
-    fig.suptitle(f"{task_name} · {quality} and measured compute cost", fontsize=16, fontweight="bold", y=.98)
-    fig.text(.5, .936, f"Median time across {len(scores)} shared datasets", ha="center", color=".30", fontsize=10)
-    handles = [
-        Line2D([], [], marker="*", ms=12, color="crimson", markeredgecolor=".22", ls="", label="Foundation model"),
-        Line2D([], [], marker="o", ms=7, color="#2576a2", markeredgecolor=".22", ls="", label="Reference model"),
-        Line2D([], [], marker="o", ms=10, mfc="white", mec=colour, color=colour,
-               ls="--", lw=1.2, label="Efficient model (green label and ring)"),
-    ]
-    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(.5, .008), fontsize=10)
-    fig.canvas.draw()
-    for ax, frame, line, efficient in label_jobs:
-        _label_cost_points(ax, frame, line, efficient)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.set_ylabel(f"Mean {quality}", fontsize=11)
+        ax.set_xlabel(xlabel + (" (log scale)" if logarithmic else ""), fontsize=10.5)
+        ax.set_title(title, fontsize=11.5, fontweight="bold", loc="left")
+        ax.tick_params(labelsize=9.5)
+        # TabArena-style direction cue: faster is left, better is up.
+        ax.annotate("", xy=(.885, .30), xytext=(.985, .06), xycoords="axes fraction",
+                    arrowprops=dict(arrowstyle="-|>,head_width=.4,head_length=.7",
+                                    lw=2.6, color="#2e9e44"))
+        cue = ax.text(.875, .31, "better", transform=ax.transAxes, ha="right",
+                      va="bottom", fontsize=9.5, color="#2e9e44", fontweight="bold")
+        # An invisible box over the arrow keeps method names off it.
+        cue_box = ax.text(.93, .17, "\n".join([" " * 12] * 3), transform=ax.transAxes,
+                          ha="center", va="center", fontsize=9)
+        jobs.append((ax, frame, efficient, [cue, cue_box, stair]))
+    fig.suptitle(f"{task_name} · Predictive quality against compute", fontsize=14, fontweight="bold")
+    present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in quality_values.index)]
+    handles = [Line2D([], [], ls="", marker=markers.get(c, "o"), ms=7, color=METHOD_CLASS_COLORS[c],
+                      markeredgecolor="white", label=c) for c in present]
+    handles.append(Line2D([], [], color=frontier_colour, lw=1.3, marker="o", ms=7, mfc="white",
+                          mec="black", label="Pareto frontier (bold names)"))
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,
+               fontsize=9, bbox_to_anchor=(.5, 0), handletextpad=.3, columnspacing=1.1)
+    fig.tight_layout(rect=(0, .035, 1, 1), h_pad=1.6)
+    for ax, frame, efficient, avoid in jobs:
+        names = list(frame.index)
+        _place_point_labels(
+            ax, frame[["time", "quality"]].to_numpy(), [_display_name(m) for m in names],
+            fontsize=8.5, weights=["bold" if m in efficient else "normal" for m in names],
+            colors=["#111111" if m in efficient else "#4a4a4a" for m in names],
+            avoid=avoid, marker_px=6)
     return _save(fig, out_dir, stem)
 
 
-def _label_cost_points(ax, frame, frontier, efficient):
-    """Place full model names in the axes, allowing room for markers and the frontier."""
+def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
+                        avoid=(), marker_px=7.0, wrap=22):
+    """Greedy, collision-free placement of one label per point.
+
+    Each label tries positions around its own point, nearest first, in twelve
+    directions and growing distances. A position is rejected if its box
+    overlaps any marker, any label already placed, a protected artist in
+    ``avoid`` (e.g. the legend) or leaves the axes. The nearest admissible
+    position wins; ties prefer right, then left, then above/below. A thin
+    leader line is drawn only when the label sits clear of its point.
+    Call after the axis limits and scales are final.
+    """
     from matplotlib.font_manager import FontProperties
-    from matplotlib.path import Path as PlotPath
     from matplotlib.transforms import Bbox
 
-    renderer = ax.figure.canvas.get_renderer()
-    pixels = renderer.points_to_pixels(1)
-    bounds = ax.get_window_extent(renderer)
-    xy = ax.transData.transform(frame[["time", "quality"]].to_numpy())
-    points = [Bbox.from_extents(x-6*pixels, y-6*pixels, x+6*pixels, y+6*pixels) for x, y in xy]
-    occupied = list(points)
-    frontier_path = frontier.get_path().transformed(frontier.get_transform())
-    leaders = []
-    # Pack the densest neighbourhoods first. Distinct methods can have exactly the same score and time.
-    distances = np.linalg.norm(xy[:, None] - xy[None, :], axis=2)
-    np.fill_diagonal(distances, np.inf)
-    for i in np.argsort(distances.min(axis=1), kind="stable"):
-        method = frame.index[i]
-        name = _display_name(method)
-        weight = "bold" if method in efficient else "normal"
-        prop = FontProperties(size=9, weight=weight)
-        w, h, _ = renderer.get_text_width_height_descent(name, prop, ismath=False)
-        half = np.array([w/2 + 3*pixels, max(h, 9*pixels)/2 + 2*pixels])
-        point = xy[i]
-        candidates = []
-        for gap in (17, 26, 38, 52, 72, 98, 132, 175, 225):
-            for preference, angle in enumerate((0, 180, 45, 135, -45, -135, 90, -90, 22, 158, -22, -158, 68, 112, -68, -112)):
-                direction = np.array([np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))])
-                centre = point + direction * (gap*pixels + np.min(half / np.maximum(abs(direction), 1e-8)))
-                box = Bbox.from_extents(*(centre-half), *(centre+half))
-                if not (bounds.contains(*box.p0) and bounds.contains(*box.p1)):
-                    continue
-                if any(box.overlaps(other) for other in occupied) or frontier_path.intersects_bbox(box, filled=False):
-                    continue
-                edge = np.clip(point, box.p0, box.p1)
-                leader = PlotPath([point, edge])
-                crossings = sum(leader.intersects_bbox(obstacle, filled=False) for j, obstacle in enumerate(occupied) if j != i)
-                crossings += sum(other.intersects_bbox(box, filled=False) or leader.intersects_path(other, filled=False)
-                                 for other in leaders)
-                candidates.append((crossings, gap, preference, centre, box, leader))
-            if candidates and min(c[0] for c in candidates) == 0:
-                break
-        if candidates:
-            _, _, _, centre, box, leader = min(candidates, key=lambda choice: choice[:3])
-        else:
-            # For unusually crowded user-supplied panels choose the least occupied in-bounds box.
-            centres = (np.array([x, y]) for x in np.linspace(bounds.x0+half[0], bounds.x1-half[0], 24)
-                       for y in np.linspace(bounds.y0+half[1], bounds.y1-half[1], 20))
-            def fallback_cost(centre):
-                box = Bbox.from_extents(*(centre-half), *(centre+half))
-                return (sum(box.overlaps(other) for other in occupied), np.linalg.norm(centre-point))
-            centre = min(centres, key=fallback_cost)
-            box = Bbox.from_extents(*(centre-half), *(centre+half))
-            leader = PlotPath([point, np.clip(point, box.p0, box.p1)])
-        occupied.append(box)
-        leaders.append(leader)
-        ax.annotate(name, frame.iloc[i][["time", "quality"]].to_numpy(), xytext=(centre-point)/pixels,
-                    textcoords="offset points", ha="center", va="center", fontproperties=prop,
-                    color="#00665b" if method in efficient else "#34434f", zorder=5,
-                    arrowprops=dict(arrowstyle="-", lw=.65, color="#7d8992", shrinkA=2, shrinkB=5))
-
-
-def _declutter_labels(ax, xy, texts, *, fontsize: int = NOTE_FS, color: str = "0.30") -> None:
-    """De-overlap point labels in PIXEL space: each label is repelled from every
-    other label AND from every point, then joined to its own point by a thin
-    leader line. Keeps crowded dataset names from intertwining. Call AFTER the
-    axis limits/scale are final."""
-    if not texts:
+    if not len(texts):
         return
-    # A 50-character dataset name is half the width of a square panel, so no
-    # amount of repulsion can place it without a collision. Wrapping the long
-    # names keeps every character and makes the layout solvable.
-    texts = [textwrap.fill(t, 18, break_long_words=False) if len(t) > 18 else t
-             for t in texts]
     fig = ax.figure
     fig.canvas.draw()
-    pts = ax.transData.transform(np.asarray(xy, dtype=float))
-    pos = pts.astype(float).copy()
-    pos[:, 1] += 16.0                                    # start each label above its point
-    # Measured glyph extents, not a character count: an estimate that is too
-    # small for one label is exactly how a label ends up sitting on a marker.
-    from matplotlib.font_manager import FontProperties
     renderer = fig.canvas.get_renderer()
-    prop = FontProperties(size=fontsize)
-    boxes = []
-    for t in texts:
-        widths = [renderer.get_text_width_height_descent(line, prop, ismath=False)[0]
-                  for line in t.split("\n")]
-        lines = t.count("\n") + 1
-        boxes.append([max(widths) + 4.0, 1.35 * fontsize * lines + 4.0])
-    boxes = np.array(boxes)
-    bb = ax.get_window_extent()
-    for _ in range(260):
-        moved = False
-        for i in range(len(texts)):
-            wi, hi = boxes[i]
-            fx = fy = 0.0
-            for j in range(len(texts)):                  # repel from other labels
-                if j == i:
-                    continue
-                dx, dy = pos[i, 0] - pos[j, 0], pos[i, 1] - pos[j, 1]
-                ox = (wi + boxes[j, 0]) / 2 + 5 - abs(dx)
-                oy = (hi + boxes[j, 1]) / 2 + 4 - abs(dy)
-                if ox > 0 and oy > 0:
-                    if oy <= ox:
-                        fy += np.copysign(oy, dy if dy else 1.0)
-                    else:
-                        fx += np.copysign(ox, dx if dx else 1.0)
-            for px, py in pts:                           # repel from every point
-                dx, dy = pos[i, 0] - px, pos[i, 1] - py
-                ox = wi / 2 + 11 - abs(dx)
-                oy = hi / 2 + 11 - abs(dy)
-                if ox > 0 and oy > 0:
-                    if oy <= ox:
-                        fy += np.copysign(oy, dy if dy else 1.0)
-                    else:
-                        fx += np.copysign(ox, dx if dx else 1.0)
-            if fx or fy:
-                pos[i, 0] = min(max(pos[i, 0] + 0.5 * fx, bb.x0 + wi / 2), bb.x1 - wi / 2)
-                pos[i, 1] = min(max(pos[i, 1] + 0.5 * fy, bb.y0 + hi / 2), bb.y1 - hi / 2)
-                moved = True
-        if not moved:
-            break
+    px = renderer.points_to_pixels(1.0)
+    texts = [textwrap.fill(t, wrap, break_long_words=False) if len(t) > wrap else t for t in texts]
+    colors = colors or ["#333333"] * len(texts)
+    weights = weights or ["normal"] * len(texts)
+    pts = ax.transData.transform(np.asarray(xy, dtype=float))
+    bounds = ax.get_window_extent(renderer)
+    r = marker_px * px
+    occupied = [Bbox.from_extents(x - r, y - r, x + r, y + r) for x, y in pts]
+    from matplotlib.lines import Line2D as _Line
+    for artist in avoid:
+        if artist is None:
+            continue
+        if isinstance(artist, _Line):
+            # Sample the drawn path densely; each sample blocks a small square.
+            path = artist.get_transform().transform_path(artist.get_path())
+            verts = path.interpolated(40).vertices if len(path.vertices) < 400 else path.vertices
+            occupied.extend(Bbox.from_extents(x - 2.5 * px, y - 2.5 * px, x + 2.5 * px, y + 2.5 * px)
+                            for x, y in verts)
+        else:
+            occupied.append(artist.get_window_extent(renderer).expanded(1.02, 1.05))
+    sizes = []
+    for t, w in zip(texts, weights):
+        prop = FontProperties(size=fontsize, weight=w)
+        lines = t.split("\n")
+        width = max(renderer.get_text_width_height_descent(line, prop, ismath=False)[0] for line in lines)
+        sizes.append(np.array([width / 2 + 2 * px, (len(lines) * 1.22 * fontsize * px) / 2 + 1.5 * px]))
+    angles = (0, 180, 30, 150, -30, -150, 60, 120, -60, -120, 90, -90)
+    # Crowded points first: they have the fewest options.
+    dist = np.linalg.norm(pts[:, None] - pts[None, :], axis=2)
+    np.fill_diagonal(dist, np.inf)
     inv = ax.transData.inverted()
-    for (x, y), p, t in zip(xy, pos, texts):
-        xt, yt = inv.transform(p)
-        ax.annotate(t, xy=(x, y), xytext=(xt, yt), textcoords="data",
-                    ha="center", va="center", fontsize=fontsize, color=color,
-                    arrowprops=dict(arrowstyle="-", color="0.7", lw=0.5))
+    for i in np.argsort(dist.min(axis=1), kind="stable"):
+        half, point = sizes[i], pts[i]
+        best = None
+        for gap in (2, 6, 11, 17, 25, 35, 48, 64, 85, 110):
+            for pref, angle in enumerate(angles):
+                d = np.array([np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))])
+                reach = np.min(half / np.maximum(np.abs(d), 1e-6))
+                centre = point + d * (r + gap * px + reach)
+                box = Bbox.from_extents(*(centre - half), *(centre + half))
+                if (box.x0 < bounds.x0 or box.x1 > bounds.x1
+                        or box.y0 < bounds.y0 or box.y1 > bounds.y1):
+                    continue
+                if any(box.overlaps(o) for j, o in enumerate(occupied) if j != i or j >= len(pts)):
+                    continue
+                best = (centre, box, gap)
+                break
+            if best:
+                break
+        if best is None:
+            # Nothing free nearby: take the least-crowded spot in the axes.
+            grid = [np.array([x, y]) for x in np.linspace(bounds.x0 + half[0], bounds.x1 - half[0], 30)
+                    for y in np.linspace(bounds.y0 + half[1], bounds.y1 - half[1], 24)]
+            def cost(c):
+                b = Bbox.from_extents(*(c - half), *(c + half))
+                return (sum(b.overlaps(o) for o in occupied), np.linalg.norm(c - point))
+            centre = min(grid, key=cost)
+            best = (centre, Bbox.from_extents(*(centre - half), *(centre + half)), 999)
+        centre, box, gap = best
+        occupied.append(box)
+        arrow = (dict(arrowstyle="-", lw=.55, color="#9a9a9a", shrinkA=0, shrinkB=3)
+                 if gap > 11 else None)
+        ax.annotate(texts[i], xy=inv.transform(point), xytext=inv.transform(centre),
+                    textcoords="data", ha="center", va="center", fontsize=fontsize,
+                    color=colors[i], fontweight=weights[i], linespacing=1.0, zorder=6,
+                    arrowprops=arrow, annotation_clip=False)
+
+
+def _declutter_labels(ax, xy, texts, *, fontsize: int = 9, color: str = "0.30", avoid=()) -> None:
+    """Label dataset points without overlaps (see :func:`_place_point_labels`)."""
+    _place_point_labels(ax, xy, list(texts), fontsize=fontsize, colors=[color] * len(texts),
+                        avoid=[ax.get_legend(), *avoid])
+
+
+#: Win/loss colours for head-to-head figures (colour-blind safe green / vermillion).
+WIN_COLOR, LOSS_COLOR = "#2e9e44", "#D55E00"
+
+
+def _gain_points(ax, x, y, win, fnd_disp, base_disp):
+    ax.axhline(0.0, color="#5a5a5a", lw=1.0, zorder=1)
+    ax.scatter(x[win], y[win], s=48, c=WIN_COLOR, edgecolor="white", linewidth=.7,
+               zorder=3, label=f"{fnd_disp} better")
+    if (~win).any():
+        ax.scatter(x[~win], y[~win], s=48, c=LOSS_COLOR, edgecolor="white", linewidth=.7,
+                   zorder=3, label=f"{base_disp} better")
+
+
+def _gain_axes(ax, xlabel, ylabel, title):
+    ax.set_xlabel(xlabel, fontsize=11)
+    ax.set_ylabel(ylabel, fontsize=11)
+    ax.set_title(title, fontsize=12.5, fontweight="bold")
+    ax.tick_params(labelsize=9.5)
+    ax.grid(True, which="major", color="#e6e6e6", lw=.6)
+    ax.grid(False, which="minor")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.margins(x=.06, y=.14)
+    ax.legend(loc="upper center", bbox_to_anchor=(.5, -.16), ncol=3, frameon=False, fontsize=9)
 
 
 def _available_pair_scores(scores, metric, task_name, figsize, out_dir, stem,
@@ -3045,6 +3261,27 @@ def _available_pair_scores(scores, metric, task_name, figsize, out_dir, stem,
     return _save(fig, out_dir, stem)
 
 
+TOP_TFM_KEY = "top3_tfm"
+
+
+def _foundation_side(df: pd.DataFrame, fnd_method, metric: str):
+    """Resolve the foundation side of a head-to-head trend.
+
+    A single method is used as is. A sequence of methods is replaced by their
+    mean dataset score (datasets where all of them have results), so the trend
+    describes the foundation-model paradigm rather than one checkpoint.
+    """
+    if isinstance(fnd_method, str):
+        return df, fnd_method, _display_name(fnd_method)
+    methods = list(fnd_method)
+    mean_col = _resolve_mean_column(df, metric)
+    per = (df[df["method"].isin(methods)].groupby(["dataset", "method"])[mean_col].mean()
+           .unstack("method").reindex(columns=methods).dropna())
+    average = per.mean(axis=1).rename(mean_col).reset_index().assign(method=TOP_TFM_KEY)
+    label = f"Top-{len(methods)} foundation models (mean)"
+    return pd.concat([df, average], ignore_index=True), TOP_TFM_KEY, label
+
+
 def foundation_vs_baseline_size_trend(
     df: pd.DataFrame,
     *,
@@ -3055,7 +3292,7 @@ def foundation_vs_baseline_size_trend(
     relative: bool = True,
     higher_is_better: bool = True,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = FIG_WIDE,
+    figsize: Tuple[float, float] = (7.4, 4.7),
     out_dir: Optional[Path] = None,
 ) -> Optional[Path]:
     """Per-dataset gain of ``fnd_method`` over ``base_method`` vs **dataset size**,
@@ -3068,7 +3305,8 @@ def foundation_vs_baseline_size_trend(
     dashed and the regression slope (per decade of size) is annotated."""
     from src.data.dataset_inventory import row_counts
 
-    fnd_disp, base_disp = _display_name(fnd_method), _display_name(base_method)
+    df, fnd_method, fnd_disp = _foundation_side(df, fnd_method, metric)
+    base_disp = _display_name(base_method)
     mean_col = _resolve_mean_column(df, metric)
     piv = (df[df["method"].isin([fnd_method, base_method])]
            .groupby(["dataset", "method"])[mean_col].mean().unstack("method"))
@@ -3095,27 +3333,21 @@ def foundation_vs_baseline_size_trend(
 
     fig, ax = plt.subplots(figsize=figsize)
     ax.set_xscale("log")
-    ax.axhline(0.0, color="0.4", lw=1.3, ls="--", zorder=1)
-    ax.scatter(x[win], y[win], s=PT_NORMAL, c="#2ca02c", edgecolor="black", linewidth=EDGE_LW,
-               zorder=3, label=f"{fnd_disp} better")
-    ax.scatter(x[~win], y[~win], s=PT_NORMAL, c="#d62728", edgecolor="black", linewidth=EDGE_LW,
-               zorder=3, label=f"{base_disp} better")
+    trend = None
+    _gain_points(ax, x, y, win, fnd_disp, base_disp)
     mask = np.isfinite(y)
     if mask.sum() >= 2:
         lx = np.log10(x[mask])
         coef = np.polyfit(lx, y[mask], 1)
         xs = np.linspace(lx.min(), lx.max(), 100)
-        ax.plot(10 ** xs, np.polyval(coef, xs), color="#1f4e79", lw=CURVE_LW, zorder=2,
-                label=f"OLS trend ({coef[0]:+.2f}/decade of size)")
-    ax.set_xlabel("Dataset size (rows, log scale)", fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel(ylabel, fontsize=LABEL_FS, fontweight="bold")
-    ax.set_title(f"{task_name}: does {fnd_disp}'s edge over {base_disp} grow on small data?",
-                 fontsize=TITLE_FS, fontweight="bold")
-    ax.legend(loc="best", fontsize=LEGEND_FS)
-    ax.grid(True, which="both", alpha=0.25)
+        trend, = ax.plot(10 ** xs, np.polyval(coef, xs), color="#4d4d4d", lw=1.4, zorder=2,
+                         label=f"Least-squares trend ({coef[0]:+.2f} points per tenfold size)")
+    _gain_axes(ax, "Dataset size (rows, log scale)", ylabel,
+               f"{task_name} · {fnd_disp} versus {base_disp} by dataset size")
     _declutter_labels(ax, [(xi, yi) for xi, yi in zip(x, y) if np.isfinite(yi)],
-                      [_ds_name(d) for d, yi in zip(piv.index, y) if np.isfinite(yi)])
-    plt.tight_layout()
+                      [_ds_name(d) for d, yi in zip(piv.index, y) if np.isfinite(yi)],
+                      fontsize=8.5, avoid=[trend])
+    fig.tight_layout()
     return _save(fig, out_dir,
                  f"{task_name.lower()}_{fnd_method}_vs_{base_method}_sizetrend_{metric.lower()}")
 
@@ -3129,7 +3361,7 @@ def foundation_vs_baseline_imbalance_trend(
     relative: bool = True,
     higher_is_better: bool = True,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = FIG_WIDE,
+    figsize: Tuple[float, float] = (7.4, 4.7),
     out_dir: Optional[Path] = None,
 ) -> Optional[Path]:
     """Per-dataset method gain versus the processed PD minority proportion.
@@ -3140,7 +3372,8 @@ def foundation_vs_baseline_imbalance_trend(
     """
     from src.data.dataset_inventory import minority_proportion
 
-    fnd_disp, base_disp = _display_name(fnd_method), _display_name(base_method)
+    df, fnd_method, fnd_disp = _foundation_side(df, fnd_method, metric)
+    base_disp = _display_name(base_method)
     mean_col = _resolve_mean_column(df, metric)
     pivot = (
         df[df["method"].isin([fnd_method, base_method])]
@@ -3172,44 +3405,21 @@ def foundation_vs_baseline_imbalance_trend(
     win = (fnd >= base) if higher_is_better else (fnd <= base)
 
     fig, ax = plt.subplots(figsize=figsize)
-    ax.axhline(0.0, color="0.4", lw=1.3, ls="--", zorder=1)
-    ax.scatter(
-        x[win], y[win], s=PT_NORMAL, c="#2ca02c", edgecolor="black",
-        linewidth=EDGE_LW, zorder=3, label=f"{fnd_disp} better",
-    )
-    ax.scatter(
-        x[~win], y[~win], s=PT_NORMAL, c="#d62728", edgecolor="black",
-        linewidth=EDGE_LW, zorder=3, label=f"{base_disp} better",
-    )
+    trend = None
+    _gain_points(ax, x, y, win, fnd_disp, base_disp)
     finite = np.isfinite(x) & np.isfinite(y)
     if finite.sum() >= 2:
         coefficient = np.polyfit(x[finite], y[finite], 1)
         x_line = np.linspace(float(np.min(x[finite])), float(np.max(x[finite])), 100)
-        ax.plot(
-            x_line, np.polyval(coefficient, x_line), color="#1f4e79",
-            lw=CURVE_LW, zorder=2,
-            label=f"OLS trend ({coefficient[0]:+.2f} per percentage point)",
-        )
-    ax.set_xlabel(
-        "Minority-class proportion (%) - lower means more imbalanced",
-        fontsize=LABEL_FS, fontweight="bold",
-    )
-    ax.set_ylabel(ylabel, fontsize=LABEL_FS, fontweight="bold")
-    ax.set_title(
-        f"{task_name}: does {fnd_disp}'s edge over {base_disp} grow as the minority class gets rarer?",
-        fontsize=TITLE_FS, fontweight="bold",
-    )
-    ax.legend(loc="best", fontsize=LEGEND_FS)
-    ax.grid(True, alpha=0.25)
-    ax.margins(y=0.12)
+        trend, = ax.plot(x_line, np.polyval(coefficient, x_line), color="#4d4d4d", lw=1.4, zorder=2,
+                         label=f"Least-squares trend ({coefficient[0]:+.2f} per percentage point)")
+    _gain_axes(ax, "Defaults in the dataset (%; lower = more imbalanced)", ylabel,
+               f"{task_name} · {fnd_disp} versus {base_disp} by default prevalence")
     _declutter_labels(
         ax,
         [(x_value, y_value) for x_value, y_value in zip(x, y) if np.isfinite(y_value)],
-        [
-            _ds_name(dataset)
-            for dataset, y_value in zip(pivot.index, y)
-            if np.isfinite(y_value)
-        ],
+        [_ds_name(dataset) for dataset, y_value in zip(pivot.index, y) if np.isfinite(y_value)],
+        fontsize=8.5, avoid=[trend],
     )
     fig.tight_layout()
     return _save(
@@ -3235,39 +3445,66 @@ def paired_foundation_gains(df: pd.DataFrame, metric: str, *, expected_folds: in
     return gains.reindex(_ds_sorted(gains.index)).rename(index=_ds_name, columns=_display_name)
 
 
+def best_foundation_method(task: str, scores: pd.DataFrame | None = None) -> str:
+    """The highest-ranked foundation model (mean dataset rank, median rank breaking ties)."""
+    ranked = ranked_foundation_methods(task, scores)
+    if not ranked:
+        raise ValueError(f"No foundation model has complete {task.upper()} scores.")
+    return ranked[0]
+
+
 def plot_paired_foundation_gains(gains: pd.DataFrame, metric: str, *, task: str,
                                  out_dir: Path | None = None) -> Path | None:
-    """Show dataset variation and the median paired gain without imputing missing results."""
+    """One compact row per foundation model: its dataset-level gains over CatBoost.
+
+    Dots are datasets (mean difference over five matched folds), the diamond is
+    the median, the right-hand column counts datasets won. Rows run from the
+    largest median gain at the top down to the smallest.
+    """
+    from matplotlib.lines import Line2D
+
     ordered = gains.dropna(axis=1, how="all")
-    ordered = ordered.loc[:, ordered.median().sort_values().index]
-    fig, (ax, counts) = plt.subplots(1, 2, sharey=True, width_ratios=(7, 1),
-                                     figsize=(10, max(4.5, .47 * len(ordered.columns) + 2.4)),
-                                     layout="constrained")
-    counts.set_axis_off()
-    counts.set_title("Wins / paired", fontsize=TICK_FS)
-    labels = []
+    ordered = ordered.loc[:, ordered.median().sort_values(ascending=False).index]
+    n = max(len(ordered.columns), 1)
+    fig, ax = plt.subplots(figsize=(7.4, 1.65 + .29 * n))
+    ax.axvspan(0, 1, color="#f0f7f1", zorder=0, lw=0)
+    ax.axvline(0, color="#5a5a5a", lw=1, zorder=1)
+    colour = METHOD_CLASS_COLORS[FOUNDATION]
     for y, (method, scores) in enumerate(ordered.items()):
         values = scores.dropna().sort_values()
-        offsets = np.linspace(-.15, .15, len(values)) if len(values) > 1 else [0]
-        ax.scatter(values, y + np.asarray(offsets), color=METHOD_CLASS_COLORS[FOUNDATION],
-                   alpha=.65, s=33, edgecolors="white", linewidths=.4, label="Dataset" if y == 0 else None)
-        ax.scatter(values.median(), y, marker="D", s=54, color="#233343",
-                   label="Median gain" if y == 0 else None, zorder=4)
-        labels.append(method)
-        counts.text(.5, y, f"{int(values.gt(0).sum())} / {len(values)}",
-                    transform=counts.get_yaxis_transform(), ha="center", va="center",
-                    fontsize=TICK_FS, fontweight="bold")
-    ax.set_yticks(range(len(labels)), labels)
-    ax.set_ylabel("Foundation model")
-    if labels:
-        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -.18), ncol=2, frameon=False)
-    else:
-        ax.text(.5, .5, "Awaiting complete pairs", ha="center", transform=ax.transAxes)
-    ax.axvline(0, color="0.35", ls="--", lw=1.2)
-    ax.set_xlabel(f"Difference in {_pretty_metric(metric)} (foundation model minus CatBoost)")
-    ax.set_title(f"{task.upper()} · Gains over CatBoost across datasets")
-    ax.margins(y=.09)
+        offsets = np.linspace(-.16, .16, len(values)) if len(values) > 1 else np.zeros(1)
+        ax.scatter(values, y + offsets, color=colour, alpha=.55, s=16, edgecolors="none", zorder=2)
+        ax.scatter(values.median(), y, marker="D", s=34, color="black", zorder=3)
+        ax.text(1.015, y, f"{int(values.gt(0).sum())}/{len(values)}", transform=ax.get_yaxis_transform(),
+                ha="left", va="center", fontsize=9)
+    ax.text(1.015, -.85, "Wins", transform=ax.get_yaxis_transform(), ha="left", va="center",
+            fontsize=9, fontweight="bold")
+    ax.set_yticks(range(n), list(ordered.columns))
+    ax.set_ylim(n - .45, -.6)
+    finite = ordered.stack()
+    if len(finite):
+        reach = float(np.nanmax(np.abs(finite)))
+        ax.set_xlim(min(finite.min(), 0) - .05 * reach, max(finite.max(), 0) + .05 * reach)
+    ax.text(.0, 1.004, "← CatBoost better", transform=ax.get_xaxis_transform(), ha="right",
+            va="bottom", fontsize=8.5, color="#6a6a6a")
+    ax.text(.0, 1.004, "  foundation model better →", transform=ax.get_xaxis_transform(),
+            ha="left", va="bottom", fontsize=8.5, color="#2b7a3a")
+    ax.tick_params(axis="y", length=0, labelsize=9.5)
+    ax.tick_params(axis="x", labelsize=9.5)
     ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color="#e3e3e3", lw=.6)
+    ax.set_axisbelow(True)
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    pm = _pretty_metric(metric)
+    ax.set_xlabel(f"{pm} difference from tuned CatBoost", fontsize=11)
+    handles = [Line2D([], [], ls="", marker="o", ms=5, color=colour, alpha=.6, label="One dataset"),
+               Line2D([], [], ls="", marker="D", ms=6, color="black", label="Median over datasets")]
+    ax.set_title(f"{task.upper()} · {pm} gain of each foundation model over CatBoost",
+                 fontsize=13, fontweight="bold", pad=18)
+    fig.tight_layout(rect=(0, .045, 1, 1))
+    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=9)
+    if not len(ordered.columns):
+        ax.text(.5, .5, "Awaiting complete pairs", ha="center", transform=ax.transAxes)
     return _save(fig, out_dir, f"{task}_paired_foundation_gains_{metric.lower()}")
 
 
@@ -3279,7 +3516,7 @@ def foundation_vs_baseline_scatter(
     base_method: str = "catboost",
     higher_is_better: bool = True,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = FIG_SQUARE,
+    figsize: Tuple[float, float] = (6.0, 6.0),
     out_dir: Optional[Path] = None,
 ) -> Optional[Path]:
     """Per-dataset head-to-head: y = ``fnd_method``'s metric, x = ``base_method``'s,
@@ -3307,22 +3544,26 @@ def foundation_vs_baseline_scatter(
     # square panel a tight limit leaves them nowhere to go but on the points.
     pad = 0.09 * ((hi - lo) or 1.0)
     lim = (lo - pad, hi + pad)
-    ax.plot(lim, lim, color="0.4", lw=1.3, ls="--", zorder=1, label="equal performance (y = x)")
-    ax.scatter(xb[win], yf[win], s=PT_NORMAL, c="#2ca02c", edgecolor="black", linewidth=EDGE_LW,
+    diagonal, = ax.plot(lim, lim, color="#5a5a5a", lw=1.1, ls="--", zorder=1, label="Equal performance")
+    ax.fill_between(lim, lim, [lim[1], lim[1]], color="#f0f7f1", zorder=0, lw=0)
+    ax.scatter(xb[win], yf[win], s=48, c=WIN_COLOR, edgecolor="white", linewidth=.7,
                zorder=3, label=f"{fnd_disp} better")
-    ax.scatter(xb[~win], yf[~win], s=PT_NORMAL, c="#d62728", edgecolor="black", linewidth=EDGE_LW,
+    ax.scatter(xb[~win], yf[~win], s=48, c=LOSS_COLOR, edgecolor="white", linewidth=.7,
                zorder=3, label=f"{base_disp} better")
     ax.set_xlim(lim)
     ax.set_ylim(lim)
     ax.set_aspect("equal", adjustable="box")
-    ax.set_xlabel(f"{base_disp} {pm}", fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel(f"{fnd_disp} {pm}", fontsize=LABEL_FS, fontweight="bold")
-    ax.set_title(f"{task_name}: {fnd_disp} vs {base_disp} per dataset ({pm})",
-                 fontsize=TITLE_FS, fontweight="bold")
-    ax.legend(loc="best", fontsize=LEGEND_FS)
-    ax.grid(True, alpha=0.25)
-    _declutter_labels(ax, list(zip(xb, yf)), [_ds_name(d) for d in piv.index])
-    plt.tight_layout()
+    ax.set_xlabel(f"{base_disp} {pm}", fontsize=11)
+    ax.set_ylabel(f"{fnd_disp} {pm}", fontsize=11)
+    ax.set_title(f"{task_name} · {fnd_disp} versus {base_disp} on each dataset",
+                 fontsize=12.5, fontweight="bold")
+    ax.legend(loc="upper left", fontsize=9, frameon=False)
+    ax.tick_params(labelsize=9.5)
+    ax.grid(True, color="#e6e6e6", lw=.6)
+    ax.spines[["top", "right"]].set_visible(False)
+    _declutter_labels(ax, list(zip(xb, yf)), [_ds_name(d) for d in piv.index], fontsize=8.5,
+                      avoid=[diagonal])
+    fig.tight_layout()
     return _save(fig, out_dir,
                  f"{task_name.lower()}_{fnd_method}_vs_{base_method}_scatter_{metric.lower()}")
 
@@ -3722,6 +3963,7 @@ __all__ = [
     "load_summary",
     "excluded_methods",
     "champion_methods",
+    "best_foundation_method",
     "paired_foundation_gains",
     "plot_paired_foundation_gains",
     "calibration_bias_table",

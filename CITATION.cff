@@ -2,6 +2,10 @@ cff-version: 1.2.0
 message: "Please cite the accompanying paper when reporting results from this benchmark."
 title: "CreditRiskTFMBench: benchmarking tabular foundation models for probability of default and loss given default"
 type: software
+abstract: >-
+  Benchmark code, configurations and analysis notebooks comparing tabular foundation
+  models with gradient boosting, deep tabular networks and conventional credit models
+  on 14 probability of default and 7 loss given default datasets.
 authors:
   - family-names: Goethals
     given-names: Andreas
@@ -14,6 +18,8 @@ version: 0.3.0
 date-released: 2026-09-18
 keywords:
   - credit-risk
+  - probability-of-default
+  - loss-given-default
   - tabular-foundation-models
   - TabPFN
   - benchmark

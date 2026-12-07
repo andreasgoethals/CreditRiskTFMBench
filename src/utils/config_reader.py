@@ -398,8 +398,11 @@ def load_config(experiment_name: str, *, paper_methods: bool = False,
     config = _base_config(data_config, method_config, experiment_config)
     if "foundation_models" in method_config and not paper_methods:
         config["foundation_models"] = method_config["foundation_models"]
-    if experiment_name == "Experiment1" and not paper_methods and "execution" in experiment_config:
-        config["execution"] = experiment_config["execution"]
+    if experiment_name == "Experiment1" and not paper_methods:
+        if "execution" in experiment_config:
+            config["execution"] = experiment_config["execution"]
+        if "boosting_search_spaces" in experiment_config:
+            config["tuning"]["boosting_search_spaces"] = experiment_config["boosting_search_spaces"]
 
     # Append extra section if this experiment declares one.
     #

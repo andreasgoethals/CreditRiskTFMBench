@@ -71,7 +71,7 @@ def test_selected_calibration_summary_has_two_panels_and_requested_order(monkeyp
 
     monkeypatch.setattr(ep, "_save", fake_save)
 
-    ep.selected_method_calibration_summary(table, task="pd")
+    ep.selected_method_calibration_summary(table, task="pd", methods=methods)
 
     assert captured["stem"] == "pd_selected_calibration_summary"
     # TWO distribution panels (the macro-mean bar row was dropped: the boxes

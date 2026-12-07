@@ -362,16 +362,61 @@ def _display_inline(fig: plt.Figure, *, dpi: int = 96) -> None:
     display(Image(data=buf.getvalue(), format="png"))
 
 
-_TASK_COLORS = {"pd": "#0072B2", "lgd": "#D55E00"}
+# PD light blue, LGD dark orange: the task colours used in every notebook.
+_TASK_COLORS = {"pd": "#2B7BBA", "lgd": "#D55E00"}
+_TASK_LABELS = {"pd": "Probability of default (PD)", "lgd": "Loss given default (LGD)"}
+_INK = "#333333"
+
+
+def _compact_count(value: float) -> str:
+    """Short count label: exact below 10,000, then k / M / B with three digits."""
+    value = float(value)
+    if value < 10_000:
+        return f"{value:,.0f}"
+    for scale, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
+        if value >= scale:
+            shown = value / scale
+            text = f"{shown:.0f}" if shown >= 100 else f"{shown:.1f}"
+            if "." in text:
+                text = text.rstrip("0").rstrip(".")
+            return text + suffix
+    return f"{value:,.0f}"
+
+
+def _plot_count_bars(ax, y, counts, colors, *, label_size=9, compact=True):
+    """Draw counts from one to their observed value on a base-ten axis."""
+    from matplotlib.ticker import FixedLocator, LogFormatterMathtext, NullLocator
+
+    counts = np.asarray(counts, dtype=np.int64)
+    maximum = max(10, int(counts.max(initial=0)))
+    decades = int(np.ceil(np.log10(maximum)))
+    bars = ax.barh(y, np.maximum(counts - 1, 0), left=1, height=.7, color=colors,
+                   edgecolor="none")
+    ax.set_xscale("log")
+    ax.set_xlim(1, maximum * 10 ** max(.45, .22 * decades))
+    tick_step = max(1, int(np.ceil(decades / 4)))
+    ax.xaxis.set_major_locator(FixedLocator(10 ** np.arange(0, decades + 1, tick_step)))
+    ax.xaxis.set_major_formatter(LogFormatterMathtext())
+    ax.xaxis.set_minor_locator(NullLocator())
+    labels = [_compact_count(v) if compact else f"{v:,}" for v in counts]
+    ax.bar_label(bars, labels=labels, padding=2.5, fontsize=label_size, color=_INK)
+
+
+def _clean_axis(ax, grid_axis="x"):
+    ax.grid(axis="y" if grid_axis == "x" else "x", visible=False)
+    ax.grid(axis=grid_axis, color="#e3e3e3", lw=.6)
+    ax.set_axisbelow(True)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="y", length=0)
 
 
 def plot_dataset_size_bar(
     task: str,
     *,
     out_path: Optional[Path] = None,
-    figsize: Tuple[int, int] = (12, 6),
+    figsize: Tuple[float, float] = (7.4, 4.6),
 ) -> Optional[Path]:
-    """Show the observed row count for each dataset on a log scale."""
+    """Compare labelled observation counts on a logarithmic horizontal axis."""
     df = processed_dataset_summary_table(task)
     if df.empty or "rows" not in df.columns:
         logger.warning("plot_dataset_size_bar(%s): no datasets to plot", task)
@@ -379,115 +424,131 @@ def plot_dataset_size_bar(
     df = df.sort_values("rows", ascending=True)
     fig, ax = plt.subplots(figsize=figsize, layout="constrained")
     y = np.arange(len(df))
-    ax.scatter(df["rows"], y, s=60, color=_TASK_COLORS[task], zorder=3)
-    ax.set_yticks(y, [_ds_name(d) for d in df["dataset"]])
-    for pos, count in zip(y, df["rows"]):
-        ax.annotate(f"{count:,}", (count, pos), xytext=(7, 0), textcoords="offset points",
-                    va="center", fontsize=10)
-    ax.set_xscale("log")
-    ax.margins(x=.18, y=.07)
-    ax.grid(axis="y", alpha=.13)
-    ax.set_xlabel("Processed observations (rows, log scale)")
-    ax.set_title(f"{task.upper()} · Sample size by dataset")
+    _plot_count_bars(ax, y, df["rows"], _TASK_COLORS[task], label_size=10, compact=False)
+    ax.set_yticks(y, [_ds_name(d) for d in df["dataset"]], fontsize=10.5)
+    _clean_axis(ax)
+    ax.set_ylim(-.6, len(df) - .4)
+    ax.set_xlabel("Labelled observations (log scale)", fontsize=12)
+    ax.set_title(f"{task.upper()} · Observations per dataset", fontsize=14)
     return save_or_show(fig, out_path)
 
 
 def plot_target_balance(
     *,
     out_path: Optional[Path] = None,
-    figsize: Tuple[int, int] = (12, 6),
+    figsize: Tuple[float, float] = (7.4, 4.6),
 ) -> Optional[Path]:
     """PD class-balance bar chart (positive rate per dataset)."""
     df = pd_target_balance_table()
     if df.empty:
         logger.warning("plot_target_balance: no PD datasets to plot")
         return None
-    fig, ax = plt.subplots(figsize=figsize)
-    bars = ax.barh([_ds_name(d) for d in df["dataset"]], df["positive_rate"] * 100,
-                   color=_TASK_COLORS["pd"])
-    for bar, value in zip(bars, df["positive_rate"] * 100):
-        ax.text(bar.get_width() * 1.01, bar.get_y() + bar.get_height() / 2,
-                f"{value:.2f}%", va="center", fontsize=9)
-    ax.margins(x=.12)
-    ax.grid(axis="y", visible=False)
-    ax.set_xlabel("Observations in default (%)")
-    ax.set_ylabel("Dataset")
-    ax.set_title("PD · Observed default prevalence")
-    plt.tight_layout()
+    fig, ax = plt.subplots(figsize=figsize, layout="constrained")
+    rates = df["positive_rate"].to_numpy() * 100
+    bars = ax.barh([_ds_name(d) for d in df["dataset"]], rates, height=.7,
+                   color=_TASK_COLORS["pd"], edgecolor="none")
+    ax.bar_label(bars, labels=[f"{v:.1f}%" for v in rates], padding=2.5, fontsize=10, color=_INK)
+    ax.set_xlim(0, 5 * np.ceil(rates.max() * 1.12 / 5))
+    ax.tick_params(axis="y", labelsize=10.5)
+    _clean_axis(ax)
+    ax.set_ylim(-.6, len(df) - .4)
+    ax.set_xlabel("Observations in default (%)", fontsize=12)
+    ax.set_title("PD · Default prevalence per dataset", fontsize=14)
     return save_or_show(fig, out_path)
+
+
+def _lgd_means() -> dict:
+    """Mean realised LGD of each processed LGD dataset (skipping any that fail to load)."""
+    means = {}
+    for path in list_processed_datasets("lgd"):
+        try:
+            _, _, y, _ = load_processed_dataset("lgd", path.name)
+            means[path.name] = float(np.nanmean(np.asarray(y, dtype=float).ravel()))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Overview: no mean LGD for %s (%s)", path.name, exc)
+    return means
 
 
 def plot_processed_dataset_overview_slide(
     *,
     out_path: Optional[Path] = None,
-    figsize: Tuple[float, float] = (16.0, 9.0),
+    figsize: Tuple[float, float] = (10.0, 7.0),
 ) -> Optional[Path]:
     """Compare dimensions and default prevalence on one shared dataset axis."""
-    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
 
     overview = pd.concat([processed_dataset_summary_table(task) for task in ("pd", "lgd")],
                          ignore_index=True)
     if overview.empty:
         return None
-    overview = overview.sort_values(["task", "rows"], ascending=[False, False])
-    rates = pd_target_balance_table().set_index("dataset")["positive_rate"]
-    y = np.arange(len(overview))
-    fig, axes = plt.subplots(1, 3, sharey=True, figsize=figsize, layout="constrained")
+    overview = overview.sort_values(["task", "rows"], ascending=[False, False]).copy()
+    overview["cells"] = overview["rows"] * overview["n_total_features"]
+    balance = pd_target_balance_table()
+    rates = balance.set_index("dataset")["positive_rate"] if not balance.empty else pd.Series(dtype=float)
+    # A small gap separates the PD block from the LGD block.
+    n_pd = int(overview["task"].eq("pd").sum())
+    index = np.arange(len(overview))
+    y = index + (index >= n_pd) * .8
+    fig, axes = plt.subplots(1, 4, sharey=True, figsize=figsize, layout="constrained",
+                             width_ratios=(1, 1, 1, .8))
     for ax, col, title, xlabel in zip(
-        axes, ("rows", "n_total_features", "positive_rate"),
-        ("Sample size", "Input dimensions", "Default prevalence"),
-        ("Processed rows (log scale)", "Predictors (log scale)", "Observations in default (%)"),
+        axes, ("rows", "n_total_features", "cells", "positive_rate"),
+        ("Observations", "Predictors", "Predictor cells", "Default rate · mean LGD"),
+        ("Rows (log scale)", "Columns (log scale)", "Rows × columns (log scale)", "Percent"),
     ):
-        vals = overview[col] if col != "positive_rate" else overview["dataset"].map(rates) * 100
-        for task, marker in (("pd", "o"), ("lgd", "s")):
-            keep = overview["task"].eq(task) & vals.notna()
-            ax.scatter(vals[keep], y[keep], marker=marker, s=50, color=_TASK_COLORS[task], zorder=3)
-        ax.set_title(title)
-        ax.set_xlabel(xlabel)
-        ax.grid(axis="y", alpha=.18)
-        if col in ("rows", "n_total_features"):
-            ax.set_xscale("log")
+        if col == "positive_rate":
+            # PD rows: share of defaults. LGD rows: mean realised loss.
+            lgd_means = _lgd_means()
+            vals = pd.Series(np.where(overview["task"].eq("pd"), overview["dataset"].map(rates),
+                                      overview["dataset"].map(lgd_means)),
+                             index=overview.index, dtype=float) * 100
+            keep = vals.notna().to_numpy()
+            colours = overview["task"].map(_TASK_COLORS).to_numpy()[keep]
+            bars = ax.barh(y[keep], vals[keep], height=.7, color=colours, edgecolor="none")
+            ax.bar_label(bars, labels=[f"{v:.0f}%" for v in vals[keep]], padding=2.5,
+                         fontsize=8.5, color=_INK)
+            top = vals[keep].max() if keep.any() else 1
+            ax.set_xlim(0, 10 * np.ceil(top * 1.22 / 10))
+            ax.set_xticks(np.arange(0, ax.get_xlim()[1] + 1, 20))
         else:
-            ax.set_xlim(left=0)
-    axes[0].set_yticks(y, [_ds_name(d) for d in overview.dataset])
-    axes[0].invert_yaxis()
-    fig.suptitle("Credit datasets used in the benchmark", fontweight="bold")
-    handles = [Line2D([], [], marker=m, color=_TASK_COLORS[t], linestyle="none", label=label)
-               for t, m, label in (("pd", "o", "Probability of default"),
-                                   ("lgd", "s", "Loss given default"))]
-    fig.legend(handles=handles, loc="outside lower center", ncol=2, frameon=False)
-    return save_or_show(fig, out_path, bbox_inches=None)
+            _plot_count_bars(ax, y, overview[col], overview["task"].map(_TASK_COLORS), label_size=8.5)
+        ax.set_title(title, fontsize=11.5, fontweight="bold")
+        ax.set_xlabel(xlabel, fontsize=10, fontweight="normal")
+        ax.tick_params(axis="x", labelsize=9)
+        _clean_axis(ax)
+        if len(overview) > n_pd > 0:
+            ax.axhline(n_pd - .1, color="#bdbdbd", lw=.7, ls=(0, (4, 3)))
+    axes[0].set_yticks(y, [_ds_name(d) for d in overview.dataset], fontsize=9.5)
+    axes[0].set_ylim(y.max() + .6, -.6)
+    fig.suptitle("Credit datasets in the benchmark", fontweight="bold", fontsize=14)
+    handles = [Patch(color=_TASK_COLORS[t], label=_TASK_LABELS[t]) for t in ("pd", "lgd")]
+    fig.legend(handles=handles, loc="outside lower center", ncol=2, frameon=False, fontsize=10)
+    return save_or_show(fig, out_path)
 
 
 def plot_lgd_target_hists(
     *,
     out_path: Optional[Path] = None,
     ncols: int = 2,
-    figsize_per_panel: Tuple[float, float] = (7.5, 4.0),
+    figsize_per_panel: Tuple[float, float] = (3.75, 2.05),
     bins: int = 40,
 ) -> Optional[Path]:
-    """Grid of LGD target distributions, **two panels per row**.
+    """Grid of realised-LGD histograms, one panel per dataset.
 
-    Each panel shows the target histogram (as a density), a kernel-density
-    trend line over it, and vertical lines for the **mean** (solid orange) and
-    **median** (dashed blue) -- distinct colour AND line style so the two are
-    still distinguishable in greyscale. The panel title carries the dataset
-    name (bold, enlarged), its row count, and the numeric mean and median. The
-    colour key is a SINGLE figure-level legend at the top, so it can never sit
-    in front of a panel's mean/median lines. Datasets that fail to load are
-    skipped (logged at WARNING) so one bad dataset can't blow up the grid.
+    Bars give the share of loans in each 0.025-wide interval, so panels with
+    very different sizes read on the same scale. The exact masses at zero
+    (full recovery) and one (total loss) -- the reason LGD is hard to model --
+    are stated in each panel. A solid line marks the mean and a dashed line the
+    median. When the grid has a free cell it holds the key; otherwise the key
+    sits above the panels. Datasets that fail to load are skipped.
     """
     from matplotlib.lines import Line2D
-    from scipy.stats import gaussian_kde
+    from matplotlib.patches import Patch
 
-    # Okabe-Ito colour-blind-safe hues; line style also distinguishes them.
-    C_DENSITY, C_MEAN, C_MEDIAN = "#274356", "#D55E00", "#0072B2"
-
-    candidates = [p.name for p in list_processed_datasets("lgd")]
+    C_BAR, C_MEAN, C_MEDIAN, C_KDE = _TASK_COLORS["lgd"], "#0B3C78", "#1a1a1a", "#7A2E00"
+    candidates = sorted((p.name for p in list_processed_datasets("lgd")), key=_ds_sort_key)
     if not candidates:
         return None
-    # Pre-load all targets so we know which actually succeeded before
-    # building the subplot grid.
     pairs: List[Tuple[str, np.ndarray]] = []
     for dataset in candidates:
         try:
@@ -499,45 +560,61 @@ def plot_lgd_target_hists(
         return None
     nrows = (len(pairs) + ncols - 1) // ncols
     fig, axes = plt.subplots(
-        nrows, ncols,
-        figsize=(figsize_per_panel[0] * ncols, figsize_per_panel[1] * nrows),
-        squeeze=False,
+        nrows, ncols, sharex=True, squeeze=False, layout="constrained",
+        figsize=(figsize_per_panel[0] * ncols, figsize_per_panel[1] * nrows + .5),
     )
-    for ax, (dataset, y) in zip(axes.ravel(), pairs):
+    edges = np.linspace(0, 1, bins + 1)
+    for idx, (ax, (dataset, y)) in enumerate(zip(axes.ravel(), pairs)):
         y = y[np.isfinite(y)]
         mean, median = float(np.mean(y)), float(np.median(y))
-        ax.hist(y, bins=bins, density=True, color="#aec6d6",
-                edgecolor="white", alpha=0.85)
-        # Kernel density estimate. Skip gracefully when the target is
-        # degenerate (single value) -- gaussian_kde needs non-zero variance.
-        if y.size > 1 and np.ptp(y) > 0:
-            try:
-                kde = gaussian_kde(y)
-                xs = np.linspace(float(y.min()), float(y.max()), 200)
-                ax.plot(xs, kde(xs), color=C_DENSITY, lw=2)
-            except Exception:  # pragma: no cover -- numerical edge case
-                pass
-        ax.axvline(mean, color=C_MEAN, lw=2.0)              # orange, solid
-        ax.axvline(median, color=C_MEDIAN, lw=2.0, ls="--")  # blue, dashed
-        # Two-line title: name + n, then the numeric mean / median.
-        ax.set_title(
-            f"{_ds_name(dataset)}   (n = {len(y):,})\n"
-            f"mean = {mean:.3f}   median = {median:.3f}",
-            fontsize=14, fontweight="bold",
-        )
-        ax.set_xlabel("Realised loss given default")
-        ax.set_ylabel("Probability density")
-    for ax in axes.ravel()[len(pairs):]:
-        ax.set_visible(False)
-    # ONE shared colour key above all panels -- never overlaps the lines.
+        ax.hist(np.clip(y, 0, 1), bins=edges, weights=np.full(len(y), 100 / len(y)),
+                color=C_BAR, edgecolor="white", linewidth=.3, alpha=.9)
+        # Kernel density on the same scale as the bars (share of loans per bin).
+        try:
+            from scipy.stats import gaussian_kde
+            sample = np.clip(y, 0, 1)
+            if len(sample) > 50_000:
+                sample = np.random.default_rng(0).choice(sample, 50_000, replace=False)
+            if sample.std() > 0:
+                grid = np.linspace(0, 1, 400)
+                ax.plot(grid, gaussian_kde(sample)(grid) * (edges[1] - edges[0]) * 100,
+                        color=C_KDE, lw=1.4, zorder=3)
+        except Exception:  # noqa: BLE001 -- the histogram alone still reads
+            pass
+        ax.axvline(mean, color=C_MEAN, lw=1.6)
+        ax.axvline(median, color=C_MEDIAN, lw=1.4, ls=(0, (3, 2)))
+        ax.set_title(_ds_name(dataset), fontsize=10, fontweight="bold", loc="left", pad=13)
+        ax.text(0, 1.015, f"n = {len(y):,}  ·  mean {mean:.2f}  ·  median {median:.2f}",
+                transform=ax.transAxes, ha="left", va="bottom", fontsize=8.3, color="#555555")
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.05)
+        ax.set_xlim(0, 1)
+        ax.set_xticks([0, .25, .5, .75, 1], ["0", ".25", ".5", ".75", "1"])
+        ax.tick_params(labelsize=8.5, length=0)
+        ax.grid(axis="x", visible=False)
+        ax.grid(axis="y", color="#e6e6e6", lw=.6)
+        ax.spines[["top", "right"]].set_visible(False)
+        if idx % ncols == 0:
+            ax.set_ylabel("Loans (%)", fontsize=9.5, fontweight="normal")
+    for idx, ax in enumerate(axes.ravel()):
+        # The bottom panel of each column carries the x label and ticks.
+        below = idx + ncols
+        if below >= len(pairs) and idx < len(pairs):
+            ax.set_xlabel("Realised LGD", fontsize=9.5, fontweight="normal")
+            ax.xaxis.set_tick_params(labelbottom=True)
     handles = [
-        Line2D([0], [0], color=C_DENSITY, lw=2, label="density (KDE)"),
-        Line2D([0], [0], color=C_MEAN, lw=2, label="mean"),
-        Line2D([0], [0], color=C_MEDIAN, lw=2, ls="--", label="median"),
+        Patch(color=C_BAR, alpha=.9, label="Loans per 0.025 interval"),
+        Line2D([0], [0], color=C_KDE, lw=1.4, label="Kernel density"),
+        Line2D([0], [0], color=C_MEAN, lw=1.6, label="Mean"),
+        Line2D([0], [0], color=C_MEDIAN, lw=1.4, ls=(0, (3, 2)), label="Median"),
     ]
-    fig.legend(handles=handles, loc="upper center", ncol=3, frameon=True,
-               fontsize=11, bbox_to_anchor=(0.5, 1.0))
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    spare = axes.ravel()[len(pairs):]
+    for ax in spare:
+        ax.set_axis_off()
+    if len(spare):
+        spare[0].legend(handles=handles, loc="center", frameon=False, fontsize=9.5)
+    else:
+        fig.legend(handles=handles, loc="outside upper center", ncol=3, frameon=False, fontsize=9.5)
+    fig.suptitle("LGD · Distribution of realised losses", fontweight="bold", fontsize=13)
     return save_or_show(fig, out_path)
 
 

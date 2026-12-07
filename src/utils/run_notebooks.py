@@ -62,6 +62,37 @@ if not DEFAULT_VENV.is_dir() and (PROJECT_ROOT / "tabpfncreditvenv").is_dir():
     DEFAULT_VENV = PROJECT_ROOT / "tabpfncreditvenv"
 NOTEBOOKS_DIR = PROJECT_ROOT / "notebooks"
 RESULTS_MD_NAME = "All_Results.md"
+# Wall-clock time of each notebook's last successful run (untracked), used to
+# start the slowest notebooks first under ``-j``. Notebooks without a record
+# use the seed below, which reflects the curve notebooks' large receipt sets.
+DURATIONS_FILE = PROJECT_ROOT / ".cache" / "notebook_durations.json"
+_SEED_SECONDS = {"Experiment2.1-PD": 900, "Results_Checking": 800, "Experiment3": 700,
+                 "Experiment2.2-LGD": 300, "Experiment1.1-PD": 200, "Experiment1.4-LGD": 170}
+
+
+def _load_durations() -> Dict[str, float]:
+    try:
+        data = json.loads(DURATIONS_FILE.read_text(encoding="utf-8"))
+        return {str(k): float(v) for k, v in data.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _save_durations(update: Dict[str, float]) -> None:
+    if not update:
+        return
+    try:
+        merged = {**_load_durations(), **{k: round(v, 1) for k, v in update.items()}}
+        DURATIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        DURATIONS_FILE.write_text(json.dumps(merged, indent=1, sort_keys=True), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def longest_first(targets: Sequence[Path]) -> List[Path]:
+    """Order for parallel submission: expected duration descending, folder order on ties."""
+    known = {**_SEED_SECONDS, **_load_durations()}
+    return sorted(targets, key=lambda p: -known.get(p.stem, 60.0))
 
 
 # ============================================================================
@@ -482,7 +513,8 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
                       do_execute: bool, do_md: bool, is_collected: bool,
                       timeout: int, allow_errors: bool, kernel_name: str,
                       verbose: bool, include_results: bool, stamp: str,
-                      extra_env: Optional[Dict[str, str]]) -> Tuple[List[str], Optional[str], float]:
+                      extra_env: Optional[Dict[str, str]],
+                      update_notebooks: bool = False) -> Tuple[List[str], Optional[str], float]:
     """Clear + execute + harvest ONE notebook (the unit of parallel work).
 
     Everything here touches only this notebook's own files (its .ipynb, its
@@ -500,8 +532,9 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
     evidence = None
     if nb_path.parent.resolve() == (PROJECT_ROOT / "notebooks").resolve():
         experiment = nb_path.stem.split(".")[0].lower()
-        destination = figure_root(PROJECT_ROOT) / experiment / "notebooks" / nb_path.name
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        if not update_notebooks:
+            destination = figure_root(PROJECT_ROOT) / experiment / "notebooks" / nb_path.name
+            destination.parent.mkdir(parents=True, exist_ok=True)
         evidence = figure_root(PROJECT_ROOT) / experiment / "figures" / nb_path.stem
     if do_clear and not do_execute:
         if destination != nb_path and not destination.exists():
@@ -561,7 +594,8 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
 def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: bool,
         do_md: bool, md_path: Path, timeout: int, allow_errors: bool,
         kernel_name: str, continue_on_error: bool, include_results: bool,
-        verbose: bool = False, do_captions: bool = True, jobs: int = 1) -> int:
+        verbose: bool = False, do_captions: bool = True, jobs: int = 1,
+        update_notebooks: bool = False) -> int:
     """Drive clear/execute/collect across ``targets``. Returns a process exit code.
 
     One concise line per notebook: ``[i/N] <name> … ✓  12.3s  (cleared, ran, 5,512 chars)``.
@@ -595,12 +629,14 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
         return dict(py=py, do_clear=do_clear, do_execute=do_execute, do_md=do_md,
                     is_collected=nb_path.stem in included_order, timeout=timeout,
                     allow_errors=allow_errors, kernel_name=kernel_name, verbose=verbose,
-                    include_results=include_results, stamp=stamp, extra_env=extra_env)
+                    include_results=include_results, stamp=stamp, extra_env=extra_env,
+                    update_notebooks=update_notebooks)
 
     def _tag(nb_path: Path) -> str:
         return "" if nb_path.stem in included_order else " (run-only)"
 
     t_all = time.perf_counter()
+    durations: Dict[str, float] = {}
     if jobs <= 1:
         for i, nb_path in enumerate(targets, 1):
             stem = nb_path.stem
@@ -612,6 +648,8 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
                     fresh[stem] = block
                 print(f"{M_OK} {dt:5.1f}s  ({', '.join(steps) or 'ok'})")
                 ok.append(stem)
+                if do_execute:
+                    durations[stem] = dt
             except subprocess.CalledProcessError as exc:
                 print(f"{M_FAIL}  (exit {exc.returncode})")
                 failed.append(stem)
@@ -626,11 +664,12 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
                 if not continue_on_error:
                     break
     else:
-        # Submit in folder order; print in completion order (prefixed by name, so
-        # interleaving is unambiguous). All printing happens on this thread.
+        # Submit the slowest notebooks first (longest-processing-time scheduling),
+        # so a long notebook never starts last and stretches the whole run. Print
+        # in completion order (prefixed by name). All printing happens here.
         stopping = False
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            futs = {pool.submit(_process_notebook, p, **_kwargs(p)): p for p in targets}
+            futs = {pool.submit(_process_notebook, p, **_kwargs(p)): p for p in longest_first(targets)}
             done_count = 0
             for fut in as_completed(futs):
                 nb_path = futs[fut]
@@ -667,7 +706,10 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
                     fresh[stem] = block
                 print(f"{prefix}{M_OK} {dt:5.1f}s  ({', '.join(steps) or 'ok'})")
                 ok.append(stem)
+                if do_execute:
+                    durations[stem] = dt
 
+    _save_durations(durations)
     if do_md and fresh:
         update_all_results_md(md_path, fresh, included_order, stamp=stamp)
         print(f"\nAll_Results.md  ->  {md_path}  ({len(fresh)} section{'s' if len(fresh) != 1 else ''})")
@@ -703,6 +745,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("notebooks", nargs="*",
                     help="specific notebooks (name/stem/path); default: all included, in folder order")
     ap.add_argument("--list", action="store_true", help="print the run order and exit")
+    ap.add_argument("--update-notebooks", action="store_true",
+                    help="write each executed notebook back into notebooks/ (default: <output>/<experiment>/notebooks/)")
     ap.add_argument("--md-only", action="store_true",
                     help="don't clear/run; only (re)collect current outputs into All_Results.md")
     ap.add_argument("--clear-only", action="store_true", help="only clear outputs; don't run or collect")
@@ -778,7 +822,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                md_path=md_path, timeout=args.timeout, allow_errors=args.allow_errors,
                kernel_name=args.kernel_name, continue_on_error=args.continue_on_error,
                include_results=args.include_results, verbose=args.verbose,
-               do_captions=not args.no_captions, jobs=jobs)
+               do_captions=not args.no_captions, jobs=jobs,
+               update_notebooks=args.update_notebooks)
 
 
 __all__ = [

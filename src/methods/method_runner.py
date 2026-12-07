@@ -28,8 +28,11 @@ from __future__ import annotations
 from importlib.util import find_spec
 
 import hashlib
+import json
 import logging
+import os
 from functools import lru_cache
+from importlib.resources import files
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -494,6 +497,7 @@ def _run_one_fold(
     checkpoint_dir: Path,
     seed_num: int = 1,
     inference_batch_size: int | None = None,
+    boosting_search_space: dict | None = None,
 ) -> _FoldResult:
     args = _build_talent_args(
         method=method,
@@ -522,6 +526,19 @@ def _run_one_fold(
         raise RuntimeError(f"{method} is assigned to GPU; use a CUDA worker")
     set_seeds(seed)
 
+    use_boosting_search = tune and method in ("xgboost", "lightgbm") and boosting_search_space is not None
+    if use_boosting_search:
+        from TALENT.model.utils import tune_hyper_parameters
+
+        space = json.loads(files(TALENT).joinpath("configs", "opt_space", f"{method}.json").read_text(
+            encoding="utf-8"
+        ))
+        for section, overrides in boosting_search_space.items():
+            space[method][section].update(overrides)
+        threads = int(os.environ.get("SLURM_CPUS_PER_TASK", "1"))
+        space[method]["model"]["n_jobs"] = ["categorical", [threads]]
+        args = tune_hyper_parameters(args, space, train_val_data, info)
+
     run_options = {}
     if hasattr(TALENT.RunResult, "validation_predict_proba"):
         run_options.update(measure=True, return_validation_predictions=not is_regression)
@@ -532,7 +549,7 @@ def _run_one_fold(
         info,
         args=args,
         seed=seed,
-        tune=tune,
+        tune=tune and not use_boosting_search,
         n_trials=n_trials,
         save_path=str(checkpoint_dir),
         **run_options,
@@ -573,6 +590,10 @@ def _run_one_fold(
         provenance = {**(provenance or {}), "model_version": variant.label, "variant_options": variant.options}
     if inference_batch_size is not None:
         provenance = {**(provenance or {}), "inference_batch_size": inference_batch_size}
+    hpo_time = args.hpo_time if use_boosting_search else getattr(run_result, "hpo_time", None)
+    measurements = getattr(run_result, "measurements", None)
+    if use_boosting_search and measurements is not None:
+        measurements = {**measurements, "tuning_seconds": hpo_time}
     return _FoldResult(
         fold_id=fold_id,
         metrics=metrics,
@@ -585,9 +606,9 @@ def _run_one_fold(
         predict_time=run_result.predict_time,
         fit_role=getattr(run_result, "fit_role", None),
         parameter_training_time=getattr(run_result, "parameter_training_time", None),
-        hpo_time=getattr(run_result, "hpo_time", None),
+        hpo_time=hpo_time,
         device=getattr(run_result, "provenance", {}).get("configured_device"),
-        measurements=getattr(run_result, "measurements", None),
+        measurements=measurements,
         provenance=provenance,
         threshold=run_result.threshold,
         used_hpo=tune,
@@ -646,6 +667,7 @@ def run_talent_method(
     verbose: bool = False,
     clean_temp_dir: bool = True,
     inference_batch_size: int | None = None,
+    boosting_search_space: dict | None = None,
 ) -> Dict[int, Dict[str, Any]]:
     """Run a TALENT method across CV folds with credit-risk metric enrichment.
 
@@ -792,6 +814,7 @@ def run_talent_method(
                 checkpoint_dir=scratch_root,
                 seed_num=seed_num,
                 inference_batch_size=inference_batch_size,
+                boosting_search_space=boosting_search_space,
             )
             results[fold_id] = fr.to_dict()
         except Exception:

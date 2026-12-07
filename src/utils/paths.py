@@ -308,12 +308,25 @@ def analysis_results_root() -> Path:
     return results_root()
 
 
-def figure_root(project_root: Optional[Path] = None) -> Path:
-    """Root for generated figures, tables and reports."""
+def _view_output_root(project_root: Optional[Path] = None) -> Path:
+    """Derived-data root that belongs to the selected result view."""
     selected = os.environ.get("TABPFN_ANALYSIS_ROOT") or os.environ.get("TABPFN_RESULTS_ROOT")
     if selected and (Path(selected) / "revision_sources.json").is_file():
         return Path(selected) / "output" if Path(selected).name != "output" else Path(selected)
     return (project_root or PROJECT_ROOT) / "output"
+
+
+def figure_root(project_root: Optional[Path] = None) -> Path:
+    """Root for generated figures, tables and reports.
+
+    ``TABPFN_OUTPUT_ROOT`` sends them to an explicit folder (for example the
+    repository's own ``output/``) while the inputs still come from an assembled
+    result view; otherwise they live beside that view, as before.
+    """
+    explicit = os.environ.get("TABPFN_OUTPUT_ROOT")
+    if explicit:
+        return Path(explicit)
+    return _view_output_root(project_root)
 
 
 def archive_summary_dir(results: Path) -> Optional[Path]:
@@ -326,7 +339,7 @@ def archive_summary_dir(results: Path) -> Optional[Path]:
 
 def summary_dir(experiment: str) -> Path:
     return (archive_summary_dir(analysis_results_root())
-            or figure_root() / experiment.lower() / "results" / "summaries")
+            or _view_output_root() / experiment.lower() / "results" / "summaries")
 
 
 def logs_root() -> Path:

@@ -438,6 +438,7 @@ def _fit_point(config: dict, cell: dict, point: dict, *, verbose: bool = False,
         early_stopping_patience=config["training"]["early_stopping_patience"],
         seed_num=config["training"].get("seed_num", 1),
         inference_batch_size=point.get("inference_batch_size"),
+        boosting_search_space=config["tuning"].get("boosting_search_spaces", {}).get(cell["method"]),
         verbose=verbose,
         only_fold=only_fold,
     )

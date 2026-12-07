@@ -16,7 +16,9 @@ from src.data.dataset_names import display_name as dataset_name, sort_key
 from src.methods.method_names import display_name
 from src.utils.paths import PROJECT_ROOT, experiment_results_dir, staging_root
 from src.utils.result_summary import _native_timing
-from src.visualizations.experiment_plots import PHASE_ORDER, _fold_costs, _save, _unmeasured_time_figure
+from src.visualizations.experiment_plots import (
+    PHASE_ORDER, _duration_axis, _fold_costs, _save, _unmeasured_time_figure, format_duration,
+)
 
 
 def timing_input_roots(analysis_root):
@@ -96,26 +98,40 @@ def common_cost_panel(panel, metric):
 
 
 def inference_cost_heatmap(panel, task_name, out_dir):
-    """Show observed batch prediction cost per 1,000 rows, with equal weight per dataset."""
+    """Median batch prediction time per 1,000 test rows, one cell per method and dataset."""
+    from matplotlib.ticker import FixedLocator, FuncFormatter
+    from src.visualizations.experiment_plots import _color_foundation_ticks
+
     stem = task_name.lower() + "_inference_per_1000"
     table = panel.pivot_table(index="method", columns="dataset", values="seconds_per_1000", aggfunc="median")
     if table.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     table = table.loc[table.median(axis=1).sort_values().index, sorted(table.columns, key=sort_key)]
-    # Vertical, lightly wrapped dataset labels: at 40 degrees a three-line name
-    # such as "Loan Default Prediction - Imperial College London" runs into its
-    # neighbour, which no font size fixes.
-    table = table.rename(index=display_name, columns=lambda d: fill(dataset_name(d), 26, break_long_words=False))
-    fig, ax = plt.subplots(figsize=(max(7, .76 * len(table.columns) + 2.8), max(3, .43 * len(table) + 2)))
+    columns = [fill(dataset_name(d), 26, break_long_words=False) for d in table.columns]
     values = table.to_numpy(dtype=float)
     positive = values[values > 0]
-    norm = LogNorm(positive.min(), positive.max()) if positive.size and positive.max() > positive.min() and np.nanmin(values) > 0 else None
-    ax.set_facecolor("#eeeeee")
-    sns.heatmap(table, cmap="YlGnBu", norm=norm, annot=True, fmt=".2g", linewidths=.5,
-                annot_kws={"fontsize": 8}, cbar_kws={"label": "Seconds / 1,000 rows"}, ax=ax)
-    ax.set(title=f"{task_name}: held-out inference per 1,000 test rows", xlabel="", ylabel="")
+    norm = (LogNorm(positive.min(), positive.max())
+            if positive.size and positive.max() > positive.min() and np.nanmin(values) > 0 else None)
+    labels = table.map(format_duration)
+    fig, ax = plt.subplots(figsize=(2.6 + .5 * len(table.columns) + 1.0, 2.3 + .27 * len(table)))
+    ax.set_facecolor("#e6e6e6")
+    sns.heatmap(table, cmap="YlGnBu", norm=norm, annot=labels, fmt="", linewidths=.4,
+                linecolor="white", annot_kws={"fontsize": 7.6}, xticklabels=columns, yticklabels=True,
+                cbar_kws={"label": "Prediction time per 1,000 rows", "pad": .015, "aspect": 40}, ax=ax)
+    cbar = ax.collections[0].colorbar
+    if norm is not None:
+        ticks = [t for t in (1e-4, 1e-3, .01, .1, 1, 10, 60, 600) if norm.vmin <= t <= norm.vmax]
+        cbar.ax.yaxis.set_major_locator(FixedLocator(ticks))
+        cbar.ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: format_duration(v)))
+        cbar.ax.minorticks_off()
+    cbar.ax.tick_params(labelsize=9)
+    cbar.set_label("Prediction time per 1,000 rows (log scale)", fontsize=10, fontweight="normal")
+    ax.set_title(f"{task_name} · Prediction time per 1,000 test rows", fontsize=13, fontweight="bold", pad=8)
+    ax.set(xlabel="", ylabel="")
+    ax.tick_params(axis="both", length=0, labelsize=9.5)
     ax.tick_params(axis="y", rotation=0)
     plt.setp(ax.get_xticklabels(), rotation=90, ha="center", va="top", fontsize=9)
+    _color_foundation_ticks(ax, "y")
     fig.tight_layout()
     return _save(fig, out_dir, stem)
 
@@ -130,12 +146,16 @@ def inference_cost_heatmap(panel, task_name, out_dir):
 # as a composition (which stage dominates this model's budget?).
 
 #: One colour per cost stage, reused by every cost figure in the project.
+# An ordinal purple ramp: the stages are steps of one pipeline, and purple is
+# kept out of the model-class palette (blue/orange/green/grey) on purpose.
 PHASE_COLORS = {
-    "hpo_time": "#E69F00",
-    "fit_time": "#0072B2",
-    "predict_time": "#009E73",
-    "total": "#343C46",
+    "hpo_time": "#17465A",
+    "fit_time": "#4A8BA6",
+    "predict_time": "#B9D9E5",
+    "total": "#262626",
 }
+#: Text colour that stays readable on each stage colour.
+PHASE_INK = {"hpo_time": "white", "fit_time": "white", "predict_time": "#1d1d1d", "total": "white"}
 PHASE_LABELS = {
     "hpo_time": "Hyperparameter search",
     "fit_time": "Final fit / context setup",
@@ -175,22 +195,8 @@ def _cpu_methods(panel):
 
 
 def _fmt_seconds(value):
-    """Compact label for a duration in seconds, readable at publication size."""
-    if not np.isfinite(value):
-        return ""
-    if value == 0:
-        return "0 s"
-    if value < .001:
-        return f"{value * 1e6:,.1f} µs"
-    if value < .1:
-        return f"{value * 1e3:.1f} ms"
-    if value < 1:
-        return f"{value:.2f} s"
-    if value < 10:
-        return f"{value:.1f} s"
-    if value < 600:
-        return f"{value:.0f} s"
-    return f"{value / 60:.0f} min"
+    """Duration label in plain seconds or minutes (see ``format_duration``)."""
+    return format_duration(value, space=True)
 
 
 def cost_phase_bars(panel, task_name, out_dir):
@@ -208,22 +214,21 @@ def cost_phase_bars(panel, task_name, out_dir):
     search_flags = panel.get("used_hpo", pd.Series(None, index=panel.index, dtype=object))
     skipped = search_flags.eq(False).fillna(False).groupby(panel["method"]).all()
     positions = np.arange(len(methods))[::-1]
-    fig, ax = plt.subplots(layout="constrained", figsize=(8.5, max(4.5, .77 * len(methods) + 1.5)))
+    fig, ax = plt.subplots(layout="constrained", figsize=(7.6, max(4.0, .43 * len(methods) + 1.6)))
     values = medians.to_numpy(dtype=float)
     positive = values[np.isfinite(values) & (values > 0)]
     floor = positive.min() / 2.5 if positive.size else .001
     ceiling = positive.max() * 5 if positive.size else 1
     ax.set_xscale("log")
     ax.set_xlim(floor, ceiling)
-    ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:,g}"))
-    ax.xaxis.set_minor_locator(LogLocator(base=10, subs=(2, 5)))
+    _duration_axis(ax)
     ax.set_axisbelow(True)
     ax.grid(axis="x", which="major", color="#aebbc4", lw=.65)
     ax.grid(axis="x", which="minor", color="#dce2e6", lw=.4)
-    for phase, offset in zip((*PHASE_ORDER, "total"), (.29, .095, -.095, -.29)):
+    for phase, offset in zip((*PHASE_ORDER, "total"), (.3, .1, -.1, -.3)):
         raw = medians[phase].to_numpy(dtype=float)
         end = np.where(np.isfinite(raw) & (raw > 0), raw, floor)
-        bars = ax.barh(positions + offset, end - floor, left=floor, height=.15,
+        bars = ax.barh(positions + offset, end - floor, left=floor, height=.19,
                        color=PHASE_COLORS[phase], edgecolor="white", linewidth=.3, zorder=2)
         for y, item, x, method, bar in zip(positions + offset, raw, end, methods, bars):
             if method in cpu:
@@ -231,22 +236,22 @@ def cost_phase_bars(panel, task_name, out_dir):
             label = _fmt_seconds(item) if np.isfinite(item) else "unavailable"
             if phase == "hpo_time" and item == 0 and skipped[method]:
                 label = "none"
-            ax.annotate(label, (x, y), xytext=(3, 0), textcoords="offset points",
-                        va="center", fontsize=8, color="#263544")
+            ax.annotate(label, (x, y), xytext=(2, 0), textcoords="offset points",
+                        va="center", fontsize=6.8, color="#7a7a7a" if label == "none" else "#262626")
     ax.set_yticks(positions, methods)
     _color_foundation_ticks(ax, axis="y")
-    ax.tick_params(labelsize=9)
+    ax.tick_params(labelsize=9.5, length=0)
+    ax.set_ylim(-.6, len(methods) - .4)
     ax.grid(axis="y", visible=False)
-    ax.set_title(f"{task_name} · Median fold time by stage and in total", fontweight="bold")
-    ax.set_xlabel("Seconds per fold (log scale)", fontsize=10)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_title(f"{task_name} · Median time per evaluation fold, by stage", fontsize=13, fontweight="bold")
+    ax.set_xlabel("Time per fold (log scale)", fontsize=10.5)
     handles = [Patch(color=PHASE_COLORS[p], label=PHASE_LABELS.get(p, "Total"))
                for p in (*PHASE_ORDER, "total")]
     if cpu:
         baseline_names = " and ".join(display_name(m) for m in methods if m in cpu)
         handles.append(Patch(facecolor="white", edgecolor="#404850", hatch="///",
-                             label=f"CPU ({baseline_names})"))
-    if set(methods) - cpu:
-        handles.append(Patch(facecolor="#a2acb3", edgecolor="white", label="GPU (solid fill)"))
+                             label=f"Hatched: CPU ({baseline_names}); solid: one GPU"))
     fig.legend(handles=handles, loc="outside lower center", ncol=3, frameon=False, fontsize=9)
     return _save(fig, out_dir, stem)
 
@@ -269,12 +274,12 @@ def cost_composition_bars(panel, task_name, out_dir):
     positions = np.arange(len(methods))[::-1]
 
     fig, (ax, detail) = plt.subplots(1, 2, sharey=True, width_ratios=(5, 1.35),
-                                    figsize=(9.2, max(3.5, .4 * len(methods) + 1.75)),
+                                    figsize=(7.6, max(3.5, .3 * len(methods) + 1.6)),
                                     layout="constrained")
     left = np.zeros(len(methods))
     for phase in PHASE_ORDER:
         values = shares[phase].to_numpy(dtype=float)
-        bars = ax.barh(positions, np.nan_to_num(values), left=left, height=0.62,
+        bars = ax.barh(positions, np.nan_to_num(values), left=left, height=0.7,
                        color=PHASE_COLORS[phase], edgecolor="white", linewidth=0.5,
                        label=PHASE_LABELS.get(phase, "Total"), zorder=3)
         for bar, method in zip(bars, methods, strict=True):
@@ -282,28 +287,34 @@ def cost_composition_bars(panel, task_name, out_dir):
         for y, value, start, method in zip(positions, values, left, methods, strict=True):
             if value >= 9:
                 ax.text(start + value / 2, y, f"{value:.0f}%", va="center",
-                        ha="center", fontsize=9, color="white" if phase == "fit_time" else "#14292b",
-                        fontweight="bold", bbox=dict(facecolor=PHASE_COLORS[phase], edgecolor="none", pad=1)
+                        ha="center", fontsize=8, color=PHASE_INK[phase],
+                        bbox=dict(facecolor=PHASE_COLORS[phase], edgecolor="none", pad=1)
                         if method in cpu else None)
         left += np.nan_to_num(values)
     detail.set_axis_off()
     detail.set_xlim(0, 1)
-    detail.set_title("Mean time / fold     Folds", fontsize=9, pad=5)
+    detail.text(.32, len(methods) - .3, "Mean per\nfold", ha="center", va="bottom", fontsize=8.5,
+                color="#444444")
+    detail.text(.88, len(methods) - .3, "Folds", ha="center", va="bottom", fontsize=8.5, color="#444444")
     for y, method in zip(positions, methods, strict=True):
         if mean_total[method] == 0:
             ax.text(50, y, "Zero measured time", va="center", ha="center", fontsize=9)
-        detail.text(.32, y, _fmt_seconds(mean_total[method]), va="center", ha="center", fontsize=9)
-        detail.text(.88, y, str(counts[method]), va="center", ha="center", fontsize=9)
+        detail.text(.32, y, _fmt_seconds(mean_total[method]), va="center", ha="center", fontsize=8.5)
+        detail.text(.88, y, str(counts[method]), va="center", ha="center", fontsize=8.5)
     ax.set_xlim(0, 100)
     ax.set_yticks(positions, methods)
     _color_foundation_ticks(ax, axis="y")
-    ax.set_xlabel("Share of total time across fully measured folds (%)", fontsize=10)
-    fig.suptitle(f"{task_name} · Where the compute goes", fontweight="bold")
+    ax.set_ylim(-.6, len(methods) - .4)
+    ax.tick_params(labelsize=9.5, length=0)
+    ax.set_xlabel("Share of total time over all measured folds (%)", fontsize=10.5)
+    fig.suptitle(f"{task_name} · Share of compute by stage", fontsize=13, fontweight="bold")
     ax.grid(False)
+    ax.spines[["top", "right"]].set_visible(False)
     handles = [Patch(facecolor=PHASE_COLORS[phase]) for phase in PHASE_ORDER]
     labels = [PHASE_LABELS[phase] for phase in PHASE_ORDER]
     if cpu:
         handles.append(Patch(facecolor="white", edgecolor="#404850", hatch="//"))
-        labels.append("CPU baseline (hatched)")
-    fig.legend(handles, labels, loc="outside lower center", ncol=2, frameon=False, fontsize=9)
+        labels.append("CPU baseline")
+    fig.legend(handles, labels, loc="outside lower center", ncol=len(handles), frameon=False,
+               fontsize=9, handletextpad=.4, columnspacing=1.0)
     return _save(fig, out_dir, stem)

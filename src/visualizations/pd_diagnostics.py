@@ -44,65 +44,76 @@ def vehicle_results(folder=OUTPUT):
 
 
 def plot_vehicle(frame, out_dir):
-    """Show the effect of extra labels and a change of checkpoint in absolute AUC."""
+    """Does Real-TabPFN's pretraining exposure to Vehicle Loan act like a head start?
+
+    Left: mean held-out AUC against the number of labelled loans for TabPFN v2,
+    the same model given 96 extra labelled loans (a known head start), and
+    Real-TabPFN, whose pretraining included Vehicle Loan. Right: the paired
+    gain of each over TabPFN v2 at the same labelled loans, fold by fold. A
+    real exposure effect would look like the head-start curve: large when few
+    labels are available and shrinking as labels accumulate.
+    """
     from matplotlib.lines import Line2D
-    from matplotlib.ticker import MaxNLocator
+    from matplotlib.ticker import FixedLocator, NullLocator
 
     wide = frame.pivot(index=["fold", "context"], columns="model", values="auc")
     means = wide.groupby("context").mean()
-    changes = wide.sub(wide["TabPFNv2"], axis=0).groupby("context").mean()
-    baseline = means["TabPFNv2"]
-    positions = np.arange(len(means))
-    reference_color = "#43494c"
-    panels = [
-        ("Keep TabPFN v2 and add 96 labelled loans",
-         "Both scores come from the same model.", "TabPFNv2 + extra labels",
-         "Before", "After 96 more loans", "o", "#247286",
-         [f"{n:,} → {n + HEAD_START:,}" for n in means.index]),
-        ("Keep the labelled loans and switch models",
-         "Real-TabPFN saw Vehicle Loan during pretraining.", "Real-TabPFN",
-         "TabPFN v2", "Real-TabPFN", "D", "#9d4957",
-         [f"{n:,} each" for n in means.index]),
-    ]
-    fig, axes = plt.subplots(1, 2, sharex=True, figsize=(10.8, 4.65))
-    fig.subplots_adjust(left=.117, right=.9, bottom=.16, top=.59, wspace=.66)
-    fig.suptitle("Vehicle Loan · What helps when labelled loans are scarce?",
-                 y=.97, fontsize=15, fontweight="bold")
-    fig.text(.5, .86, "Mean AUC across five folds. Both predictions use the same 1,024 held-out loans in each fold. Higher is better.",
-             ha="center", fontsize=10)
-    low, high = means.min().min(), means.max().max()
-    padding = max(.004, (high - low) * .10)
-    for ax, (title, subtitle, model, before, after, end_marker, color, row_labels) in zip(
-        axes, panels, strict=True
-    ):
-        ax.text(0, 1.43, title, transform=ax.transAxes, ha="left", fontsize=11, fontweight="bold")
-        ax.text(0, 1.30, subtitle, transform=ax.transAxes, ha="left", fontsize=9, color=".26")
-        ax.legend(handles=[
-            Line2D([], [], marker="o", mfc="white", mec=reference_color, ls="", label=before),
-            Line2D([], [], marker=end_marker, color=color, ls="", label=after),
-        ], loc="lower left", bbox_to_anchor=(-.025, 1.05), ncol=2, frameon=False,
-           borderaxespad=0, columnspacing=.9, handletextpad=.25, fontsize=9)
-        ax.text(-.04, 1.005, "Labelled loans", transform=ax.transAxes, ha="right", fontsize=8.5)
-        ax.text(1.05, 1.005, "AUC gain", transform=ax.transAxes, ha="left", fontsize=8.5)
-        for pos, n in zip(positions, means.index, strict=True):
-            a, b = baseline.loc[n], means.loc[n, model]
-            ax.plot([a, b], [pos - .10, pos + .10], lw=1.6, color=color, zorder=2)
-            ax.scatter(a, pos - .10, marker="o", facecolor="white", edgecolor=reference_color,
-                       linewidth=1.2, s=40, zorder=3)
-            ax.scatter(b, pos + .10, marker=end_marker, color=color, s=34, zorder=3)
-            ax.text(1.05, pos, f"{changes.loc[n, model]:+.4f}".replace("-", "−"),
-                    transform=ax.get_yaxis_transform(), va="center", fontsize=9, color=color)
-        ax.set_yticks(positions, labels=row_labels, fontsize=9.5)
-        ax.tick_params(axis="y", length=0, pad=8)
-        ax.set_ylim(len(positions) - .55, -.5)
-        ax.set_xlim(low - padding, high + padding)
-        ax.xaxis.set_major_locator(MaxNLocator(nbins=5, steps=[1, 2, 2.5, 5, 10]))
-        ax.grid(axis="x", color=".86", linewidth=.6)
-        ax.grid(axis="y", visible=False)
-        ax.spines[["top", "right", "left"]].set_visible(False)
-        ax.set_xlabel("Mean test AUC", fontsize=10)
+    gains = wide.sub(wide["TabPFNv2"], axis=0).drop(columns="TabPFNv2")
+    mean_gains = gains.groupby("context").mean()
+    sizes = means.index.to_numpy()
+    styles = {
+        "TabPFNv2": dict(color="#4D4D4D", marker="o", ls="-", label="TabPFN v2 alone"),
+        "TabPFNv2 + extra labels": dict(color="#2e9e44", marker="s", ls="--",
+                                        label=f"TabPFN v2 with {HEAD_START} extra labelled loans (known head start)"),
+        "Real-TabPFN": dict(color="#0072B2", marker="D", ls="-",
+                            label="Real-TabPFN (Vehicle Loan in its pretraining data)"),
+    }
+    fig, (left, right) = plt.subplots(1, 2, figsize=(7.6, 3.75))
+    for model, style in styles.items():
+        left.plot(sizes, means[model], lw=1.6, ms=5, color=style["color"], marker=style["marker"],
+                  ls=style["ls"], zorder=3)
+    for model in ("TabPFNv2 + extra labels", "Real-TabPFN"):
+        style = styles[model]
+        folds = gains[model].unstack("context")
+        jitter = 1.07 if model == "Real-TabPFN" else 1 / 1.07
+        for size in sizes:
+            right.scatter(np.full(len(folds), size * jitter), folds[size], s=11, color=style["color"],
+                          alpha=.45, edgecolors="none", zorder=2)
+        right.plot(sizes * jitter, mean_gains[model], lw=1.6, ms=5, color=style["color"],
+                   marker=style["marker"], ls=style["ls"], zorder=3)
+        anchor = sizes[1] if len(sizes) > 1 else sizes[0]
+        value = mean_gains.loc[anchor, model]
+        text = "head start" if model != "Real-TabPFN" else "exposure"
+        gain = f"{mean_gains.loc[sizes[0], model]:+.3f}".replace("-", "−")
+        right.annotate(f"{text}: {gain} at {sizes[0]} loans",
+                       (anchor * jitter, value), xytext=(4, 9 if model != "Real-TabPFN" else -11),
+                       textcoords="offset points", ha="left", va="center", fontsize=8.3,
+                       color=style["color"], fontweight="bold")
+    right.axhline(0, color="#5a5a5a", lw=1, zorder=1)
+    for ax in (left, right):
+        ax.set_xscale("log", base=2)
+        ax.xaxis.set_major_locator(FixedLocator(sizes))
+        ax.xaxis.set_minor_locator(NullLocator())
+        ax.set_xticklabels([f"{n:,}" for n in sizes])
+        ax.set_xlim(sizes[0] / 1.6, sizes[-1] * 1.4)
+        ax.set_xlabel("Labelled loans available to TabPFN v2", fontsize=9.5)
+        ax.tick_params(labelsize=9)
+        ax.grid(True, color="#e6e6e6", lw=.6)
+        ax.grid(False, which="minor")
+        ax.spines[["top", "right"]].set_visible(False)
+    left.set_ylabel("Mean held-out AUC", fontsize=10)
+    right.set_ylabel("AUC gain over TabPFN v2 (same loans)", fontsize=10)
+    left.set_title("A · Learning curves", fontsize=10.5, fontweight="bold", loc="left")
+    right.set_title("B · Paired gain, one dot per fold", fontsize=10.5, fontweight="bold", loc="left")
+    handles = [Line2D([], [], lw=1.6, ms=5, color=s["color"], marker=s["marker"], ls=s["ls"],
+                      label=s["label"]) for s in styles.values()]
+    fig.suptitle("Vehicle Loan · Does pretraining exposure act like a head start?",
+                 fontsize=12.5, fontweight="bold")
+    fig.tight_layout(rect=(0, .13, 1, 1), w_pad=2)
+    fig.legend(handles=handles, loc="lower center", ncol=1, frameon=False, fontsize=8.8,
+               bbox_to_anchor=(.5, 0), handlelength=2.6)
     _save(fig, out_dir, "pd_vehicle_context_checks")
-    return means.join(changes[["Real-TabPFN", "TabPFNv2 + extra labels"]].add_prefix("Difference: "))
+    return means.join(mean_gains.add_prefix("Difference: "))
 
 
 def add_hmeq_ablation(frame, folder):
@@ -130,50 +141,80 @@ def add_hmeq_ablation(frame, folder):
     return pd.concat([frame, pd.DataFrame(rows)], ignore_index=True)
 
 
+_FOUNDATION_BLUE, _BOOSTING_ORANGE, _BASELINE_GREY = "#0072B2", "#E69F00", "#6b6b6b"
+
+
 def plot_hmeq(scores, out_dir):
-    """Distinguish model comparisons, held-out restrictions and genuine refits."""
+    """Is HMEQ's near-perfect AUC an artefact of leakage, or real signal?
+
+    Four blocks, each answering one question. (A) Is TabPFN-3.5 alone? The
+    benchmark models on the same test folds. (B) Do near-duplicate rows or the
+    debt-to-income field drive it? The same TabPFN-3.5 predictions scored on
+    restricted test rows. (C) Where is the signal? A boosting model refitted
+    with information removed or labels shuffled. (D) Paired TabPFN-3.5 refits,
+    when available. Dots are folds; the diamond and printed value are the mean.
+    """
+    from matplotlib.lines import Line2D
+
     groups = [
-        ("Benchmark predictions", [
-            ("tabpfn_v3_5", "TabPFN-3.5"), ("catboost", "CatBoost"), ("LogReg", "Logistic regression")]),
-        ("Same TabPFN-3.5, different test rows", [
-            ("TabPFN-3.5: near matches excluded", "Near matches excluded"),
-            ("TabPFN-3.5: DEBTINC present", "Debt-to-income recorded"),
-            ("TabPFN-3.5: DEBTINC missing", "Debt-to-income missing")]),
-        ("Feature and label controls", [
-            ("Boosting: All features", "Boosting · all features"),
-            ("Boosting: Without DEBTINC", "Boosting · omit debt-to-income"),
-            ("Boosting: Missingness only", "Boosting · missingness flags only"),
-            ("DEBTINC missing indicator", "Debt-to-income missing flag alone"),
-            ("Boosting: Shuffled training labels", "Boosting · shuffle training labels")]),
-        ("Paired TabPFN-3.5 refits", [
-            ("TabPFN-3.5 refit: all features", "Fit with all features"),
-            ("TabPFN-3.5 refit: without DEBTINC", "Refit without debt-to-income")]),
+        ("A · Benchmark models, same test folds", [
+            ("tabpfn_v3_5", "TabPFN-3.5", _FOUNDATION_BLUE),
+            ("catboost", "CatBoost", _BOOSTING_ORANGE),
+            ("LogReg", "Logistic regression", _BASELINE_GREY)]),
+        ("B · Same TabPFN-3.5 predictions, restricted test rows", [
+            ("TabPFN-3.5: near matches excluded", "Near-duplicate rows removed", _FOUNDATION_BLUE),
+            ("TabPFN-3.5: DEBTINC present", "Debt-to-income recorded", _FOUNDATION_BLUE),
+            ("TabPFN-3.5: DEBTINC missing", "Debt-to-income missing", _FOUNDATION_BLUE)]),
+        ("C · Boosting refitted with altered inputs", [
+            ("Boosting: All features", "All features", _BOOSTING_ORANGE),
+            ("Boosting: Without DEBTINC", "Without debt-to-income", _BOOSTING_ORANGE),
+            ("Boosting: Missingness only", "Missingness flags only", _BOOSTING_ORANGE),
+            ("DEBTINC missing indicator", "Debt-to-income missing flag alone", _BASELINE_GREY),
+            ("Boosting: Shuffled training labels", "Shuffled training labels", _BOOSTING_ORANGE)]),
+        ("D · TabPFN-3.5 refitted", [
+            ("TabPFN-3.5 refit: all features", "All features", _FOUNDATION_BLUE),
+            ("TabPFN-3.5 refit: without DEBTINC", "Without debt-to-income", _FOUNDATION_BLUE)]),
     ]
-    entries = [(heading, [(model, label) for model, label in items if model in set(scores.model)])
-               for heading, items in groups]
+    present = set(scores.model)
+    entries = [(heading, [item for item in items if item[0] in present]) for heading, items in groups]
     entries = [(heading, items) for heading, items in entries if items]
     if not entries:
         return
-    fig, axes = plt.subplots(len(entries), 1, sharex=True, figsize=(8.6, 1.1 + .43 * len(set(scores.model))
-                                                                   + .68 * len(entries)),
-                             height_ratios=[len(items) for _, items in entries], layout="constrained")
-    for ax, (heading, items) in zip(np.atleast_1d(axes), entries):
-        for y, (model, label) in enumerate(items):
+    n_rows = sum(len(items) for _, items in entries)
+    fig, axes = plt.subplots(len(entries), 1, sharex=True, squeeze=False,
+                             figsize=(7.4, 1.25 + .3 * n_rows + .42 * len(entries)),
+                             height_ratios=[len(items) for _, items in entries])
+    axes = axes[:, 0]
+    reference = scores.loc[scores.model.eq("tabpfn_v3_5"), "auc"].mean()
+    for ax, (heading, items) in zip(axes, entries):
+        for y, (model, _, colour) in enumerate(items):
             vals = scores.loc[scores.model.eq(model), "auc"].dropna()
-            ax.scatter(vals, y + np.linspace(-.12, .12, len(vals)), s=21, facecolor="white",
-                       edgecolor="#277686", lw=.8, zorder=3)
-            ax.scatter(vals.mean(), y, s=32, marker="D", color="#283f52", zorder=4)
-            ax.text(1.015, y, f"{vals.mean():.4f}", va="center", fontsize=9,
+            ax.scatter(vals, y + np.linspace(-.13, .13, len(vals)), s=14, facecolor="white",
+                       edgecolor=colour, lw=.9, zorder=3)
+            ax.scatter(vals.mean(), y, s=38, marker="D", color=colour, edgecolor="black",
+                       lw=.5, zorder=4)
+            ax.text(1.012, y, f"{vals.mean():.3f}", va="center", fontsize=8.8,
                     transform=ax.get_yaxis_transform())
-        ax.set_yticks(range(len(items)), labels=[label for _, label in items])
-        ax.set_ylim(len(items)-.45, -.55)
-        ax.set_title(heading, loc="left", fontsize=10, fontweight="bold")
-        ax.axvline(.5, ls="--", lw=.8, color=".45")
+        ax.set_yticks(range(len(items)), [label for _, label, _ in items])
+        ax.set_ylim(len(items) - .45, -.55)
+        ax.set_title(heading, loc="left", fontsize=9.5, fontweight="bold", pad=3)
+        ax.axvline(.5, ls=":", lw=1, color="#7a7a7a", zorder=1)
+        if np.isfinite(reference):
+            ax.axvline(reference, ls="--", lw=.9, color=_FOUNDATION_BLUE, alpha=.6, zorder=1)
+        ax.tick_params(axis="y", length=0, labelsize=9)
+        ax.tick_params(axis="x", labelsize=9)
         ax.grid(axis="y", visible=False)
-    fig.suptitle("HMEQ · Can near matches or missing values explain the high AUC?", fontweight="bold")
-    axes[-1].set_xlabel("Held-out AUC (0.5 = chance)")
-    from matplotlib.lines import Line2D
-    fig.legend(handles=[Line2D([], [], ls="", marker="o", mec="#277686", mfc="white", label="One fold"),
-                        Line2D([], [], ls="", marker="D", color="#283f52", label="Mean across folds")],
-               loc="outside lower center", ncol=2, frameon=False)
+        ax.grid(axis="x", color="#e6e6e6", lw=.6)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].text(1.012, -.95, "Mean", transform=axes[0].get_yaxis_transform(), fontsize=8.8,
+                 fontweight="bold", va="center")
+    axes[-1].set_xlim(.4, 1.02)
+    axes[-1].set_xlabel("Held-out AUC", fontsize=10)
+    fig.suptitle("HMEQ · Is the near-perfect AUC an artefact?", fontsize=12.5, fontweight="bold")
+    handles = [Line2D([], [], ls="", marker="o", mec="#4d4d4d", mfc="white", ms=5, label="One fold"),
+               Line2D([], [], ls="", marker="D", color="#4d4d4d", ms=5, label="Mean of five folds"),
+               Line2D([], [], ls="--", color=_FOUNDATION_BLUE, alpha=.6, label="TabPFN-3.5 benchmark mean"),
+               Line2D([], [], ls=":", color="#7a7a7a", label="Chance (0.5)")]
+    fig.tight_layout(rect=(0, .06, 1, 1), h_pad=.6)
+    fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False, fontsize=8.5)
     _save(fig, out_dir, "pd_hmeq_audit")

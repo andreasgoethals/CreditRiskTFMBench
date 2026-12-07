@@ -7,10 +7,45 @@ early_stopping_patience: 10  # Patience epochs for early stopping
 # Fit once per fold. The split seed is recorded in data.yaml.
 seed_num: 1
 
-# Per-cell resources for five-fold revision runs on the wICE 80 GB GPUs.
+# Apply the corrected TALENT search settings to the pinned timing runtime.
+boosting_search_spaces:
+  xgboost:
+    model:
+      min_child_weight: [loguniform, 0.01, 10.0]
+      tree_method: [categorical, [hist]]
+      device: [categorical, [cpu]]
+    fit:
+      verbose: [categorical, [false]]
+  lightgbm:
+    model:
+      subsample_freq: [categorical, [1]]
+      device_type: [categorical, [cpu]]
+      verbosity: [categorical, [-1]]
+
+# Per-cell resources for five-fold revision runs on wICE.
 # LimiX batches query rows on memory pressure. TabLDM batches ensemble members.
 execution:
   pd:
+    xgboost:
+      default: {minutes: 90}
+      0001.gmsc: {minutes: 180}
+      0003.vehicle_loan: {minutes: 240}
+      0006.hackerearth: {minutes: 480}
+      0007.cobranded: {minutes: 180}
+      0009.bank_status: {minutes: 180}
+      0011.loan_default: {minutes: 240}
+      0012.home_credit: {minutes: 480}
+      0014.algorithmwatch: {minutes: 480}
+    lightgbm:
+      default: {minutes: 75}
+      0001.gmsc: {minutes: 120}
+      0003.vehicle_loan: {minutes: 180}
+      0006.hackerearth: {minutes: 360}
+      0007.cobranded: {minutes: 120}
+      0009.bank_status: {minutes: 120}
+      0011.loan_default: {minutes: 180}
+      0012.home_credit: {minutes: 360}
+      0014.algorithmwatch: {minutes: 360}
     # wICE allocates host memory per CPU. These three TabICL v2 runs exceeded the
     # 46,800 MiB available with four H100 host cores.
     tabicl_v2:
@@ -50,6 +85,10 @@ execution:
       0012.home_credit: {minutes: 240, min_gpu_host_cpus: 16}
       0014.algorithmwatch: {minutes: 120, min_gpu_host_cpus: 16}
   lgd:
+    xgboost:
+      default: {minutes: 90}
+    lightgbm:
+      default: {minutes: 75}
     tabdpt: *long_h100
     tabfm: *long_h100
     kumo_tabular_medium: &short_tfm_lgd

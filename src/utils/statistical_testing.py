@@ -799,8 +799,6 @@ def plot_cd_diagram(
     ranks = ranks.sort_values()
     k = len(ranks)
     vals = ranks.to_numpy()
-    lo, hi = math.floor(vals.min()), math.ceil(vals.max())
-    span = max(hi - lo, 1)
 
     # ---- cliques: maximal intervals of methods within CD of each other ----
     cliques = []
@@ -814,46 +812,57 @@ def plot_cd_diagram(
                if not any(o[0] <= c[0] and c[1] <= o[1] and o != c for o in cliques)]
     n_cl = len(cliques)
 
-    # ---- geometry ----
+    # ---- geometry (data units on the y axis are inches) ----
+    # Demšar's convention: the axis runs over all attainable ranks 1..k.
+    lo, hi = 1, max(k, 2)
+    span = hi - lo
     half = math.ceil(k / 2)                  # labels per side
-    row_h = 0.58                             # vertical gap between label rows
-    cl_h = 0.30                              # vertical gap between clique bars
+    row_h = 0.25 if k > 8 else 0.30          # gap between label rows
+    cl_h = 0.13                              # gap between clique bars
     axis_y = 0.0
-    clique_top = axis_y - 0.35
-    label_top = clique_top - n_cl * cl_h - 0.45
-    y_bottom = label_top - half * row_h
-    margin = max(0.28 * span, 3.0)           # x room for the labels
-
-    # Keep labels legible at page width as the number of ranks grows.
-    fig_w = 9.5
-    fig_h = min(11.0, max(3.4, 1.0 + n_cl * 0.26 + half * 0.45))
+    clique_top = axis_y - 0.22
+    label_top = clique_top - max(n_cl - 1, 0) * cl_h - 0.30
+    y_bottom = label_top - (half - 1) * row_h - 0.15
+    y_top = axis_y + 0.85
+    fig_w, axis_w = 7.4, (3.4 if k > 8 else 2.6)
+    margin = span * (fig_w - axis_w) / 2 / axis_w   # x room for the labels
+    fig_h = y_top - y_bottom
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+    fig.subplots_adjust(0, 0, 1, 1)
     ax.set_xlim(lo - margin, hi + margin)
-    ax.set_ylim(y_bottom - 0.3, axis_y + 1.25)
+    ax.set_ylim(y_bottom, y_top)
     ax.axis("off")
 
     # ---- rank axis + ticks ----
-    ax.plot([lo, hi], [axis_y, axis_y], c="black", lw=1.4)
+    if span <= 10:
+        major = list(range(lo, hi + 1))
+    else:
+        major = [lo, *range(5, hi + 1, 5)]
+        if hi - major[-1] >= 2:
+            major.append(hi)
+    ax.plot([lo, hi], [axis_y, axis_y], c="black", lw=1.1)
     for t in range(lo, hi + 1):
-        ax.plot([t, t], [axis_y, axis_y + 0.12], c="black", lw=1.2)
-        if span <= 10 or t in (lo, hi) or (t % 5 == 0 and lo + 1 < t < hi - 1):
-            ax.text(t, axis_y + 0.18, str(t), ha="center", va="bottom", fontsize=TICK_FS)
-        if t < hi:  # minor half-ticks
-            ax.plot([t + 0.5, t + 0.5], [axis_y, axis_y + 0.06], c="black", lw=0.8)
+        size = 0.08 if t in major else 0.04
+        ax.plot([t, t], [axis_y, axis_y + size], c="black", lw=1.0 if t in major else 0.6)
+    for t in major:
+        ax.text(t, axis_y + 0.11, str(t), ha="center", va="bottom", fontsize=9)
+    ax.text(lo - 0.02 * span, axis_y + 0.03, "Mean rank", ha="right", va="bottom",
+            fontsize=8.5, color="0.35", style="italic")
 
     # ---- CD ruler (above the axis, anchored at the left end) ----
-    ruler_y = axis_y + 0.78
-    ax.plot([lo, lo + cd], [ruler_y, ruler_y], lw=2.0, c="black")
+    ruler_y = axis_y + 0.50
+    ax.plot([lo, lo + cd], [ruler_y, ruler_y], lw=1.4, c="black")
     for xx in (lo, lo + cd):
-        ax.plot([xx, xx], [ruler_y - 0.06, ruler_y + 0.06], lw=2.0, c="black")
-    ax.text(lo + cd / 2, ruler_y + 0.10, f"CD = {cd:.3f}",
-            ha="center", va="bottom", fontsize=VALUE_FS)
+        ax.plot([xx, xx], [ruler_y - 0.04, ruler_y + 0.04], lw=1.4, c="black")
+    ax.text(lo + cd / 2, ruler_y + 0.06, f"CD = {cd:.2f}",
+            ha="center", va="bottom", fontsize=9)
 
     # ---- clique bars: one row each, just below the axis ----
+    pad = 0.012 * span
     for h, (i, j) in enumerate(cliques):
         y = clique_top - h * cl_h
-        ax.plot([vals[i] - 0.03 * span, vals[j] + 0.03 * span], [y, y],
-                c="black", lw=3.2, solid_capstyle="round")
+        ax.plot([vals[i] - pad, vals[j] + pad], [y, y],
+                c="#3a3a3a", lw=2.2, solid_capstyle="round", zorder=3)
 
     # ---- labels: best half left, worst half right; one row per label ----
     # The connector ends exactly at the text anchor and the text grows AWAY
@@ -861,23 +870,22 @@ def plot_cd_diagram(
     # a name can never cross its own connector line. bbox_inches="tight" on the
     # save captures any name that extends past the axes.
     fnd = _foundation_methods()
-    x_left = lo - margin * 0.50
-    x_right = hi + margin * 0.50
+    x_left = lo - 0.06 * span - 0.15
+    x_right = hi + 0.06 * span + 0.15
     for i, (name, r) in enumerate(ranks.items()):
         left_side = i < half
         row = i if left_side else (k - 1 - i)        # best/worst closest to top
         y = label_top - row * row_h
         anchor = x_left if left_side else x_right
-        ax.plot([r, r], [axis_y, y], c="0.25", lw=0.8)                 # stem
-        ax.plot([r, anchor], [y, y], c="0.25", lw=0.8)                 # connector to anchor
-        ax.text(anchor + (-0.05 * span if left_side else 0.05 * span), y,
+        ax.plot([r, r], [axis_y, y], c="0.45", lw=0.6, zorder=1)        # stem
+        ax.plot([r, anchor], [y, y], c="0.45", lw=0.6, zorder=1)        # connector to anchor
+        ax.text(anchor + (-0.012 * span if left_side else 0.012 * span), y,
                 f"{_display_name(name)} ({r:.2f})",
                 ha="right" if left_side else "left", va="center",
-                fontsize=TICK_FS, color="crimson" if name in fnd else "black",
+                fontsize=9.5 if k > 8 else 10, color="crimson" if name in fnd else "black",
                 fontweight="bold" if name in fnd else "normal")
 
-    ax.set_title(title, fontweight="bold", fontsize=TITLE_FS, pad=14)
-    fig.tight_layout()
+    fig.suptitle(title, fontweight="bold", fontsize=12.5, y=1.0, va="bottom")
     return _finish(fig, out_path)
 
 

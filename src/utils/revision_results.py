@@ -147,7 +147,7 @@ def assemble(baseline: Path, revision: Path, output: Path) -> None:
                     "replaced_cells": [p.as_posix() for p in replacements],
                     "added_cells": [p.as_posix() for p in additions]}
         (staging / "revision_sources.json").write_text(json.dumps(manifest, indent=2))
-        staging.rename(output)
+        _publish(staging, output)
 
 
 def assemble_selected(baseline: Path, revision: Path, output: Path, policy: Path, *, allow_pending: bool = False) -> None:
@@ -273,7 +273,34 @@ def assemble_selected(baseline: Path, revision: Path, output: Path, policy: Path
         if allow_pending:
             manifest["pending_replacements"] = pending
         (staging / "revision_sources.json").write_text(json.dumps(manifest, indent=2))
-        staging.rename(output)
+        _publish(staging, output)
+
+
+def _retry_rename(source, target, attempts=20, delay=1.5):
+    """Rename, retrying while a sync client or scanner briefly holds the files (WinError 5)."""
+    import time
+    for attempt in range(attempts):
+        try:
+            source.rename(target)
+            return True
+        except PermissionError:
+            if attempt + 1 == attempts:
+                return False
+            time.sleep(delay)
+    return False
+
+
+def _publish(staging, output):
+    """Move the finished view into place; its manifest arrives last, marking it complete."""
+    if _retry_rename(staging, output, attempts=8):
+        return
+    output.mkdir(parents=True, exist_ok=False)
+    manifest = staging / "revision_sources.json"
+    for child in sorted(staging.iterdir()):
+        if child != manifest and not _retry_rename(child, output / child.name):
+            shutil.move(str(child), str(output / child.name))
+    if not _retry_rename(manifest, output / manifest.name):
+        shutil.copy2(manifest, output / manifest.name)
 
 
 if __name__ == "__main__":

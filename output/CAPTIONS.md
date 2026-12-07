@@ -8,19 +8,19 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_dataset_sizes.pdf`**
 ```latex
-\caption{Number of observations per processed loss given default (LGD) dataset. Each point marks one dataset on a logarithmic axis. Labels give its exact row count.}
+\caption{Number of observations per processed loss given default (LGD) dataset. The base-ten logarithmic axis starts at one observation. Labels give the exact row counts.}
 \label{fig:data-exploration-lgd-dataset-sizes}
 ```
 
 **`pd_dataset_sizes.pdf`**
 ```latex
-\caption{Number of observations per processed probability of default (PD) dataset. Each point marks one dataset on a logarithmic axis. Labels give its exact row count.}
+\caption{Number of observations per processed probability of default (PD) dataset. The base-ten logarithmic axis starts at one observation. Labels give the exact row counts.}
 \label{fig:data-exploration-pd-dataset-sizes}
 ```
 
 **`lgd_target_hists.pdf`**
 ```latex
-\caption{Distribution of realized loss given default (LGD) in each processed dataset. Histograms show the empirical density. A smooth curve estimates the density of realised losses. Vertical lines mark the mean and median.}
+\caption{Distribution of realized loss given default (LGD) in each processed dataset. Bars give the share of loans in each 2.5-percentage-point bin of realised LGD, and the curve is a kernel density estimate on the same scale. The vertical solid line marks the mean and the dashed line the median; the panel subtitle gives the number of loans and both values.}
 \label{fig:data-exploration-lgd-target-hists}
 ```
 
@@ -32,7 +32,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`processed_dataset_overview_slide.pdf`**
 ```latex
-\caption{Dataset size, number of processed features and percentage of defaults across the credit benchmark. Colors distinguish probability-of-default and loss-given-default datasets. Each row follows the same dataset across all three panels. Default prevalence applies only to classification.}
+\caption{Observations, predictor columns and predictor cells (rows times predictors, including missing entries and excluding the target) on logarithmic axes, with compact counts beside the bars (k = thousand, M = million). The last panel gives the target level: the default rate for PD datasets and the mean realised loss for LGD datasets.}
 \label{fig:data-exploration-processed-dataset-overview-slide}
 ```
 
@@ -40,7 +40,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_heatmap_auc.pdf`**
 ```latex
-\caption{\(\mathrm{AUC}\) by dataset and method for probability of default (PD). Cell values are single-split scores (this experiment runs one fold); method columns are ordered best to worst. Foundation models are highlighted in red.}
+\caption{Five-fold mean \(\mathrm{AUC}\) of each method (rows, best mean first) on each probability of default (PD) dataset (columns). Darker cells are better; grey cells have no complete result. Foundation models are highlighted in red.}
 \label{fig:experiment0-pd-heatmap-auc}
 ```
 
@@ -58,7 +58,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_heatmap_r2.pdf`**
 ```latex
-\caption{\(R^2\) by dataset and method for loss given default (LGD). Cell values are single-split scores (this experiment runs one fold); method columns are ordered best to worst. Foundation models are highlighted in red.}
+\caption{Five-fold mean \(R^2\) of each method (rows, best mean first) on each loss given default (LGD) dataset (columns). Darker cells are better; grey cells have no complete result. Foundation models are highlighted in red.}
 \label{fig:experiment0-lgd-heatmap-r2}
 ```
 
@@ -72,7 +72,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_heatmap_auc.pdf`**
 ```latex
-\caption{\(\mathrm{AUC}\) by dataset and method for probability of default (PD). Cell values are five-fold means; method columns are ordered best to worst. Foundation models are highlighted in red. Each method uses its available datasets; coverage can differ between methods.}
+\caption{Five-fold mean \(\mathrm{AUC}\) of each method (rows, best mean first) on each probability of default (PD) dataset (columns). Darker cells are better; grey cells have no complete result. Foundation models are highlighted in red. Each method uses its available datasets; coverage can differ between methods.}
 \label{fig:experiment1-pd-pd-heatmap-auc}
 ```
 
@@ -96,13 +96,13 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_rank_matrix_auc.pdf`**
 ```latex
-\caption{Within-dataset method ranks by \(\mathrm{AUC}\) for probability of default (PD). Rank 1 is best. Ties share the average of their positions. Columns follow mean rank across datasets. Foundation models are highlighted in red. Each method uses its available datasets; coverage can differ between methods.}
+\caption{Rank of each method (rows) within each probability of default (PD) dataset (columns) by five-fold mean \(\mathrm{AUC}\). Rank 1 is best and ties share the average position. Rows follow mean rank. Foundation models are highlighted in red. Each method uses its available datasets; coverage can differ between methods.}
 \label{fig:experiment1-pd-pd-rank-matrix-auc}
 ```
 
 **`pd_dataset_dots_normalized_auc.pdf`**
 ```latex
-\caption{Distribution of normalized \(\mathrm{AUC}\) across probability of default (PD) datasets. Each dot represents one dataset with five observed fold scores. Zero and one mark the worst and best observed method on that dataset. Dots at similar values are stacked vertically for visibility. Methods follow their mean score, and the count gives the number of contributing datasets. Each method uses its available datasets; coverage can differ between methods.}
+\caption{Distribution of normalized \(\mathrm{AUC}\) across probability of default (PD) datasets. Each dot is one dataset with five observed fold scores, coloured by model class; zero and one mark the worst and best method on that dataset. The black diamond is the mean and the grey band the interquartile range. Rows are sorted by mean; methods missing datasets show the number contributing. Each method uses its available datasets; coverage can differ between methods.}
 \label{fig:experiment1-pd-pd-dataset-dots-normalized-auc}
 ```
 
@@ -126,107 +126,101 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_cost_by_phase.pdf`**
 ```latex
-\caption{Median measured time per probability of default (PD) evaluation fold for hyperparameter search, final fit or context setup, held-out inference and their total. The total is the median of the sums within folds. The axis is logarithmic. None indicates a skipped search. Hatched bars show CPU baselines and solid bars show foundation models on H100.}
+\caption{Hyperparameter search, final fit or context setup, prediction and their total for one probability of default (PD) evaluation fold, as medians over folds; the total is the median of the within-fold sums. The time axis is logarithmic (s = seconds, m = minutes). None marks a method without a search stage.}
 \label{fig:experiment1-pd-pd-cost-by-phase}
 ```
 
 **`pd_cost_composition.pdf`**
 ```latex
-\caption{Share of measured time spent on search, final fit or context setup, and inference on probability of default (PD) datasets. Each share divides the stage's summed seconds by total seconds across the same fully timed folds of that method. The right columns give the arithmetic mean total time per fold and the number of folds pooled. Hatched bars show CPU baselines and solid bars show foundation models on H100. Foundation models are highlighted in red.}
+\caption{Each bar splits a method's measured probability of default (PD) compute into search, final fit or context setup, and prediction: summed stage time divided by summed total time over the same fully timed folds. The columns give the mean total time per fold and the number of folds pooled. Foundation models are highlighted in red.}
 \label{fig:experiment1-pd-pd-cost-composition}
 ```
 
 **`pd_inference_per_1000.pdf`**
 ```latex
-\caption{Median held-out prediction time per 1,000 test rows in probability of default (PD). Each cell summarizes five measured folds on one dataset. Grey cells have no measurement. Times scale the observed batch duration by its row count.}
+\caption{Median over five folds of the time each method (rows) needs to score 1,000 held-out rows of each probability of default (PD) dataset (columns), scaled from the observed batch duration; s = seconds, m = minutes. Grey cells have no measurement.}
 \label{fig:experiment1-pd-pd-inference-per-1000}
 ```
 
-**`pd_cost_quality_auc.pdf`**
+**`pd_cost_quality_normalized_auc.pdf`**
 ```latex
-\caption{Measured compute and \(\mathrm{AUC}\) on probability of default (PD) datasets shared by all timed methods. The upper panel uses the total seconds to search, fit or set up context, and predict in one fold. The lower panel uses prediction seconds per 1,000 test rows. Both take median times across folds within each dataset and then across datasets. Quality is the equally weighted mean dataset score. Red stars denote foundation models on H100, and blue circles denote CPU baselines. The green staircase, rings and names identify methods with no faster, equally accurate alternative and no more accurate alternative at the same or lower cost.}
-\label{fig:experiment1-pd-pd-cost-quality-auc}
+\caption{Mean normalized \(\mathrm{AUC}\) over the probability of default (PD) datasets shared by all timed methods, against median compute (across folds, then datasets) on a logarithmic axis. Normalization scales each dataset from the worst (0) to the best (1) method. The first panel times a whole evaluation fold (search, fit or context setup, prediction); the second times scoring 1,000 new borrowers. Marker shape and colour give the model class. Larger, outlined points joined by the staircase are Pareto efficient: no other method is at least as accurate and at least as fast. The green arrow points towards better trade-offs.}
+\label{fig:experiment1-pd-pd-cost-quality-normalized-auc}
 ```
 
-**`pd_tabpfn_v3_5_vs_catboost_sizetrend_auc.pdf`**
+**`pd_top3_tfm_vs_catboost_sizetrend_auc.pdf`**
 ```latex
-\caption{Relative gain in \(\mathrm{AUC}\) against dataset size for probability of default (PD). Each point is a dataset; green points favor TabPFN-3.5, red points favor CatBoost, and the line is an OLS trend over log dataset size.}
-\label{fig:experiment1-pd-pd-tabpfn-v3-5-vs-catboost-sizetrend-auc}
+\caption{Relative gain in \(\mathrm{AUC}\) against dataset size for probability of default (PD). Each point is a dataset; green points favor the mean of the three highest-ranked foundation models and vermilion points favor CatBoost. The grey line is an ordinary least-squares trend over log dataset size, a visual guide rather than a test.}
+\label{fig:experiment1-pd-pd-top3-tfm-vs-catboost-sizetrend-auc}
 ```
 
-**`pd_tabpfn_v3_5_vs_catboost_imbalancetrend_auc.pdf`**
+**`pd_top3_tfm_vs_catboost_imbalancetrend_auc.pdf`**
 ```latex
-\caption{Relative gain in \(\mathrm{AUC}\) against class imbalance for probability of default (PD). Each point is a dataset. The horizontal axis is the processed minority-class proportion, so lower values indicate stronger imbalance; green points favor TabPFN-3.5, red points favor CatBoost, and the solid line is an ordinary least-squares trend.}
-\label{fig:experiment1-pd-pd-tabpfn-v3-5-vs-catboost-imbalancetrend-auc}
+\caption{Relative gain in \(\mathrm{AUC}\) against class imbalance for probability of default (PD). Each point is a dataset. The horizontal axis is the processed minority-class proportion, so lower values indicate stronger imbalance; green points favor the mean of the three highest-ranked foundation models and vermilion points favor CatBoost. The grey line is an ordinary least-squares trend, a visual guide rather than a test.}
+\label{fig:experiment1-pd-pd-top3-tfm-vs-catboost-imbalancetrend-auc}
 ```
 
-**`pd_tabpfn_v3_5_vs_LogReg_scatter_auc.pdf`**
+**`pd_causilo_vs_LogReg_scatter_auc.pdf`**
 ```latex
-\caption{Comparison of \(\mathrm{AUC}\) for probability of default (PD) across datasets. Each point is a dataset; the diagonal marks equal performance, with green points favoring TabPFN-3.5 and red points favoring log. reg.}
-\label{fig:experiment1-pd-pd-tabpfn-v3-5-vs-logreg-scatter-auc}
+\caption{Comparison of \(\mathrm{AUC}\) for probability of default (PD) across datasets. Each point is a dataset; the diagonal marks equal performance and points in the green half favor Causilo 1.5 and points below favor log. reg.}
+\label{fig:experiment1-pd-pd-causilo-vs-logreg-scatter-auc}
 ```
 
-**`pd_tabpfn_v3_5_vs_catboost_scatter_auc.pdf`**
+**`pd_causilo_vs_catboost_scatter_auc.pdf`**
 ```latex
-\caption{Comparison of \(\mathrm{AUC}\) for probability of default (PD) across datasets. Each point is a dataset; the diagonal marks equal performance, with green points favoring TabPFN-3.5 and red points favoring CatBoost.}
-\label{fig:experiment1-pd-pd-tabpfn-v3-5-vs-catboost-scatter-auc}
+\caption{Comparison of \(\mathrm{AUC}\) for probability of default (PD) across datasets. Each point is a dataset; the diagonal marks equal performance and points in the green half favor Causilo 1.5 and points below favor CatBoost.}
+\label{fig:experiment1-pd-pd-causilo-vs-catboost-scatter-auc}
 ```
 
 **`pd_paired_foundation_gains_auc.pdf`**
 ```latex
-\caption{Paired differences in \(\mathrm{AUC}\) for probability of default (PD) between each foundation model and tuned CatBoost. A circle is the mean difference across the five matched test folds of one dataset. Positive values favor the foundation model. Diamonds show medians over available datasets. Counts show datasets with a strictly positive gain divided by datasets with all five matched folds. Ties count only in the denominator.}
+\caption{A dot is one probability of default (PD) dataset: the foundation model's mean \(\mathrm{AUC}\) minus tuned CatBoost's over five matched folds; the diamond is the median over datasets and rows are sorted by it. Wins count datasets with a strictly positive gain out of those with all five matched folds.}
 \label{fig:experiment1-pd-pd-paired-foundation-gains-auc}
 ```
 
 **`pd_vehicle_context_checks.pdf`**
 ```latex
-\caption{Vehicle Loan AUC averaged across five folds. Each fold uses the same 1,024 held-out loans for all comparisons. The left panel compares TabPFN v2 before and after receiving 96 additional loans with known outcomes. In the right panel ordinary TabPFN v2 and Real-TabPFN predict from identical labelled loans. Vehicle Loan was included in Real-TabPFN’s additional pretraining. Lines join the two mean AUCs on a common scale. The printed gain is the second mean minus the first.}
+\caption{Real-TabPFN included Vehicle Loan in its pretraining data. If that exposure helped, it should act like a head start: a gain over TabPFN v2 that is large when few labelled loans are available and fades as more arrive. The green curve gives TabPFN v2 a known head start of 96 extra labelled loans for comparison. (A) Mean held-out AUC over five folds against the number of labelled loans. (B) Gain over TabPFN v2 with the same labelled loans; light dots are folds and the printed values are the mean gains at 32 loans. In every fold all models are scored on the same 1,024 held-out loans.}
 \label{fig:experiment1-pd-pd-vehicle-context-checks}
 ```
 
 **`pd_hmeq_audit.pdf`**
 ```latex
-\caption{HMEQ held-out AUC for benchmark predictions, test-row restrictions and diagnostic controls. Restricting test rows keeps the fitted TabPFN-3.5 model fixed. The boosting controls refit after removing features or shuffling training labels. Open circles represent folds, diamonds their mean, and the dashed line is chance discrimination. Paired TabPFN-3.5 refits appear when available.}
+\caption{(A) Benchmark models on the same test folds. (B) The same TabPFN-3.5 predictions scored on restricted test rows: without near-duplicates of training rows, and split by whether debt-to-income was recorded; the model is not refitted. (C) A boosting model refitted with information removed or training labels shuffled, which locates the signal. (D), when available, refits TabPFN-3.5 with and without debt-to-income. Open circles are folds; the diamond and printed value are the five-fold mean. Dotted line: chance; dashed line: the TabPFN-3.5 benchmark mean.}
 \label{fig:experiment1-pd-pd-hmeq-audit}
 ```
 
 **`pd_selected_calibration_summary.pdf`**
 ```latex
-\caption{Mean predicted and observed probability of default (PD) for the three highest-ranked TFMs, CatBoost and the regression baseline. Selection uses mean dataset rank among methods with complete scores, with median rank breaking ties. Each point in the left panel represents one dataset. The two panels use the same datasets for every displayed method. The right panel shows the distribution of dataset-level signed differences. Positive observed-minus-predicted values indicate underprediction, negative values overprediction.}
+\caption{The three highest-ranked foundation models (mean dataset rank among complete methods), CatBoost and the regression baseline, each in its own colour, on the same datasets. Left: dataset-level observed (solid) and mean predicted (hatched) values; each point is one dataset. Right: observed minus predicted per dataset, so positive values indicate underprediction and negative values overprediction.}
 \label{fig:experiment1-pd-pd-selected-calibration-summary}
 ```
 
 **`pd_per_dataset_prediction_density_p1.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 4. Each panel holds the two class-conditional kernel densities of the predicted default probability, rising from the actual outcome rows 0 (no default) and 1 (default): their separation is discrimination, their placement relative to the base rate is calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 4. Each panel holds kernel densities of the predicted default probability for loans without default (lower ridge) and that defaulted (upper ridge): their separation reflects discrimination, their location relative to the default rate calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
 \label{fig:experiment1-pd-pd-per-dataset-prediction-density-p1}
 ```
 
 **`pd_per_dataset_prediction_density_p2.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 4. Each panel holds the two class-conditional kernel densities of the predicted default probability, rising from the actual outcome rows 0 (no default) and 1 (default): their separation is discrimination, their placement relative to the base rate is calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 4. Each panel holds kernel densities of the predicted default probability for loans without default (lower ridge) and that defaulted (upper ridge): their separation reflects discrimination, their location relative to the default rate calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
 \label{fig:experiment1-pd-pd-per-dataset-prediction-density-p2}
 ```
 
 **`pd_per_dataset_prediction_density_p3.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 3 of 4. Each panel holds the two class-conditional kernel densities of the predicted default probability, rising from the actual outcome rows 0 (no default) and 1 (default): their separation is discrimination, their placement relative to the base rate is calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 3 of 4. Each panel holds kernel densities of the predicted default probability for loans without default (lower ridge) and that defaulted (upper ridge): their separation reflects discrimination, their location relative to the default rate calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
 \label{fig:experiment1-pd-pd-per-dataset-prediction-density-p3}
 ```
 
 **`pd_per_dataset_prediction_density_p4.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 4 of 4. Each panel holds the two class-conditional kernel densities of the predicted default probability, rising from the actual outcome rows 0 (no default) and 1 (default): their separation is discrimination, their placement relative to the base rate is calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 4 of 4. Each panel holds kernel densities of the predicted default probability for loans without default (lower ridge) and that defaulted (upper ridge): their separation reflects discrimination, their location relative to the default rate calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
 \label{fig:experiment1-pd-pd-per-dataset-prediction-density-p4}
 ```
 
 ## Experiment 1.2 - PD statistical analysis
-
-**`pd_stat_effects.pdf`**
-```latex
-\caption{Signed score differences from the named reference. Each coloured point compares the two methods on one dataset. Colour identifies the family in the legend. Diamonds mark median differences. Positive values favour the method on the vertical axis. The outcome is AUC for default prediction. Each method is compared on its available matched datasets.}
-\label{fig:experiment1-pd-stats-pd-stat-effects}
-```
 
 **`pd_winloss.pdf`**
 ```latex
@@ -242,14 +236,8 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_cd_auc.pdf`**
 ```latex
-\caption{Mean method ranks by \(\mathrm{AUC}\) across probability of default (PD) datasets. Lower ranks are better. Horizontal bars connect methods whose rank differences do not exceed the Nemenyi critical difference at the 5 percent level. Foundation models are highlighted in red. The comparison includes learners with scores on all datasets.}
+\caption{Mean method ranks by \(\mathrm{AUC}\) across probability of default (PD) datasets. Rank 1 is best; mean ranks are printed beside the names. Horizontal bars join methods whose mean ranks differ by no more than the Nemenyi critical difference (CD, ruler) at the 5\% level. Foundation models are highlighted in red. The comparison includes learners with scores on all datasets.}
 \label{fig:experiment1-pd-stats-pd-cd-auc}
-```
-
-**`pd_cd_brier.pdf`**
-```latex
-\caption{Mean method ranks by Brier score across probability of default (PD) datasets. Lower ranks are better. Horizontal bars connect methods whose rank differences do not exceed the Nemenyi critical difference at the 5 percent level. Foundation models are highlighted in red. The comparison includes learners with scores on all datasets.}
-\label{fig:experiment1-pd-stats-pd-cd-brier}
 ```
 
 **`pd_stat_holm.pdf`**
@@ -304,7 +292,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_cd_auc.pdf`**
 ```latex
-\caption{Mean method ranks by \(\mathrm{AUC}\) across probability of default (PD) datasets. Lower ranks are better. Horizontal bars connect methods whose rank differences do not exceed the Nemenyi critical difference at the 5 percent level. Foundation models are highlighted in red. The foundation, boosting and deep representatives have the lowest median dataset rank in their respective families. The classical comparator is logistic regression for PD and linear regression for LGD.}
+\caption{Mean method ranks by \(\mathrm{AUC}\) across probability of default (PD) datasets. Rank 1 is best; mean ranks are printed beside the names. Horizontal bars join methods whose mean ranks differ by no more than the Nemenyi critical difference (CD, ruler) at the 5\% level. Foundation models are highlighted in red. The foundation, boosting and deep representatives have the lowest median dataset rank in their respective families. The classical comparator is logistic regression for PD and linear regression for LGD.}
 \label{fig:experiment1-pd-family-pd-cd-auc}
 ```
 
@@ -338,17 +326,11 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 \label{fig:experiment1-pd-family-pd-pama}
 ```
 
-**`pd_pama_min2wins.pdf`**
-```latex
-\caption{Share of probability of default (PD) dataset-folds with the highest \(\mathrm{AUC}\) among learners on the common panel (a fold-level adaptation of PAMA). Only methods with at least two winning folds are shown. Methods tied for the highest score each receive a win. Foundation models are highlighted in red. The foundation, boosting and deep representatives have the lowest median dataset rank in their respective families. The classical comparator is logistic regression for PD and linear regression for LGD.}
-\label{fig:experiment1-pd-family-pd-pama-min2wins}
-```
-
 ## Experiment 1.4 - LGD benchmark
 
 **`lgd_heatmap_r2.pdf`**
 ```latex
-\caption{\(R^2\) by dataset and method for loss given default (LGD). Cell values are five-fold means; method columns are ordered best to worst. Foundation models are highlighted in red. Each method uses its available datasets; coverage can differ between methods.}
+\caption{Five-fold mean \(R^2\) of each method (rows, best mean first) on each loss given default (LGD) dataset (columns). Darker cells are better; grey cells have no complete result. Foundation models are highlighted in red. Each method uses its available datasets; coverage can differ between methods.}
 \label{fig:experiment1-lgd-lgd-heatmap-r2}
 ```
 
@@ -372,13 +354,13 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_rank_matrix_r2.pdf`**
 ```latex
-\caption{Within-dataset method ranks by \(R^2\) for loss given default (LGD). Rank 1 is best. Ties share the average of their positions. Columns follow mean rank across datasets. Foundation models are highlighted in red. Each method uses its available datasets; coverage can differ between methods.}
+\caption{Rank of each method (rows) within each loss given default (LGD) dataset (columns) by five-fold mean \(R^2\). Rank 1 is best and ties share the average position. Rows follow mean rank. Foundation models are highlighted in red. Each method uses its available datasets; coverage can differ between methods.}
 \label{fig:experiment1-lgd-lgd-rank-matrix-r2}
 ```
 
 **`lgd_dataset_dots_normalized_r2.pdf`**
 ```latex
-\caption{Distribution of normalized \(R^2\) across loss given default (LGD) datasets. Each dot represents one dataset with five observed fold scores. Zero and one mark the worst and best observed method on that dataset. Dots at similar values are stacked vertically for visibility. Methods follow their mean score, and the count gives the number of contributing datasets. Each method uses its available datasets; coverage can differ between methods.}
+\caption{Distribution of normalized \(R^2\) across loss given default (LGD) datasets. Each dot is one dataset with five observed fold scores, coloured by model class; zero and one mark the worst and best method on that dataset. The black diamond is the mean and the grey band the interquartile range. Rows are sorted by mean; methods missing datasets show the number contributing. Each method uses its available datasets; coverage can differ between methods.}
 \label{fig:experiment1-lgd-lgd-dataset-dots-normalized-r2}
 ```
 
@@ -396,55 +378,55 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_cost_by_phase.pdf`**
 ```latex
-\caption{Median measured time per loss given default (LGD) evaluation fold for hyperparameter search, final fit or context setup, held-out inference and their total. The total is the median of the sums within folds. The axis is logarithmic. None indicates a skipped search. Hatched bars show CPU baselines and solid bars show foundation models on H100.}
+\caption{Hyperparameter search, final fit or context setup, prediction and their total for one loss given default (LGD) evaluation fold, as medians over folds; the total is the median of the within-fold sums. The time axis is logarithmic (s = seconds, m = minutes). None marks a method without a search stage.}
 \label{fig:experiment1-lgd-lgd-cost-by-phase}
 ```
 
 **`lgd_cost_composition.pdf`**
 ```latex
-\caption{Share of measured time spent on search, final fit or context setup, and inference on loss given default (LGD) datasets. Each share divides the stage's summed seconds by total seconds across the same fully timed folds of that method. The right columns give the arithmetic mean total time per fold and the number of folds pooled. Hatched bars show CPU baselines and solid bars show foundation models on H100. Foundation models are highlighted in red.}
+\caption{Each bar splits a method's measured loss given default (LGD) compute into search, final fit or context setup, and prediction: summed stage time divided by summed total time over the same fully timed folds. The columns give the mean total time per fold and the number of folds pooled. Foundation models are highlighted in red.}
 \label{fig:experiment1-lgd-lgd-cost-composition}
 ```
 
 **`lgd_inference_per_1000.pdf`**
 ```latex
-\caption{Median held-out prediction time per 1,000 test rows in loss given default (LGD). Each cell summarizes five measured folds on one dataset. Grey cells have no measurement. Times scale the observed batch duration by its row count.}
+\caption{Median over five folds of the time each method (rows) needs to score 1,000 held-out rows of each loss given default (LGD) dataset (columns), scaled from the observed batch duration; s = seconds, m = minutes. Grey cells have no measurement.}
 \label{fig:experiment1-lgd-lgd-inference-per-1000}
 ```
 
-**`lgd_cost_quality_r2.pdf`**
+**`lgd_cost_quality_normalized_r2.pdf`**
 ```latex
-\caption{Measured compute and \(R^2\) on loss given default (LGD) datasets shared by all timed methods. The upper panel uses the total seconds to search, fit or set up context, and predict in one fold. The lower panel uses prediction seconds per 1,000 test rows. Both take median times across folds within each dataset and then across datasets. Quality is the equally weighted mean dataset score. Red stars denote foundation models on H100, and blue circles denote CPU baselines. The green staircase, rings and names identify methods with no faster, equally accurate alternative and no more accurate alternative at the same or lower cost.}
-\label{fig:experiment1-lgd-lgd-cost-quality-r2}
+\caption{Mean normalized \(R^2\) over the loss given default (LGD) datasets shared by all timed methods, against median compute (across folds, then datasets) on a logarithmic axis. Normalization scales each dataset from the worst (0) to the best (1) method. Time covers a whole evaluation fold: search, fit or context setup, and prediction. Marker shape and colour give the model class. Larger, outlined points joined by the staircase are Pareto efficient: no other method is at least as accurate and at least as fast. The green arrow points towards better trade-offs.}
+\label{fig:experiment1-lgd-lgd-cost-quality-normalized-r2}
 ```
 
-**`lgd_tabpfn_v3_5_vs_catboost_sizetrend_r2.pdf`**
+**`lgd_top3_tfm_vs_catboost_sizetrend_r2.pdf`**
 ```latex
-\caption{Relative gain in \(R^2\) against dataset size for loss given default (LGD). Each point is a dataset; green points favor TabPFN-3.5, red points favor CatBoost, and the line is an OLS trend over log dataset size.}
-\label{fig:experiment1-lgd-lgd-tabpfn-v3-5-vs-catboost-sizetrend-r2}
+\caption{Relative gain in \(R^2\) against dataset size for loss given default (LGD). Each point is a dataset; green points favor the mean of the three highest-ranked foundation models and vermilion points favor CatBoost. The grey line is an ordinary least-squares trend over log dataset size, a visual guide rather than a test.}
+\label{fig:experiment1-lgd-lgd-top3-tfm-vs-catboost-sizetrend-r2}
 ```
 
-**`lgd_tabpfn_v3_5_vs_LinearRegression_scatter_r2.pdf`**
+**`lgd_causilo_vs_LinearRegression_scatter_r2.pdf`**
 ```latex
-\caption{Comparison of \(R^2\) for loss given default (LGD) across datasets. Each point is a dataset; the diagonal marks equal performance, with green points favoring TabPFN-3.5 and red points favoring lin. reg.}
-\label{fig:experiment1-lgd-lgd-tabpfn-v3-5-vs-linearregression-scatter-r2}
+\caption{Comparison of \(R^2\) for loss given default (LGD) across datasets. Each point is a dataset; the diagonal marks equal performance and points in the green half favor Causilo 1.5 and points below favor lin. reg.}
+\label{fig:experiment1-lgd-lgd-causilo-vs-linearregression-scatter-r2}
 ```
 
-**`lgd_tabpfn_v3_5_vs_catboost_scatter_r2.pdf`**
+**`lgd_causilo_vs_catboost_scatter_r2.pdf`**
 ```latex
-\caption{Comparison of \(R^2\) for loss given default (LGD) across datasets. Each point is a dataset; the diagonal marks equal performance, with green points favoring TabPFN-3.5 and red points favoring CatBoost.}
-\label{fig:experiment1-lgd-lgd-tabpfn-v3-5-vs-catboost-scatter-r2}
+\caption{Comparison of \(R^2\) for loss given default (LGD) across datasets. Each point is a dataset; the diagonal marks equal performance and points in the green half favor Causilo 1.5 and points below favor CatBoost.}
+\label{fig:experiment1-lgd-lgd-causilo-vs-catboost-scatter-r2}
 ```
 
 **`lgd_paired_foundation_gains_r2.pdf`**
 ```latex
-\caption{Paired differences in \(R^2\) for loss given default (LGD) between each foundation model and tuned CatBoost. A circle is the mean difference across the five matched test folds of one dataset. Positive values favor the foundation model. Diamonds show medians over available datasets. Counts show datasets with a strictly positive gain divided by datasets with all five matched folds. Ties count only in the denominator.}
+\caption{A dot is one loss given default (LGD) dataset: the foundation model's mean \(R^2\) minus tuned CatBoost's over five matched folds; the diamond is the median over datasets and rows are sorted by it. Wins count datasets with a strictly positive gain out of those with all five matched folds.}
 \label{fig:experiment1-lgd-lgd-paired-foundation-gains-r2}
 ```
 
 **`lgd_selected_calibration_summary.pdf`**
 ```latex
-\caption{Mean predicted and observed loss given default (LGD) for the three highest-ranked TFMs, CatBoost and the regression baseline. Selection uses mean dataset rank among methods with complete scores, with median rank breaking ties. Each point in the left panel represents one dataset. The two panels use the same datasets for every displayed method. The right panel shows the distribution of dataset-level signed differences. Positive observed-minus-predicted values indicate underprediction, negative values overprediction.}
+\caption{The three highest-ranked foundation models (mean dataset rank among complete methods), CatBoost and the regression baseline, each in its own colour, on the same datasets. Left: dataset-level observed (solid) and mean predicted (hatched) values; each point is one dataset. Right: observed minus predicted per dataset, so positive values indicate underprediction and negative values overprediction.}
 \label{fig:experiment1-lgd-lgd-selected-calibration-summary}
 ```
 
@@ -462,12 +444,6 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 ## Experiment 1.5 - LGD statistical analysis
 
-**`lgd_stat_effects.pdf`**
-```latex
-\caption{Signed score differences from the named reference. Each coloured point compares the two methods on one dataset. Colour identifies the family in the legend. Diamonds mark median differences. Positive values favour the method on the vertical axis. The outcome is $R^2$ for loss given default. Each method is compared on its available matched datasets.}
-\label{fig:experiment1-lgd-stats-lgd-stat-effects}
-```
-
 **`lgd_winloss.pdf`**
 ```latex
 \caption{Percentage of matched loss given default (LGD) datasets on which the row method achieves a strictly higher five-fold mean \(R^2\) than the column method. Each dataset has equal weight. Ties count in the denominator and give neither method a win. Cells show whole percentages on a red (0) to green (100) scale. The diagonal is blank. Foundation models are highlighted in red. The comparison includes learners with scores on all datasets.}
@@ -482,14 +458,8 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_cd_r2.pdf`**
 ```latex
-\caption{Mean method ranks by \(R^2\) across loss given default (LGD) datasets. Lower ranks are better. Horizontal bars connect methods whose rank differences do not exceed the Nemenyi critical difference at the 5 percent level. Foundation models are highlighted in red. The comparison includes learners with scores on all datasets.}
+\caption{Mean method ranks by \(R^2\) across loss given default (LGD) datasets. Rank 1 is best; mean ranks are printed beside the names. Horizontal bars join methods whose mean ranks differ by no more than the Nemenyi critical difference (CD, ruler) at the 5\% level. Foundation models are highlighted in red. The comparison includes learners with scores on all datasets.}
 \label{fig:experiment1-lgd-stats-lgd-cd-r2}
-```
-
-**`lgd_cd_rmse.pdf`**
-```latex
-\caption{Mean method ranks by RMSE across loss given default (LGD) datasets. Lower ranks are better. Horizontal bars connect methods whose rank differences do not exceed the Nemenyi critical difference at the 5 percent level. Foundation models are highlighted in red. The comparison includes learners with scores on all datasets.}
-\label{fig:experiment1-lgd-stats-lgd-cd-rmse}
 ```
 
 **`lgd_stat_holm.pdf`**
@@ -544,7 +514,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_cd_r2.pdf`**
 ```latex
-\caption{Mean method ranks by \(R^2\) across loss given default (LGD) datasets. Lower ranks are better. Horizontal bars connect methods whose rank differences do not exceed the Nemenyi critical difference at the 5 percent level. Foundation models are highlighted in red. The foundation, boosting and deep representatives have the lowest median dataset rank in their respective families. The classical comparator is logistic regression for PD and linear regression for LGD.}
+\caption{Mean method ranks by \(R^2\) across loss given default (LGD) datasets. Rank 1 is best; mean ranks are printed beside the names. Horizontal bars join methods whose mean ranks differ by no more than the Nemenyi critical difference (CD, ruler) at the 5\% level. Foundation models are highlighted in red. The foundation, boosting and deep representatives have the lowest median dataset rank in their respective families. The classical comparator is logistic regression for PD and linear regression for LGD.}
 \label{fig:experiment1-lgd-family-lgd-cd-r2}
 ```
 
@@ -578,26 +548,68 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 \label{fig:experiment1-lgd-family-lgd-pama}
 ```
 
-**`lgd_pama_min2wins.pdf`**
-```latex
-\caption{Share of loss given default (LGD) dataset-folds with the highest \(R^2\) among learners on the common panel (a fold-level adaptation of PAMA). Only methods with at least two winning folds are shown. Methods tied for the highest score each receive a win. Foundation models are highlighted in red. The foundation, boosting and deep representatives have the lowest median dataset rank in their respective families. The classical comparator is logistic regression for PD and linear regression for LGD.}
-\label{fig:experiment1-lgd-family-lgd-pama-min2wins}
-```
-
 ## Experiment 2.1 - PD data-efficiency sweep
 
 **`pd_fixed_context_design.pdf`**
 ```latex
-\caption{probability of default (PD). Dots show the scheduled training draws per outer fold at each labelled context size. Training samples are nested within each draw. Each of five folds retains the same 6,000 test rows across methods and sizes.}
+\caption{Probability of default (PD). Dots show the scheduled training draws per outer fold at each labelled context size. Training samples are nested within each draw. Each of five folds retains the same 6,000 test rows across methods and sizes.}
 \label{fig:experiment2-pd-pd-fixed-context-design}
+```
+
+**`pd_fixed_context_average.pdf`**
+```latex
+\caption{Probability of default (PD). Held-out AUC against labelled training rows on a fixed test panel in each fold. Each point gives equal weight to all planned datasets. The horizontal axis is logarithmic. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment2-pd-pd-fixed-context-average}
+```
+
+**`pd_fixed_context_relative.pdf`**
+```latex
+\caption{Probability of default (PD). Held-out AUC against labelled training rows on a fixed test panel in each fold. Each completed curve is divided by its own positive peak across the full grid and expressed as a percentage. The horizontal axis is logarithmic. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment2-pd-pd-fixed-context-relative}
+```
+
+**`pd_fixed_context_normalized.pdf`**
+```latex
+\caption{Probability of default (PD). Held-out AUC against labelled training rows on a fixed test panel in each fold. Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the scaled curves are averaged with equal weight. The horizontal axis is logarithmic. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment2-pd-pd-fixed-context-normalized}
+```
+
+**`pd_fixed_context_datasets.pdf`**
+```latex
+\caption{Probability of default (PD). Held-out AUC against labelled training rows on a fixed test panel in each fold. Each panel shows one dataset; its vertical axis spans the full range of the curves. The horizontal axis is logarithmic. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment2-pd-pd-fixed-context-datasets}
 ```
 
 ## Experiment 2.2 - LGD data-efficiency sweep
 
 **`lgd_fixed_context_design.pdf`**
 ```latex
-\caption{loss given default (LGD). Dots show the scheduled training draws per outer fold at each labelled context size. Training samples are nested within each draw. Each of five folds retains the same 927 test rows across methods and sizes.}
+\caption{Loss given default (LGD). Dots show the scheduled training draws per outer fold at each labelled context size. Training samples are nested within each draw. Each of five folds retains the same 927 test rows across methods and sizes.}
 \label{fig:experiment2-lgd-lgd-fixed-context-design}
+```
+
+**`lgd_fixed_context_average.pdf`**
+```latex
+\caption{Loss given default (LGD). Held-out $R^2$ against labelled training rows on a fixed test panel in each fold. Each point gives equal weight to all planned datasets. The horizontal axis is logarithmic. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment2-lgd-lgd-fixed-context-average}
+```
+
+**`lgd_fixed_context_relative.pdf`**
+```latex
+\caption{Loss given default (LGD). Held-out $R^2$ against labelled training rows on a fixed test panel in each fold. Each completed curve is divided by its own positive peak across the full grid and expressed as a percentage. The horizontal axis is logarithmic. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment2-lgd-lgd-fixed-context-relative}
+```
+
+**`lgd_fixed_context_normalized.pdf`**
+```latex
+\caption{Loss given default (LGD). Held-out $R^2$ against labelled training rows on a fixed test panel in each fold. Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the scaled curves are averaged with equal weight. The horizontal axis is logarithmic. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment2-lgd-lgd-fixed-context-normalized}
+```
+
+**`lgd_fixed_context_datasets.pdf`**
+```latex
+\caption{Loss given default (LGD). Held-out $R^2$ against labelled training rows on a fixed test panel in each fold. Each panel shows one dataset; its vertical axis spans the full range of the curves, truncated at zero. The horizontal axis is logarithmic. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment2-lgd-lgd-fixed-context-datasets}
 ```
 
 ## Experiment 3 - imbalance-robustness sweep
@@ -606,6 +618,30 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 ```latex
 \caption{Held-out default counts at the lowest target prevalence (0.25\%). Bars give the five-fold mean. Labels give the count when identical across folds, or the minimum and maximum. Every non-default remains in its assigned fold.}
 \label{fig:experiment3-pd-fixed-prevalence-design}
+```
+
+**`pd_fixed_prevalence_average.pdf`**
+```latex
+\caption{Probability of default (PD). Held-out AUC against target default prevalence in both training and testing, retaining all non-defaults. Each point gives equal weight to all planned datasets. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment3-pd-fixed-prevalence-average}
+```
+
+**`pd_fixed_prevalence_relative.pdf`**
+```latex
+\caption{Probability of default (PD). Held-out AUC against target default prevalence in both training and testing, retaining all non-defaults. Each completed curve is divided by its own positive peak across the full grid and expressed as a percentage. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment3-pd-fixed-prevalence-relative}
+```
+
+**`pd_fixed_prevalence_normalized.pdf`**
+```latex
+\caption{Probability of default (PD). Held-out AUC against target default prevalence in both training and testing, retaining all non-defaults. Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the scaled curves are averaged with equal weight. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment3-pd-fixed-prevalence-normalized}
+```
+
+**`pd_fixed_prevalence_datasets.pdf`**
+```latex
+\caption{Probability of default (PD). Held-out AUC against target default prevalence in both training and testing, retaining all non-defaults. Each panel shows one dataset; its vertical axis spans the full range of the curves. Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.}
+\label{fig:experiment3-pd-fixed-prevalence-datasets}
 ```
 
 ## Benchmark coverage and data integrity
@@ -656,64 +692,4 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 ```latex
 \caption{Experiment 1 performance for probability of default (PD). Each point is the fold-averaged \(\mathrm{AUC}\) for an available dataset and result variant, grouped by method.}
 \label{fig:results-checking-figures-results-checking-audit-experiment1-auc-distribution}
-```
-
-**`audit_experiment2_lgd_coverage.pdf`**
-```latex
-\caption{Experiment 2 result coverage for loss given default (LGD). For each dataset and method, the cell gives the fraction of expected result variants with the required number of folds. Blank cells denote combinations outside the selected roster.}
-\label{fig:results-checking-figures-results-checking-audit-experiment2-lgd-coverage}
-```
-
-**`audit_experiment2_pd_coverage.pdf`**
-```latex
-\caption{Experiment 2 result coverage for probability of default (PD). For each dataset and method, the cell gives the fraction of expected result variants with the required number of folds. Blank cells denote combinations outside the selected roster.}
-\label{fig:results-checking-figures-results-checking-audit-experiment2-pd-coverage}
-```
-
-**`audit_experiment2_folds.pdf`**
-```latex
-\caption{Experiment 2. Stacked counts distinguish complete, incomplete and missing result variants for each method.}
-\label{fig:results-checking-figures-results-checking-audit-experiment2-folds}
-```
-
-**`audit_experiment2_auc_distribution.pdf`**
-```latex
-\caption{Experiment 2 performance for probability of default (PD). Each point is the fold-averaged \(\mathrm{AUC}\) for an available dataset and result variant, grouped by method.}
-\label{fig:results-checking-figures-results-checking-audit-experiment2-auc-distribution}
-```
-
-**`audit_experiment2_lgd_sweep.pdf`**
-```latex
-\caption{Experiment 2 performance for loss given default (LGD). Each line shows a method's mean $R^2$ across available datasets at each dataset size.}
-\label{fig:results-checking-figures-results-checking-audit-experiment2-lgd-sweep}
-```
-
-**`audit_experiment2_pd_sweep.pdf`**
-```latex
-\caption{Experiment 2 performance for probability of default (PD). Each line shows a method's mean AUC across available datasets at each dataset size.}
-\label{fig:results-checking-figures-results-checking-audit-experiment2-pd-sweep}
-```
-
-**`audit_experiment3_pd_coverage.pdf`**
-```latex
-\caption{Experiment 3 result coverage for probability of default (PD). For each dataset and method, the cell gives the fraction of expected result variants with the required number of folds. Blank cells denote combinations outside the selected roster.}
-\label{fig:results-checking-figures-results-checking-audit-experiment3-pd-coverage}
-```
-
-**`audit_experiment3_folds.pdf`**
-```latex
-\caption{Experiment 3. Stacked counts distinguish complete, incomplete and missing result variants for each method.}
-\label{fig:results-checking-figures-results-checking-audit-experiment3-folds}
-```
-
-**`audit_experiment3_auc_distribution.pdf`**
-```latex
-\caption{Experiment 3 performance for probability of default (PD). Each point is the fold-averaged \(\mathrm{AUC}\) for an available dataset and result variant, grouped by method.}
-\label{fig:results-checking-figures-results-checking-audit-experiment3-auc-distribution}
-```
-
-**`audit_experiment3_pd_sweep.pdf`**
-```latex
-\caption{Experiment 3 performance for probability of default (PD). Each line shows a method's mean AUC across available datasets at each minority-class proportion.}
-\label{fig:results-checking-figures-results-checking-audit-experiment3-pd-sweep}
 ```

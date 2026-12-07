@@ -1,15 +1,20 @@
 """Read completed train-only curve measurements separately from the original sweeps."""
 
+import fnmatch
+import hashlib
 import json
 import math
+import os
+import pickle
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zipfile import BadZipFile
 
 import numpy as np
 import pandas as pd
 
-from src.utils.paths import analysis_results_root, experiment_results_dir, results_root
+from src.utils.paths import PROJECT_ROOT, analysis_results_root, experiment_results_dir, results_root
 from src.utils.file_hash import file_hash
 
 
@@ -99,23 +104,111 @@ def _read_point(path, protocol, task, axis, metric):
     return dataset, method, setting, score, fold, draw, folds, draws, manifest, point["model_signature"]
 
 
-def curve_observations(protocol, task, *, root=None, methods=None):
-    """Read each individual receipt once and retain the identities of unreadable files."""
+_POINT_ERRORS = (OSError, EOFError, BadZipFile, ValueError, TypeError, KeyError, AttributeError)
+_CACHE_VERSION = 1
+_READ_THREADS = min(16, (os.cpu_count() or 4) * 2)
+
+
+def _cache_file(folder, protocol, task):
+    """Per-source cache of parsed receipts, outside the result tree (``/.cache`` is untracked)."""
+    tag = hashlib.sha256(str(Path(folder).resolve()).encode("utf-8")).hexdigest()[:16]
+    return PROJECT_ROOT / ".cache" / "curve_points" / f"{protocol}-{task}-{tag}.pkl"
+
+
+def _load_cache(path):
+    try:
+        with open(path, "rb") as handle:
+            payload = pickle.load(handle)
+        return payload["entries"] if payload.get("version") == _CACHE_VERSION else {}
+    except (OSError, EOFError, pickle.UnpicklingError, KeyError, AttributeError, TypeError):
+        return {}
+
+
+def _save_cache(path, entries):
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        with open(tmp, "wb") as handle:
+            pickle.dump({"version": _CACHE_VERSION, "entries": entries}, handle, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, path)
+    except OSError:
+        pass  # the cache is an accelerator only
+
+
+def _scan(folder):
+    try:
+        with os.scandir(folder) as entries:
+            return list(entries)
+    except OSError:
+        return []
+
+
+def curve_observations(protocol, task, *, root=None, methods=None, use_cache=True):
+    """Read each individual receipt once and retain the identities of unreadable files.
+
+    Parsed receipts are cached by relative path, size and modification time, so a
+    rerun re-reads only new or changed files; uncached files are read in parallel
+    threads. The validation in ``_read_point`` is unchanged and applies to every
+    file the first time it is seen.
+    """
     experiment, axis = _PROTOCOLS[protocol]
     if task not in ("pd", "lgd") or (protocol == "fixed_prevalence" and task != "pd"):
         raise ValueError(f"Unknown track for {protocol}: {task!r}")
     folder = experiment_results_dir(_source(root), experiment) / protocol / task
-    rows = []
-    unreadable = []
     pattern = "context" if protocol == "fixed_context" else "prevalence-bps"
     selected = None if methods is None else set(methods)
-    for path in folder.glob(f"*/*/{pattern}-*-fold-*-draw-*.npz"):
-        if selected is not None and path.parent.name not in selected:
+    metric = "AUC" if task == "pd" else "R2"
+    # os.scandir yields each file's size and mtime from the directory listing
+    # itself on Windows, so the warm path costs no extra system calls per file.
+    file_pattern = f"{pattern}-*-fold-*-draw-*.npz"
+    listed = []
+    for level1 in _scan(folder):
+        if not level1.is_dir():
             continue
+        for level2 in _scan(level1.path):
+            if not level2.is_dir() or (selected is not None and level2.name not in selected):
+                continue
+            for entry in _scan(level2.path):
+                if fnmatch.fnmatchcase(entry.name, file_pattern) and entry.is_file():
+                    try:
+                        stat = entry.stat()
+                        key = (f"{level1.name}/{level2.name}/{entry.name}", stat.st_size, stat.st_mtime_ns)
+                    except OSError:
+                        key = None
+                    listed.append((Path(entry.path), key))
+    listed.sort(key=lambda item: str(item[0]))
+    paths = [path for path, _ in listed]
+    keys = [key for _, key in listed]
+
+    cache_path = _cache_file(folder, protocol, task) if use_cache else None
+    cache = _load_cache(cache_path) if cache_path else {}
+    missing = [(path, key) for path, key in listed if key is None or key not in cache]
+
+    def _parse(item):
+        path, _ = item
         try:
-            rows.append(_read_point(path, protocol, task, axis, "AUC" if task == "pd" else "R2"))
-        except (OSError, EOFError, BadZipFile, ValueError, TypeError, KeyError, AttributeError):
+            return _read_point(path, protocol, task, axis, metric)
+        except _POINT_ERRORS:
+            return None
+
+    if missing:
+        with ThreadPoolExecutor(max_workers=_READ_THREADS) as pool:
+            parsed = list(pool.map(_parse, missing))
+        for (path, key), row in zip(missing, parsed):
+            if key is not None:
+                cache[key] = row
+            else:
+                cache[("__unstattable__", path.as_posix())] = row
+        if cache_path:
+            _save_cache(cache_path, cache)
+
+    rows, unreadable = [], []
+    for path, key in zip(paths, keys):
+        row = cache.get(key if key is not None else ("__unstattable__", path.as_posix()))
+        if row is None:
             unreadable.append(path)
+        else:
+            rows.append(row)
     columns = [*_COLUMNS, "fold", "draw", "folds", "draws", "manifest", "model_signature"]
     return pd.DataFrame(rows, columns=columns), unreadable
 

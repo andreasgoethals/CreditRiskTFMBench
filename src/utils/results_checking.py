@@ -673,7 +673,7 @@ def run_full_audit(
         print("=" * 78)
         audit = audit_experiment(exp, results_root=results_root)
         out[exp] = audit
-        print(f"results root: {audit.results_root}\n")
+        print(f"results root: {Path(audit.results_root).name}\n")
         try:
             from IPython.display import display
             display(audit.summary())

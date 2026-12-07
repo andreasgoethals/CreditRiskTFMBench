@@ -2,64 +2,177 @@
 
 **A benchmark of tabular foundation models for credit risk prediction**
 
-How much can a lender learn from a small number of observed defaults? This repository compares tabular foundation models with gradient boosting, neural networks and conventional credit models on two tasks. Probability of default (PD) is the likelihood that a borrower defaults. Loss given default (LGD) measures the share of exposure lost when a default occurs. The experiments study predictive performance, computational cost, the amount of labelled history available and the scarcity of defaults. [Read the paper](https://arxiv.org/abs/2605.18147)
+[![arXiv](https://img.shields.io/badge/arXiv-2605.18147-b31b1b.svg)](https://arxiv.org/abs/2605.18147)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.txt)
+[![Python 3.10–3.12](https://img.shields.io/badge/python-3.10%E2%80%933.12-blue.svg)](pyproject.toml)
+[![Models: TALENT](https://img.shields.io/badge/models-TALENT-6f42c1.svg)](https://github.com/LAMDA-Tabular/TALENT)
 
-## Explore the experiments
+Can a model pretrained on other tables predict credit risk from a small sample of borrowers?
+CreditRiskTFMBench compares **tabular foundation models (TFMs)** with gradient boosting, deep tabular
+networks and the conventional credit models on the two core tasks of credit risk modelling:
 
-| Question | Analysis |
-|---|---|
-| How do the datasets differ in size, default rates and observed losses? | [Data exploration](notebooks/Data_Exploration.ipynb) |
-| How well does each method rank default risk, estimate probabilities or predict losses? What does it cost to use? | **Experiment 1** · [PD performance and cost](notebooks/Experiment1.1-PD.ipynb) · [LGD performance and cost](notebooks/Experiment1.4-LGD.ipynb) |
-| Do performance differences recur across datasets? | **Experiment 1** · [PD families](notebooks/Experiment1.3-PD-FamilyStat.ipynb) · [LGD families](notebooks/Experiment1.6-LGD-FamilyStat.ipynb) · All methods for [PD](notebooks/Experiment1.2-PD-Stat.ipynb) and [LGD](notebooks/Experiment1.5-LGD-Stat.ipynb) |
-| How does performance change with the amount of labelled data? | **Experiment 2** · [PD learning curves](notebooks/Experiment2.1-PD.ipynb) · [LGD learning curves](notebooks/Experiment2.2-LGD.ipynb) |
-| How does a shortage of observed defaults affect prediction? | **Experiment 3** · [Default scarcity](notebooks/Experiment3.ipynb) |
+- **Probability of default (PD)**, the probability that a borrower defaults — 14 datasets;
+- **Loss given default (LGD)**, the share of the exposure lost when a default occurs — 7 datasets.
 
-The executed notebooks contain figures and numerical results. The archived results tables accompany the original study. [Figure captions](output/CAPTIONS.md) · [Archived results tables](archive/results/All_Results.md)
+This repository accompanies the paper *Tabular Foundation Models for Credit Risk Prediction: A Dedicated
+Review and Empirical Comparison* (Baesens et al., 2026). It contains the benchmark code, the experiment
+configurations, the executed analysis notebooks and the aggregate results.
 
-### Reading the comparisons
+[Paper](https://arxiv.org/abs/2605.18147) · [Results tables](archive/results/All_Results.md) ·
+[Figure captions](output/CAPTIONS.md) · [Citation](#citation)
 
-Experiment 1 reports AUC and Brier score for PD, and R² and prediction errors for LGD. The statistical comparisons first average the five held-out fold scores within each dataset. Each dataset then contributes one paired observation. The family notebooks retain logistic or linear regression as the conventional reference and choose one representative each for boosting, deep learning and foundation models by the lowest mean rank across datasets. Median rank breaks a tie. The learning curves and bias analysis use the three highest-ranked foundation models per track. Selection and comparison use the same datasets, so these family results are exploratory. The all-method notebooks show how the picture changes with a broader comparison. [Statistical methods](src/utils/statistical_testing.py) · [Notebook settings](notebooks/CONFIG_NOTEBOOKS.yaml)
+## Contents
 
-For the computational comparison, TALENT records search time (`hpo_time`), final fit or context preparation (`fit_time`) and held-out inference (`predict_time`) in seconds. A frozen foundation model can spend time preparing the context even when its pretrained weights stay fixed. Only measurements collected under the specified timing protocol enter these comparisons. [Timing configuration](config/experiment1/timing_methods.yaml)
+- [Benchmark at a glance](#benchmark-at-a-glance)
+- [Experiments and notebooks](#experiments-and-notebooks)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Reproducing the analyses](#reproducing-the-analyses)
+- [Repository structure](#repository-structure)
+- [Data availability](#data-availability)
+- [Citation](#citation)
+- [Licence and acknowledgements](#licence-and-acknowledgements)
 
-### Data access
+## Benchmark at a glance
 
-All PD datasets are public. The public LGD datasets are Freddie Mac single-family loan performance and LendingClub loans. Five additional LGD datasets are proprietary and appear under anonymised identifiers. The published tables and notebooks can be read directly. Reproducing fits requires the corresponding data and preprocessing. Raw borrower records, private preprocessing rules and row-level predictions are kept outside the public repository. [Freddie Mac data](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset) · [LendingClub data](https://www.kaggle.com/datasets/wordsforthewise/lending-club)
+| | Probability of default | Loss given default |
+| --- | --- | --- |
+| Datasets | 14 public datasets | 2 public (Freddie Mac, LendingClub) and 5 proprietary datasets |
+| Primary metric | AUC | R² |
+| Secondary metrics | Brier score, calibration bias | RMSE, MAE, correlation, calibration bias |
+| Evaluation | five-fold cross-validation, tuned baselines | five-fold cross-validation, tuned baselines |
 
-## Run the benchmark
+**Methods.** The benchmark uses [TALENT](https://github.com/LAMDA-Tabular/TALENT) for model fitting and
+prediction on matched held-out folds. The compute comparisons use measurements from the timed runs.
 
-Use Python 3.12. Install the project in a virtual environment and check which methods are available.
+| Family | Methods |
+| --- | --- |
+| Foundation models | TabPFN v1, TabPFN v2, Real-TabPFN, TabPFN-2.5, TabPFN-3, TabPFN-3.5, TabPFN-3.5-Fast, TabICL v1, TabICL v2, TabDPT, Mitra v1, Mitra v2, LimiX-2, Kumo Tabular (Large, Medium, and Small), EXAONE Tabular, Xiaomi-TabLDM, TabFM, Seldon, Causilo 1.0, Causilo 1.5 |
+| Gradient boosting | CatBoost, LightGBM, XGBoost |
+| Deep tabular | MLP, MLP-PLR, ResNet, RealMLP, TabM, FT-Transformer, T2G-Former, AMFormer, AutoInt, DCN2, DANets, ExcelFormer, ModernNCA, PTARL, SNN, SwitchTab, TabNet, TANGOS |
+| Classical | logistic regression (PD), linear regression (LGD), random forest, SVM, KNN, naive Bayes, NCM |
+
+The notebooks list the methods evaluated for each task. Following
+[TabArena](https://github.com/autogluon/tabarena), cross-dataset summaries use mean dataset ranks and
+normalized scores (0 = worst, 1 = best method on a dataset). The learning curves and calibration close-ups
+use three foundation models per task, selected by mean dataset rank with median rank breaking ties.
+The family comparisons use the highest-ranked method in each family and the regression baseline.
+
+## Experiments and notebooks
+
+The executed notebooks contain every figure and table and can be read directly on GitHub. Start with the
+[data exploration](notebooks/Data_Exploration.ipynb) for sample sizes, predictors and target distributions.
+
+| Research question | PD | LGD |
+| --- | --- | --- |
+| **1. Performance and cost.** How accurate and well calibrated are the models, and what compute do they need? | [Benchmark](notebooks/Experiment1.1-PD.ipynb) | [Benchmark](notebooks/Experiment1.4-LGD.ipynb) |
+| **1b. Statistical comparison.** Do the differences recur across datasets? | [All methods](notebooks/Experiment1.2-PD-Stat.ipynb) · [Families](notebooks/Experiment1.3-PD-FamilyStat.ipynb) | [All methods](notebooks/Experiment1.5-LGD-Stat.ipynb) · [Families](notebooks/Experiment1.6-LGD-FamilyStat.ipynb) |
+| **2. Limited data.** How does performance grow with the number of labelled borrowers, on a fixed test panel? | [Learning curves](notebooks/Experiment2.1-PD.ipynb) | [Learning curves](notebooks/Experiment2.2-LGD.ipynb) |
+| **3. Scarce defaults.** How does discrimination change as defaults become rarer? | [Default prevalence](notebooks/Experiment3.ipynb) | — |
+
+The statistical notebooks average the five held-out fold scores within each dataset, so each dataset
+contributes one paired observation. They report Friedman-type omnibus tests, critical-difference diagrams,
+Holm-corrected Wilcoxon tests, Shaffer-adjusted rank comparisons and Bayesian signed-rank tests with a
+practical-equivalence margin. The family notebooks compare the regression baseline with the best-ranked
+boosting, deep and foundation model; they are exploratory because the same datasets select and compare the
+representatives. The PD benchmark also contains two dataset-specific robustness checks requested in review:
+a head-start test for pretraining exposure on Vehicle Loan and a leakage audit of HMEQ.
+
+## Installation
+
+Use Python 3.12 (3.10–3.12 are supported) in a fresh virtual environment.
 
 ```bash
+git clone https://github.com/andreasgoethals/CreditRiskTFMBench.git
+cd CreditRiskTFMBench
 python -m pip install -e ".[local]"
-creditrisktfmbench doctor
-creditrisktfmbench list --show-profile
+creditrisktfmbench list --show-profile   # registered methods and their hardware profiles
 ```
 
-Each experiment has its own dataset, method and training settings under `config/`. CreditRiskTFMBench prepares the credit datasets and evaluates predictions. TALENT supplies model fitting, prediction and the registered method settings. Experiment 1 uses the configured tuning budget for methods that support a search. With the processed German Credit data installed, a single local run looks like this.
+The benchmark runs the larger foundation models on GPUs and loads pretrained weights where required.
+See the [cluster runbook](VSC_RUN.md) for the versioned container images.
+
+## Quick start
+
+Experiment settings live in [`config/experiment1/`](config/experiment1/),
+[`config/experiment2/`](config/experiment2/) and [`config/experiment3/`](config/experiment3/). For a
+single-dataset example, place the prepared German Credit arrays in `data/processed/pd/0008.german/`, select
+`dataset_pd: {0008.german: true}` and `dataset_lgd: {}` in the
+[data configuration](config/experiment1/data.yaml), enable `LogReg` under `methods.pd` in the
+[method configuration](config/experiment1/methods.yaml), and run:
 
 ```bash
 creditrisktfmbench experiment Experiment1 --task pd --dataset 0008.german --method LogReg
 ```
 
-[Experiment configurations](config/) · [TALENT](https://github.com/LAMDA-Tabular/TALENT) · [Environment requirements](pyproject.toml) · [Cluster execution](VSC_RUN.md)
+Experiment 1 records held-out predictions, fold scores and the time spent on hyperparameter search
+(`hpo_time`), final fitting or context preparation (`fit_time`) and inference (`predict_time`). Experiments
+2 and 3 use saved row plans (`creditrisktfmbench context-plan` and `prevalence-plan`) and fixed model
+settings; `creditrisktfmbench curve-point --help` runs a single setting.
 
-For learning curves, `creditrisktfmbench context-plan` saves nested training samples with a fixed test panel in each outer fold. For the default-prevalence experiment, `creditrisktfmbench prevalence-plan` keeps the nondefaults and progressively reduces the defaults in both training and evaluation. Both experiments use five outer folds and fixed model settings. Preview the full study with `creditrisktfmbench experiment Experiment2 --no-submit` or `creditrisktfmbench experiment Experiment3 --no-submit`. The two reference methods and the per-track foundation-model selection are shared. Use `creditrisktfmbench curve-point --help` to run a single setting. The row plans are saved under `output/<experiment>/manifests/` and each result records its plan fingerprint, actual row counts and score. [Context sampling settings](config/experiment2/context.yaml) · [Prevalence settings](config/experiment3/training.yaml)
+## Reproducing the analyses
 
-## Analyse archived and new runs together
-
-`archive/results/` holds the submitted benchmark. Independent runs write to `output/<experiment>/results/`. A source policy selects results by experiment and optionally by method. Assembling a snapshot creates a separate input tree and records the source of each result in `revision_sources.json`. This lets an analysis reproduce the archived experiments while using later results for selected methods. [Source policy](config/result_sources.yaml) · [Computational-cost policy](config/experiment1/timing_sources.yaml)
-
-From PowerShell, choose a fresh destination and run the notebooks against it.
+Local runs write measurements to `output/<experiment>/results/`. To rebuild the figures and tables,
+merge the archived and new results into a read-only input view (in the untracked `.cache/` folder) and
+run all notebooks against it, writing everything back into the repository (PowerShell):
 
 ```powershell
-python -m src.utils.revision_results archive/results output analysis/benchmark --policy config/experiment1/timing_sources.yaml
-$env:TABPFN_ANALYSIS_ROOT = (Resolve-Path analysis/benchmark).Path
-python -m src.utils.run_notebooks
+$view = Join-Path '.cache' (Get-Date -Format 'yyyyMMdd-HHmmss')
+python -m src.utils.revision_results archive/results output $view --policy config/experiment1/timing_sources.yaml --allow-pending
+$env:TABPFN_ANALYSIS_ROOT = (Resolve-Path $view).Path
+$env:TABPFN_OUTPUT_ROOT = (Resolve-Path output).Path
+python -m src.utils.run_notebooks -j 4 --update-notebooks
 ```
 
-During collection, `--allow-pending` lets the analysis use completed results. The pairwise statistical tests use their specified matched datasets. Executed notebooks, exported figures, captions and the combined results report are written under the snapshot's `output/` directory. [Notebook result checks](notebooks/Results_Checking.ipynb)
+The executed notebooks replace those in `notebooks/`; publication-ready PDF figures, a consolidated
+`All_Results.md` and LaTeX-ready `CAPTIONS.md` go to `output/`. The timestamp gives each assembled view
+its own directory. The [source policy](config/experiment1/timing_sources.yaml) records which measurements
+enter each experiment. Details are in the
+[analysis instructions](VSC_RUN.md#reproduce-the-notebook-analyses).
 
-## Citation and licence
+## Repository structure
 
-Please cite **Baesens et al. (2026), *Tabular Foundation Models for Credit Risk Prediction: A Dedicated Review and Empirical Comparison***. The benchmark code uses the MIT licence. Each dataset and model retains its own licence. [Preprint](https://doi.org/10.48550/arXiv.2605.18147) · [Citation metadata](CITATION.cff) · [MIT licence](LICENSE.txt)
+```text
+config/          experiment, method, timing and cluster settings
+src/data/        dataset loading and preprocessing
+src/methods/     method registry, display names and metrics
+src/utils/       CLI, experiment runner, result assembly, statistical tests, captions
+src/visualizations/  figure code used by the notebooks
+notebooks/       executed analysis notebooks
+archive/results/ aggregate results of the submitted benchmark
+scripts/         cluster planning and submission helpers
+tests/           unit and integrity tests
+```
+
+## Data availability
+
+All 14 PD datasets are publicly available. Of the LGD datasets, [Freddie Mac](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset)
+and [LendingClub](https://www.kaggle.com/datasets/wordsforthewise/lending-club) are public; the five
+others are proprietary and reported under anonymised labels. The repository distributes aggregate results
+and notebooks, not raw borrower records or row-level predictions. Reproducing model fits requires the
+processed inputs or the raw data together with the dataset-specific preprocessing.
+
+## Citation
+
+If you use this benchmark, please cite the paper:
+
+```bibtex
+@article{baesens2026tabular,
+  title   = {Tabular Foundation Models for Credit Risk Prediction: A Dedicated Review and Empirical Comparison},
+  author  = {Baesens, Bart and Goethals, Andreas and Lessmann, Stefan and De Vos, Simon and Bravo, Cristi{\'a}n
+             and Martens, David and Medina-Olivares, Victor and Mues, Christophe and Oskarsd{\'o}ttir, Maria
+             and vanden Broucke, Seppe and Van Gestel, Tony and Verdonck, Tim and Verbeke, Wouter},
+  journal = {arXiv preprint arXiv:2605.18147},
+  year    = {2026},
+  doi     = {10.48550/arXiv.2605.18147}
+}
+```
+
+Machine-readable metadata for the paper and the software are in [CITATION.cff](CITATION.cff).
+
+## Licence and acknowledgements
+
+The code is released under the [MIT licence](LICENSE.txt). Datasets and pretrained models keep their own
+licences. Model implementations come from [TALENT](https://github.com/LAMDA-Tabular/TALENT); the
+normalized-score and efficiency-frontier views follow [TabArena](https://github.com/autogluon/tabarena).
+Computations ran on the infrastructure of the Flemish Supercomputer Center (VSC).

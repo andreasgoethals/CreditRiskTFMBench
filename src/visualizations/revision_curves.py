@@ -74,22 +74,47 @@ def plot_sampling_design(protocol, task, plans, *, out_dir):
     return report
 
 
-def _axis(ax, protocol, *, log=False):
+_CONTEXT_TICKS = (50, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600)
+_PREVALENCE_TICKS = (.0025, .005, .01, .02, .05, .10, .15)
+
+
+def _compact_rows(value):
+    return f"{value / 1000:g}k" if value >= 1000 else f"{value:g}"
+
+
+def _axis(ax, protocol, settings, *, compact=False):
+    """Logarithmic x axis for the labelled-row sizes, which span three orders of
+    magnitude, and a linear axis for the default rates, which do not."""
+    low, high = float(settings[0]), float(settings[-1])
     if protocol == "fixed_context":
-        if log:
-            ax.set_xscale("log")
-        else:
-            ax.xaxis.set_major_locator(MaxNLocator(4, integer=True))
-        ax.xaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
+        ax.set_xscale("log")
+        ax.tick_params(axis="x", which="minor", bottom=False)
+        ax.set_xlim(low / 1.12, high * 1.06)
+        step = 2 if compact else 1
+        ticks = [t for t in _CONTEXT_TICKS if low <= t][::step]
+        ticks = [t for t in ticks if t < high / (2.2 if compact else 1.25)] + [high]
+        ax.set_xticks(ticks, [(_compact_rows(t) if compact else f"{t:,.0f}") for t in ticks])
     else:
-        ax.xaxis.set_major_locator(MaxNLocator(5))
+        pad = .03 * (high - low)
+        ax.set_xlim(low - pad, high + pad)
+        ax.xaxis.set_major_locator(MaxNLocator(4 if compact else 6))
         ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{100 * value:g}%"))
     ax.yaxis.set_major_locator(MaxNLocator(5))
 
 
+def _normalized_by_dataset(scores):
+    """Scale each dataset once to [0, 1] between its worst and best mean score over
+    all methods and settings, so curves keep their shape and become comparable."""
+    bounds = scores.groupby("dataset").score.agg(["min", "max"])
+    span = (bounds["max"] - bounds["min"]).replace(0, np.nan)
+    scaled = scores.copy()
+    scaled["score"] = (scores.score - scores.dataset.map(bounds["min"])) / scores.dataset.map(span)
+    return scaled
+
+
 def plot_performance(protocol, task, plans, scores, *, out_dir, view):
     """Draw only completed settings. Missing measurements interrupt a curve."""
-    if view not in ("average", "relative", "datasets"):
+    if view not in ("average", "relative", "datasets", "normalized"):
         raise ValueError(f"Unknown curve view: {view}")
     if scores.empty or not plans:
         return
@@ -117,7 +142,8 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view):
         expected = design[task]["expected_datasets"] if context else design["expected_datasets"]
         if len(plans) != expected:
             return
-        grouped = scores.groupby(["setting", "method"]).score
+        source = _normalized_by_dataset(scores) if view == "normalized" else scores
+        grouped = source.groupby(["setting", "method"]).score
         frame = grouped.mean().where(grouped.count().eq(len(datasets))).unstack().reindex(settings)
         if view == "relative":
             # A method's own observed maximum is meaningful only on a finished curve.
@@ -128,42 +154,60 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view):
             return
         nrow = ncol = 1
         frames, titles = [frame], [""]
-    fig, axes = plt.subplots(nrow, ncol, squeeze=False, sharex=panels, sharey=True,
-                            figsize=(4.0*ncol+.8, 2.45*nrow+1.15) if panels else (8, 4.3),
-                            layout="constrained")
+    fig, axes = plt.subplots(nrow, ncol, squeeze=False, sharex=panels, sharey=False,
+                             figsize=(2.45*ncol+.55, 2.0*nrow+1.0) if panels else (7.4, 4.3),
+                             layout="constrained")
     if panels:
-        fig.get_layout_engine().set(w_pad=.10, h_pad=.06, wspace=.06)
+        fig.get_layout_engine().set(w_pad=.06, h_pad=.05, wspace=.05)
     legend = {}
     for ax, frame, title in zip(axes.flat, frames, titles):
         frame = frame.reindex(settings)
         for method in frame.columns:
             if frame[method].notna().any():
-                line, = ax.plot(settings, frame[method], color=colours[method], lw=1.35,
-                                marker="o", markersize=2.2, markeredgewidth=0, label=display_name(method))
+                line, = ax.plot(settings, frame[method], color=colours[method], lw=1.3 if panels else 1.6,
+                                label=display_name(method), solid_capstyle="round")
                 legend[method] = line
         if panels and frame.dropna(how="all").empty:
             ax.text(.5, .5, "Awaiting fits", ha="center", transform=ax.transAxes, fontsize=9, color=".4")
-        _axis(ax, protocol, log=context and not panels)
-        ax.set_xlim(settings[0], settings[-1])
-        if context and not panels:
-            ticks = [s for s in (50, 100, 200, 400, 800, 1600, 3200, 6400, 12800) if s < settings[-1] / 1.18]
-            ax.set_xticks([*ticks, settings[-1]])
-        else:
-            # Include the observed endpoints, especially the rarest default rate.
-            ax.set_xticks([settings[0], settings[-1] / 3, 2 * settings[-1] / 3, settings[-1]])
+        _axis(ax, protocol, settings, compact=panels)
         if panels:
-            ax.set_title(title, fontsize=11)
+            # Fit each dataset's frame to the full extent of every curve; R² is
+            # floored at zero, so a curve below zero leaves the frame there.
+            values = frame.to_numpy(dtype=float)
+            if np.isfinite(values).any():
+                low, high = float(np.nanmin(values)), float(np.nanmax(values))
+                pad = .05 * max(high - low, 1e-3)
+                bottom = low - pad
+                if metric == "R²" and bottom < 0:
+                    bottom = 0 if low < 0 else -min(pad, .01)
+                ax.set_ylim(bottom, high + pad)
+            import textwrap
+            ax.set_title(textwrap.fill(title, 30), fontsize=9.5, fontweight="bold")
+            ax.tick_params(labelsize=8.5)
+            ax.yaxis.set_major_locator(MaxNLocator(4))
+        else:
+            ax.tick_params(labelsize=10)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(True, which="major", color="#e6e6e6", lw=.6)
     for ax in list(axes.flat)[len(frames):]:
         ax.set_visible(False)
-    comparison = {"datasets": "by dataset", "relative": "relative to each method’s peak",
-                  "average": "across datasets"}[view]
-    fig.suptitle(f"{task.upper()} · {metric} {comparison}", fontweight="bold")
-    fig.supxlabel(("Labelled training rows" + (" (log scale)" if not panels else "")) if context
-                  else "Target default rate in training and testing", fontsize=11)
-    fig.supylabel(f"Percentage of peak mean {metric}" if view == "relative" else f"Mean held-out {metric}",
-                  fontsize=11)
-    fig.legend(handles=[legend[m] for m in methods if m in legend], loc="outside upper center",
-               bbox_to_anchor=(.5, 0), ncol=min(4, len(legend)), frameon=False, fontsize=10)
+    comparison = {"datasets": f"{metric} on each dataset",
+                  "relative": f"{metric} relative to each method’s peak",
+                  "average": f"Mean {metric} across datasets",
+                  "normalized": f"Normalized {metric} across datasets"}[view]
+    fig.suptitle(f"{task.upper()} · {comparison}", fontweight="bold", fontsize=12.5)
+    xlabel = "Labelled training rows (log scale)" if context else "Target default rate in training and testing"
+    # Label the x axis on the axes (the middle bottom panel), not the figure, so
+    # the legend below the plot never collides with it.
+    used = list(axes.flat)[:len(frames)]
+    bottom = [ax for ax in used if ax.get_subplotspec().is_last_row() or
+              ax is used[-1]]
+    bottom[len(bottom) // 2].set_xlabel(xlabel, fontsize=10.5)
+    fig.supylabel({"relative": f"Percentage of peak mean {metric}",
+                   "normalized": f"Mean normalized {metric} (0 = worst, 1 = best per dataset)"}
+                  .get(view, f"Mean held-out {metric}" if not panels else f"Held-out {metric}"), fontsize=10.5)
+    fig.legend(handles=[legend[m] for m in methods if m in legend], loc="outside lower center",
+               ncol=min(5, len(legend)), frameon=False, fontsize=10)
     _save(fig, out_dir, f"{task}_{protocol}_{view}")
 
 

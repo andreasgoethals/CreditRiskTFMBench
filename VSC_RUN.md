@@ -1,6 +1,6 @@
-# Running CreditRiskTFMBench on wICE
+# Running CreditRiskTFMBench on VSC
 
-The cluster checkout supplies the experiment code. Each job runs that code in a versioned Apptainer image and writes its numerical results to persistent storage. Use `main` on the workstation, GitHub and the cluster. Before updating the checkout with `git pull --ff-only`, check that it is clean and that running, queued or recoverable jobs have finished using the old source and plans. [Project instructions](AGENTS.md) · [Research repository template](https://github.com/andreasgoethals/0.-Template/blob/5bfd08215091b1e03f6c78a8ddfbbb1390afd9bd/docs/TEMPLATE.md)
+Experiment 1 uses wICE, with all timed GPU comparisons on H100. Experiments 2 and 3 use Mindwell B200 GPUs for foundation models and CPUs for the regression and CatBoost baselines. The DATA checkout supplies the experiment code. Each job runs that code in a versioned Apptainer image and writes its numerical results to persistent storage. Use `main` on the workstation, GitHub and the cluster. Before updating the checkout with `git pull --ff-only`, check that it is clean and that running, queued or recoverable jobs have finished using the old source and plans. [Project instructions](AGENTS.md) · [Research repository template](https://github.com/andreasgoethals/0.-Template/blob/5bfd08215091b1e03f6c78a8ddfbbb1390afd9bd/docs/TEMPLATE.md)
 
 ## Access and storage
 
@@ -10,6 +10,8 @@ On Windows, renew the VSC SSH certificate in PowerShell with `step ssh login --c
 |---|---|
 | DATA, `$VSC_DATA/CreditRiskTFMBench` | Git checkout, configurations, generated Slurm plans, job logs, submission and publication receipts. |
 | Lustre PROJECT, project-specific `CreditRiskTFMBench/` | Datasets, checkpoints, versioned SIFs under `runtimes/` and retained numerical results. Use `TABPFN_STAGING_ROOT` to select an allocation explicitly. |
+| GPFS PROJECT, project-specific `CreditRiskTFMBench/` | Mindwell runtime, staged inputs, frozen row plans and the published per-fit results for Experiments 2 and 3. |
+| Native Mindwell scratch | Job-owned temporary files and model caches for B200 and CPU workers. |
 | Native wICE scratch, `$VSC_SCRATCH_LUSTRE1/creditrisktfmbench/` | Job-owned workspaces and temporary caches. Failed jobs can retain evidence or recoverable work here. |
 
 Check byte and file-count quotas with `myquota` before staging weights or results. Maintain a verified independent copy of irreplaceable assets. Use the login service for inspection and submission, and Slurm allocations for model runs and computational debugging. [VSC storage guide](https://docs.vscentrum.be/leuven/tier2_hardware/parallel_filesystems.html)
@@ -44,7 +46,7 @@ The revision preflight selects one PD and one LGD dataset, at most 256 rows each
 bash scripts/vsc.sh --tfm-revision experiment Experiment1 --no-submit
 ```
 
-Preview the generated scripts and the dataset, method and HPO entries in each plan. Compare with the existing queue and result files. Once the selection is final, repeat the command with `--submit`. Filters such as `--task pd --dataset 0008.german --method tabpfn_v3_5` narrow the run. The host submits jobs to wICE and records their IDs. Experiments 2 and 3 have a separate train-only launcher. [Selected methods](config/experiment1/methods.yaml) · [Archive and revision analysis](README.md#analyse-archived-and-new-runs-together)
+Preview the generated scripts and the dataset, method and HPO entries in each plan. Compare with the existing queue and result files. Once the selection is final, repeat the command with `--submit`. Filters such as `--task pd --dataset 0008.german --method tabpfn_v3_5` narrow the run. The host submits jobs to wICE and records their IDs. Experiments 2 and 3 have a separate train-only launcher. [Selected methods](config/experiment1/methods.yaml) · [Notebook analysis](#reproduce-the-notebook-analyses)
 
 Use `bash scripts/vsc.sh --versioned-tfm experiment Experiment1 --no-submit` for the versioned roster. This profile uses the locked checkpoints for Seldon, Kumo Tabular Medium and Small, and TabPFN-3.5-Fast. Kumo Medium and Small use eight ensemble members each. The method IDs keep their results distinct from Kumo Tabular Large and standard TabPFN-3.5. To gate a full sweep on a short H100 preflight, pass its job ID with `--after`.
 
@@ -54,16 +56,28 @@ Use `bash scripts/vsc.sh --timing experiment Experiment1 --no-submit` to preview
 
 Result files use TALENT's `fit_time`, `predict_time` and `hpo_time`, all in seconds. A fit may include model setup and context preparation. Historical records may lack a comparable phase measurement even after the field rename. To rename old result keys in a quiescent tree, preview with `python scripts/migrate_fit_time.py ROOT`, then supply `--backup DIRECTORY` to keep recoverable originals. Prediction arrays and scores keep their original values.
 
+The Experiment 1 XGBoost search bounds `min_child_weight` to `[0.01, 10]` to avoid trials that preclude tree splits. The LightGBM search enables subsampling with `subsample_freq=1` so its sampled `subsample` values take effect. TALENT runs 20 Optuna trials per fold, optimizing validation AUC for PD and validation R² for LGD. The benchmark applies the corrected search settings to the pinned image and uses the allocated CPU cores for each fit. Preview each CPU sweep with `bash scripts/vsc.sh --timing experiment Experiment1 --method xgboost --no-submit` or `--method lightgbm`. Set `TABPFN_RESULTS_ROOT` to a separate PROJECT directory until the new results are verified.
+
 After collection, place complete JSON/NPZ pairs alongside the other revision methods in the local output tree. Use [the timing comparison source policy](config/experiment1/timing_sources.yaml) when building the new analysis snapshot. Collect the headline `__HPO.json` and `__HPO.npz` pair for each selected method. Previously submitted two-point plans still require both outputs for publication. The original analysis policy remains usable while jobs are pending.
 
-To analyse the campaign before every replacement is available, assemble a fresh destination and select it for the notebook session:
+## Reproduce the notebook analyses
+
+On the workstation, place verified measurements under `output/<experiment>/results/`. Keep Experiment 2 and 3 row plans under `output/<experiment>/manifests/context/` and `prevalence/`, respectively. The assembler selects Experiment 1 files by method, checks their five held-out target arrays against the reference, and records the sources in `revision_sources.json`. The curve analyses check the saved plan fingerprints and require all planned folds and draws for each displayed dataset, method and setting.
+
+In PowerShell, choose a **new directory** for each snapshot. Run these commands from the repository root with the workstation environment active.
 
 ```powershell
-python -m src.utils.revision_results archive/results output analysis/current --policy config/experiment1/timing_sources.yaml --allow-pending
-$env:TABPFN_ANALYSIS_ROOT = (Resolve-Path analysis/current).Path
+$view = Join-Path 'analysis' (Get-Date -Format 'yyyyMMdd-HHmmss')
+python -m src.utils.revision_results archive/results output $view --policy config/experiment1/timing_sources.yaml --allow-pending
+$env:TABPFN_ANALYSIS_ROOT = (Resolve-Path $view).Path
+python -m src.utils.run_notebooks --python (Get-Command python).Source
 ```
 
-In this view, an archived Experiment 1 result selected for replacement is absent until its refit is complete. The manifest lists these missing replacements. Omit `--allow-pending` when assembling the final comparison to require all replacements.
+The runner saves executed notebooks in `<view>/output/<experiment>/notebooks/`, publication figures under `figures/`, and consolidated reports in `<view>/output/All_Results.md` and `CAPTIONS.md`. Its default run includes the results audit. The interactive single-method notebook is a separate model-fitting tool.
+
+On Windows, a synchronisation client can briefly lock a newly assembled directory. If the final rename reports `WinError 5`, choose a fresh analysis directory on a local disk outside the synchronised folder and rerun the same commands. The snapshot contains its inputs and can be moved back after the run.
+
+With `--allow-pending`, archived Experiment 1 results explicitly selected for replacement are omitted until the corresponding new result is available. The manifest can identify missing replacements for known cells. For final coverage, also compare the files against every expected dataset and method in the submission plans. A newly introduced method can have no corresponding archived cell.
 
 ## Planning work on wICE
 
@@ -92,10 +106,21 @@ Inspect CPU and MaxRSS for the job steps and GPU memory messages in worker stder
 1. **Find the accepted job IDs.** Submission receipts are in `output/manifests/submissions/` on DATA. If a submission was interrupted, reconcile its receipt with Slurm before trying again.
 2. **Check the result itself.** An Experiment 1 completion comprises a JSON record with all expected folds and an NPZ prediction archive. The revision worker checks expected prediction members and archive integrity before writing `output/<experiment>/manifests/publications/<job>_<array>.json` on DATA. This receipt records the plan hash, image, workspace and output location.
 3. **Resume compatible work.** Reuse the same results directory for the same observations, splits, method settings and runtime. The directory identifies the experiment, task and dataset. The method filename retains the historical `__HPO` suffix for the headline result. The fold field `used_hpo` records whether a search actually ran. They do not encode every scientific setting. A different protocol needs a separate results directory. A completed method can be skipped, while an interrupted fit may need to restart its cross-validation.
-4. **Collect the analysis inputs.** Download JSON and NPZ files together, preserving their relative paths and verifying hashes. Build the mixed-source snapshot and run the notebooks on the workstation. The [README](README.md#analyse-archived-and-new-runs-together) describes source selection and report locations.
+4. **Collect the analysis inputs.** Download JSON and NPZ files together, preserving their relative paths and verifying hashes. Build the mixed-source snapshot and run the notebooks on the workstation. See [Reproduce the notebook analyses](#reproduce-the-notebook-analyses) for source selection and report locations.
 5. **Retire only the failed attempt's artifacts.** Confirm job ownership, terminal state, other consumers, durable publication and recovery copies. Retain valid results and submission receipts. Remove only the identified job's disposable files and owned temporary workspace.
 
-### Train-only curves on B200 and CPU workers
+### Recovering a long Experiment 1 fit by outer fold
+
+A frozen Experiment 1 slot with one fit can run one worker per original outer fold. Each worker prepares the same complete split and selects its assigned fold. Pass the original plan, its zero-based slot, the one-based fold number and the pinned source commit to the recovery command inside the original container. Set `TABPFN_RESULTS_ROOT` to the original campaign's `output` directory and use a distinct receipt path for each worker.
+
+```bash
+python -m src.utils.fold_recovery --plan "$PLAN" --slot "$SLOT" --fold "$SLURM_ARRAY_TASK_ID" \
+  --source-commit "$RELEASE_COMMIT" --receipt "$RECEIPT"
+```
+
+Workers retain verified predictions and measurements in `experiment1/recovery/` on PROJECT. A repeated worker verifies its saved fold. The worker that finds all folds combines them into the usual dataset-level result and any aliases specified by the frozen plan. Fit and inference times come from the original per-fold measurements. Check the fold receipts and the completed JSON/NPZ pair when collecting the result.
+
+## Train-only curves on B200 and CPU workers
 
 Prepare the processed datasets, then use `creditrisktfmbench context-plan` and `creditrisktfmbench prevalence-plan` to write the row plans. The default destination follows `TABPFN_RESULTS_ROOT`. CatBoost and logistic or linear regression are fixed baselines. Use `creditrisktfmbench curve-selection` to compare the Experiment 1 ranking with the confirmed slots in the [methods configuration](config/experiment2/methods.yaml). Each track uses the three TFMs with the lowest mean dataset rank, with median rank breaking ties. Freeze individual confirmed methods while a slot is undecided. Experiment 3 inherits the PD selection. Run `creditrisktfmbench experiment Experiment2 --no-submit` and the corresponding Experiment 3 command to freeze each workload. Before the model selection, previews show the total planned fits; a method filter such as `--method tabpfn_v3_5` can freeze an individual confirmed method.
 
@@ -105,7 +130,7 @@ From the clean DATA checkout set `TABPFN_STAGING_ROOT` to the Lustre project and
 
 Experiment 2 workers and the CPU baselines use eight host cores. Each Experiment 3 B200 worker requests 24 host cores and 187.5 GiB of host memory for the largest training and test panels.
 
-Each worker writes and validates its assigned fits individually. Repeating the launch skips queued and finished workers and resumes interrupted workers from their published fits. Receipts record the checkout, image, partition and frozen campaign. Collect both CPU and GPU results from the GPFS experiment tree and verify their checksums against the workstation copies.
+Each worker writes and validates its assigned fits individually. Experiment 2 publishes files under `experiment2/results/fixed_context/<task>/<dataset>/<method>/` and Experiment 3 under `experiment3/results/fixed_prevalence/pd/<dataset>/<method>/`. Each NPZ contains held-out predictions and the metadata needed to match the fit to its row plan. Count the published fits against the submitted manifests when reporting progress. A full scientific roster can include methods awaiting selection. Repeating the launch skips queued and finished workers and resumes interrupted workers from their published fits. Receipts record the checkout, image, partition and frozen campaign. Collect both CPU and GPU results from the GPFS experiment tree and verify their checksums against the workstation copies.
 
 ### Site overrides
 
