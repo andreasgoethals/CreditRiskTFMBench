@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 
 import numpy as np
 
-from src.methods.method_names import N_SELECTED_TFMS
+from src.methods.method_names import N_SELECTED_TFMS, talent_method_name
 from src.methods.runtime_profile import get_profile
 from src.utils.config_reader import load_config
 from src.utils.file_hash import file_hash
@@ -57,7 +57,7 @@ def plan_campaign(experiment, root, *, task=None, dataset=None, method=None):
                     largest = int(panels.sum() - panels.min())
             fingerprint = file_hash(path)
             for m in ([method] if method else models):
-                spec = get_method_spec(m)
+                spec = get_method_spec(talent_method_name(m))
                 if not (spec.supports_classification if track == "pd" else spec.supports_regression):
                     raise ValueError(f"{m} does not support {track}.")
                 if spec.train_row_limit and spec.train_row_limit < largest:

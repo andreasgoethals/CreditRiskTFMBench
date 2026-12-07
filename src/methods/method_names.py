@@ -1,5 +1,7 @@
 """Paper labels and visual groups for the TALENT methods in this benchmark."""
 
+from dataclasses import dataclass
+
 try:
     from TALENT.model.method_names import METHOD_DISPLAY_NAMES as TALENT_NAMES
 except ModuleNotFoundError as exc:
@@ -9,11 +11,35 @@ except ModuleNotFoundError as exc:
     from TALENT.model.method_registry import METHOD_REGISTRY
     TALENT_NAMES = {key: key for key in METHOD_REGISTRY}
 
+@dataclass(frozen=True)
+class MethodVariant:
+    adapter: str
+    label: str
+    options: dict
+
+
+METHOD_VARIANTS = {
+    "kumo_tabular_medium": MethodVariant(
+        "kumo_tabular", "Kumo Tabular Medium", {"size": "medium", "n_estimators": 8},
+    ),
+    "kumo_tabular_small": MethodVariant(
+        "kumo_tabular", "Kumo Tabular Small", {"size": "small", "n_estimators": 8},
+    ),
+    "tabpfn_v3_5_fast": MethodVariant("tabpfn_v3_5", "TabPFN-3.5-Fast", {"fast": True}),
+}
+
+
+def talent_method_name(method: str) -> str:
+    variant = METHOD_VARIANTS.get(method)
+    return variant.adapter if variant else method
+
+
 # ``causilo`` is the key this benchmark actually ran: the 1.5.0 backend with eight
 # estimators on every fold. It carries the plain figure label. TALENT's separate
 # ``causilo_v1_5`` registry entry, which no experiment here enables, is qualified
 # instead so the two cannot collapse to the same label on a chart.
-METHOD_DISPLAY_NAMES = {**TALENT_NAMES, "LogReg": "log. reg", "LinearRegression": "lin. reg",
+METHOD_DISPLAY_NAMES = {**TALENT_NAMES, **{name: variant.label for name, variant in METHOD_VARIANTS.items()},
+                        "LogReg": "log. reg", "LinearRegression": "lin. reg",
                         "causilo": "Causilo 1.5",
                         "causilo_v1_5": "Causilo 1.5 (TALENT default)"}
 
@@ -54,6 +80,7 @@ METHOD_CLASS_COLORS: dict[str, str] = {
 
 _METHOD_CLASSES: dict[str, str] = {
     # ---- Foundation models / in-context learners --------------------------
+    **dict.fromkeys(METHOD_VARIANTS, FOUNDATION),
     **{m: FOUNDATION for m in (
         "tabpfn", "tabpfn_v2", "tabpfn_v2_5", "tabpfn_v3", "tabpfn_real",
         "tabicl", "tabicl_v2", "tabdpt", "mitra", "limix", "hyperfast",

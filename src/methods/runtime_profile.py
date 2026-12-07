@@ -38,6 +38,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, Optional
 
+from src.methods.method_names import METHOD_VARIANTS
+
 # ============================================================================
 #  Tier definitions
 # ============================================================================
@@ -185,13 +187,15 @@ for _name, _family in {
 }.items():
     _PROFILES[_name] = _PROFILES[_family]
 
+_PROFILES.update({name: _PROFILES[variant.adapter] for name, variant in METHOD_VARIANTS.items()})
+
 
 _UNKNOWN_DEFAULT = Profile(Tier.MEDIUM, 300, prefers_gpu=True)
 
 
 def _validate_coverage() -> None:
     """Ensure every method in the registry has a profile, and vice-versa."""
-    from TALENT.model.method_registry import METHOD_REGISTRY
+    from src.methods.method_config import METHOD_REGISTRY
 
     missing = sorted(set(METHOD_REGISTRY) - set(_PROFILES))
     extra = sorted(set(_PROFILES) - set(METHOD_REGISTRY))

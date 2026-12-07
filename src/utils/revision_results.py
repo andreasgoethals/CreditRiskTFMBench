@@ -178,7 +178,7 @@ def assemble_selected(baseline: Path, revision: Path, output: Path, policy: Path
         pending = []
         for exp in experiments:
             rule = rules[exp]
-            if not isinstance(rule, dict) or set(rule) - {"source", "methods", "protocol"}:
+            if not isinstance(rule, dict) or set(rule) - {"source", "methods", "protocol", "additional_methods"}:
                 raise ValueError(f"Invalid source rule for {exp}")
             default = rule.get("source")
             overrides = rule.get("methods", {})
@@ -186,6 +186,10 @@ def assemble_selected(baseline: Path, revision: Path, output: Path, policy: Path
                 value not in sources for value in overrides.values()
             ):
                 raise ValueError(f"Use archive or new for {exp} and its methods")
+            additional = rule.get("additional_methods", [])
+            if (not isinstance(additional, list) or any(not isinstance(name, str) or not name for name in additional)
+                    or (additional and exp != "experiment1") or set(additional).intersection(overrides)):
+                raise ValueError(f"Invalid additional method roster for {exp}")
             if exp == "experiment0" and any(value != default for value in overrides.values()):
                 raise ValueError("The revision preflight and paper pilot use different split settings")
             protocol = rule.get("protocol")
@@ -217,6 +221,10 @@ def assemble_selected(baseline: Path, revision: Path, output: Path, policy: Path
             keys = groups["archive"].keys() | groups["new"].keys()
             if set(overrides) - {key[2] for key in keys}:
                 raise ValueError(f"Unknown method override in {exp}")
+            if additional:
+                datasets = {(task, dataset) for task, dataset, _ in keys}
+                keys.update((task, dataset, method) for task, dataset in datasets for method in additional)
+                overrides = {**overrides, **dict.fromkeys(additional, "new")}
             if "new" in {default, *overrides.values()} and not groups["new"]:
                 raise ValueError(f"No new results available for {exp}")
             for task, dataset, method in sorted(keys):

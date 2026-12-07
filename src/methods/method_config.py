@@ -37,13 +37,13 @@ from typing import Any, Optional, Set
 from TALENT.model.method_registry import (
     Architecture,
     Hardware,
-    METHOD_REGISTRY,
+    METHOD_REGISTRY as TALENT_METHOD_REGISTRY,
     OutputType,
 )
 
 # Canonical figure labels (TALENT-free module). Re-exported here so the standard
 # display name for a registry key is discoverable next to the registry itself.
-from src.methods.method_names import FOUNDATION, METHOD_DISPLAY_NAMES, display_name, method_class
+from src.methods.method_names import FOUNDATION, METHOD_DISPLAY_NAMES, METHOD_VARIANTS, display_name, method_class
 
 MethodSet = Set[str]
 
@@ -107,17 +107,6 @@ def derive_method_set(**predicate: Any) -> MethodSet:
     return out
 
 
-# Architecture / hardware partitions
-DEEP_METHODS: MethodSet = derive_method_set(architecture=Architecture.DEEP)
-CLASSICAL_METHODS: MethodSet = derive_method_set(architecture=Architecture.CLASSICAL)
-GPU_METHODS: MethodSet = derive_method_set(hardware=Hardware.GPU)
-CPU_METHODS: MethodSet = derive_method_set(hardware=Hardware.CPU)
-
-# Output-type partitions
-LOGIT_METHODS: MethodSet = derive_method_set(output_type=OutputType.LOGITS)
-PROBABILITY_METHODS: MethodSet = derive_method_set(output_type=OutputType.PROBABILITIES)
-CLASS_LABEL_METHODS: MethodSet = derive_method_set(output_type=OutputType.CLASS_LABELS)
-
 # ----------------------------------------------------------------------------
 #  Registry correction: methods TALENT marks tunable but cannot be tuned
 # ----------------------------------------------------------------------------
@@ -133,9 +122,9 @@ CLASS_LABEL_METHODS: MethodSet = derive_method_set(output_type=OutputType.CLASS_
 # (the resubmit planner, the SLURM generator and spec.validate_args all read it).
 _HPO_UNSUPPORTED: MethodSet = {"NCM", "NaiveBayes"}
 for _name in sorted(_HPO_UNSUPPORTED):
-    _spec = METHOD_REGISTRY.get(_name)
+    _spec = TALENT_METHOD_REGISTRY.get(_name)
     if _spec is not None and _spec.supports_hpo:
-        METHOD_REGISTRY[_name] = _dataclass_replace(_spec, supports_hpo=False)
+        TALENT_METHOD_REGISTRY[_name] = _dataclass_replace(_spec, supports_hpo=False)
 
 # ----------------------------------------------------------------------------
 #  Capacity row caps: methods too slow to train on the largest datasets
@@ -161,16 +150,33 @@ for _name in sorted(_HPO_UNSUPPORTED):
 # next to the in-context caps.
 _CAPACITY_ROW_CAPS: dict = {"tangos": 50_000}
 for _name, _cap in sorted(_CAPACITY_ROW_CAPS.items()):
-    _spec = METHOD_REGISTRY.get(_name)
+    _spec = TALENT_METHOD_REGISTRY.get(_name)
     if _spec is not None and _spec.train_row_limit != _cap:
-        METHOD_REGISTRY[_name] = _dataclass_replace(_spec, train_row_limit=_cap)
+        TALENT_METHOD_REGISTRY[_name] = _dataclass_replace(_spec, train_row_limit=_cap)
+
+METHOD_REGISTRY = {
+    **TALENT_METHOD_REGISTRY,
+    **{name: _dataclass_replace(TALENT_METHOD_REGISTRY[variant.adapter], name=name)
+       for name, variant in METHOD_VARIANTS.items() if variant.adapter in TALENT_METHOD_REGISTRY},
+}
+
+# Architecture / hardware partitions
+DEEP_METHODS: MethodSet = derive_method_set(architecture=Architecture.DEEP)
+CLASSICAL_METHODS: MethodSet = derive_method_set(architecture=Architecture.CLASSICAL)
+GPU_METHODS: MethodSet = derive_method_set(hardware=Hardware.GPU)
+CPU_METHODS: MethodSet = derive_method_set(hardware=Hardware.CPU)
+
+# Output-type partitions
+LOGIT_METHODS: MethodSet = derive_method_set(output_type=OutputType.LOGITS)
+PROBABILITY_METHODS: MethodSet = derive_method_set(output_type=OutputType.PROBABILITIES)
+CLASS_LABEL_METHODS: MethodSet = derive_method_set(output_type=OutputType.CLASS_LABELS)
 
 # HPO support
 NO_HPO_METHODS: MethodSet = derive_method_set(supports_hpo=False)
 HPO_METHODS: MethodSet = derive_method_set(supports_hpo=True)
 
 # Use the same family membership for fitting metadata, plot labels and tests.
-FOUNDATION_METHODS: MethodSet = {name for name in METHOD_DISPLAY_NAMES if method_class(name) == FOUNDATION}
+FOUNDATION_METHODS: MethodSet = {name for name in METHOD_REGISTRY if method_class(name) == FOUNDATION}
 
 # The TabPFN family, derived from the canonical name prefix.
 TABPFN_VARIANTS: MethodSet = {n for n in METHOD_REGISTRY if n.startswith("tabpfn")}

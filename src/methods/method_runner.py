@@ -47,10 +47,7 @@ except ImportError:  # pragma: no cover
 
 # TALENT public surface (the rewrite)
 import TALENT
-from TALENT.model.method_registry import (
-    METHOD_REGISTRY,
-    get_method_spec,
-)
+from TALENT.model.method_registry import get_method_spec
 from TALENT.model.lib.tuning_metric import METHODS_WITHOUT_TUNE_METRIC
 from TALENT.model.utils import set_seeds
 
@@ -61,11 +58,13 @@ from src.data.data_feeder import DataFeeder
 from src.methods.method_config import (
     DEEP_METHODS,
     CLASSICAL_METHODS,
+    METHOD_REGISTRY,
     METHOD_ROW_LIMITS,
     METHOD_TEST_VAL_LIMITS,
     apply_preprocessing_policies,
     _is_missing,
 )
+from src.methods.method_names import METHOD_VARIANTS, talent_method_name
 from src.methods.runtime_profile import get_profile
 from src.methods.method_metrics import enrich_pd_metrics, enrich_lgd_metrics
 from src.methods.cost_metrics import cost_sensitive_summary
@@ -310,7 +309,8 @@ def _build_talent_args(
     seed_num: int = 1,
 ):
     """Build the TALENT args object for a method via ``TALENT.build_args``."""
-    spec = get_method_spec(method)
+    adapter = talent_method_name(method)
+    spec = get_method_spec(adapter)
 
     # Honour the user's preprocessing choices if they specified them; else
     # let TALENT's spec-driven defaults win.
@@ -350,10 +350,12 @@ def _build_talent_args(
         install_sklearn_compat()
 
     args = TALENT.build_args(
-        method,
+        adapter,
         save_path=str(save_path),
         **overrides,
     )
+    if method in METHOD_VARIANTS:
+        args.config.setdefault("general", {}).update(METHOD_VARIANTS[method].options)
 
     # Provide credit-risk-style defaults (these only fire if not already set)
     apply_preprocessing_policies(args, method, user_specified={})
@@ -524,7 +526,7 @@ def _run_one_fold(
     if hasattr(TALENT.RunResult, "validation_predict_proba"):
         run_options.update(measure=True, return_validation_predictions=not is_regression)
     run_result = TALENT.run(
-        method,
+        talent_method_name(method),
         train_val_data,
         test_data,
         info,
@@ -566,6 +568,9 @@ def _run_one_fold(
         metrics.update(cost_metrics)
 
     provenance = getattr(run_result, "provenance", None)
+    if method in METHOD_VARIANTS:
+        variant = METHOD_VARIANTS[method]
+        provenance = {**(provenance or {}), "model_version": variant.label, "variant_options": variant.options}
     if inference_batch_size is not None:
         provenance = {**(provenance or {}), "inference_batch_size": inference_batch_size}
     return _FoldResult(
@@ -658,7 +663,7 @@ def run_talent_method(
         keys documented on :class:`_FoldResult.to_dict`.
     """
     if tune is None and method in METHOD_REGISTRY:
-        tune = get_method_spec(method).supports_hpo
+        tune = METHOD_REGISTRY[method].supports_hpo
     _setup_lightgbm_verbosity()
     if method not in METHOD_REGISTRY:
         raise ValueError(

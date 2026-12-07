@@ -11,6 +11,7 @@ from src.methods.method_config import (
     FORBIDS_CAT_INDICES,
     FOUNDATION_METHODS,
     GPU_METHODS,
+    METHOD_REGISTRY,
     METHOD_ROW_LIMITS,
     NO_HPO_METHODS,
     REQUIRES_CAT_INDICES,
@@ -19,11 +20,10 @@ from src.methods.method_config import (
     TABPFN_VARIANTS,
     derive_method_set,
 )
-from TALENT.model.method_registry import METHOD_REGISTRY
 
 
 class TestRegistryConsistency:
-    """The derived sets must stay in lock-step with TALENT's MethodSpec."""
+    """Every benchmark method has a TALENT-backed architecture and hardware class."""
 
     def test_deep_and_classical_are_disjoint(self):
         assert DEEP_METHODS.isdisjoint(CLASSICAL_METHODS)

@@ -39,7 +39,8 @@ def main(arguments=None):
     if arguments == ["--project-root"]:
         print(project_directory())
         return 0
-    tfm_revision = arguments[0] == "--tfm-revision"
+    versioned = arguments[0] == "--versioned-tfm"
+    tfm_revision = arguments[0] == "--tfm-revision" or versioned
     timing = arguments[0] == "--timing"
     revision = arguments[0] == "--revision" or tfm_revision or timing
     if revision:
@@ -63,6 +64,8 @@ def main(arguments=None):
     default_results = project / "results"
     if revision:
         lock_name = "tfm-runtime.json" if tfm_revision else "revision-runtime.json"
+        if versioned:
+            lock_name = "curve-runtime.json"
         lock = json.loads((repo / "config/vsc" / lock_name).read_text())
         image_name = lock["image"]
         default_results = project / lock.get("results_dir", "output")
@@ -130,6 +133,8 @@ def main(arguments=None):
         settings["TABPFN_REVISION"] = "1"
     if timing:
         settings["TABPFN_TIMING_COMPARISON"] = "1"
+    if versioned:
+        settings["TABPFN_VERSIONED_TFMS"] = "1"
     if tfm_revision:
         hf_home = (project / lock["hf_home"]).resolve(strict=True)
         if not hf_home.is_relative_to(project / "checkpoints") or not (hf_home / "hub").is_dir():
@@ -139,7 +144,7 @@ def main(arguments=None):
             "HF_HOME": str(hf_home),
             "HF_HUB_CACHE": str(hf_home / "hub"),
             "HUGGINGFACE_HUB_CACHE": str(hf_home / "hub"),
-            "TABPFN_TFM_METHODS": ",".join(lock["validated_methods"]),
+            "TABPFN_TFM_METHODS": ",".join(lock["models"] if versioned else lock["validated_methods"]),
         })
     for name, value in settings.items():
         env[name] = value

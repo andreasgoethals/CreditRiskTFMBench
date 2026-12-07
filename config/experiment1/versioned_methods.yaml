@@ -1,0 +1,3 @@
+# Explicit checkpoint versions run in the newer TALENT image.
+pd: [causilo_v1_0, seldon, kumo_tabular_medium, kumo_tabular_small, tabpfn_v3_5_fast]
+lgd: [causilo_v1_0, seldon, kumo_tabular_medium, kumo_tabular_small, tabpfn_v3_5_fast]

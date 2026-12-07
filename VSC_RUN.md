@@ -25,6 +25,7 @@ Run the following commands from the DATA checkout. The leading profile selects t
 | Historical paper deployment | No profile argument | [Paper lock](config/vsc/runtime.json) · [Installed packages](config/vsc/requirements.txt) | `results/` |
 | Experiment 0 revision preflight and earlier revision methods | `--revision` | [Preflight runtime](config/vsc/revision-runtime.json) | `output/` |
 | New Experiment 1 foundation models | `--tfm-revision` | [TFM runtime](config/vsc/tfm-runtime.json) · [Installed packages](config/vsc/tfm-requirements.txt) | `results_dir` in the TFM runtime lock |
+| Versioned Experiment 1 additions | `--versioned-tfm` | [Checkpoints and runtime](config/vsc/curve-runtime.json) · [PD and LGD methods](config/experiment1/versioned_methods.yaml) | `revisions/ed63e85/output/` |
 | Timing reruns of earlier foundation models and baselines | `--timing` | [Timing image specification](config/vsc/revision-runtime.json) | `revisions/paper-method-timing/output/` |
 
 The locks identify the deployed images and their hashes. Model access and checkpoints must be in place before offline compute jobs start. Keep weights and dependencies tied to the intended runtime. The `local` and `hpc` package extras describe installations, while the lock files record what ran. Historical installations that use `scripts/run_all_experiments.sh` or a writable environment have their own paths and runtime requirements.
@@ -44,6 +45,8 @@ bash scripts/vsc.sh --tfm-revision experiment Experiment1 --no-submit
 ```
 
 Preview the generated scripts and the dataset, method and HPO entries in each plan. Compare with the existing queue and result files. Once the selection is final, repeat the command with `--submit`. Filters such as `--task pd --dataset 0008.german --method tabpfn_v3_5` narrow the run. The host submits jobs to wICE and records their IDs. Experiments 2 and 3 have a separate train-only launcher. [Selected methods](config/experiment1/methods.yaml) · [Archive and revision analysis](README.md#analyse-archived-and-new-runs-together)
+
+Use `bash scripts/vsc.sh --versioned-tfm experiment Experiment1 --no-submit` for the versioned roster. This profile uses the locked checkpoints for Seldon, Kumo Tabular Medium and Small, and TabPFN-3.5-Fast. Kumo Medium and Small use eight ensemble members each. The method IDs keep their results distinct from Kumo Tabular Large and standard TabPFN-3.5. To gate a full sweep on a short H100 preflight, pass its job ID with `--after`.
 
 ## Timing the paper methods
 

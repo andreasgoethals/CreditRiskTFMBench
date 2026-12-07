@@ -30,6 +30,31 @@ execution:
       0006.hackerearth: {minutes: 480, inference_batch_size: 1}
     kumo_tabular:
       0009.bank_status: {minutes: 45}
+    kumo_tabular_medium: &kumo_variants_pd
+      default: {minutes: 30}
+      0003.vehicle_loan: {minutes: 60, min_gpu_host_cpus: 8}
+      0006.hackerearth: {minutes: 180, min_gpu_host_cpus: 16}
+      0012.home_credit: {minutes: 120, min_gpu_host_cpus: 16}
+      0014.algorithmwatch: {minutes: 60, min_gpu_host_cpus: 8}
+    kumo_tabular_small: *kumo_variants_pd
+    tabpfn_v3_5_fast:
+      default: {minutes: 30}
+      0003.vehicle_loan: {minutes: 45, min_gpu_host_cpus: 8}
+      0006.hackerearth: {minutes: 120, min_gpu_host_cpus: 16}
+      0012.home_credit: {minutes: 90, min_gpu_host_cpus: 16}
+      0014.algorithmwatch: {minutes: 60, min_gpu_host_cpus: 8}
+    seldon:
+      default: {minutes: 45}
+      0003.vehicle_loan: {minutes: 120, min_gpu_host_cpus: 8}
+      0006.hackerearth: {minutes: 360, min_gpu_host_cpus: 16}
+      0012.home_credit: {minutes: 240, min_gpu_host_cpus: 16}
+      0014.algorithmwatch: {minutes: 120, min_gpu_host_cpus: 16}
   lgd:
     tabdpt: *long_h100
     tabfm: *long_h100
+    kumo_tabular_medium: &short_tfm_lgd
+      default: {minutes: 30}
+    kumo_tabular_small: *short_tfm_lgd
+    tabpfn_v3_5_fast: *short_tfm_lgd
+    seldon:
+      default: {minutes: 45}

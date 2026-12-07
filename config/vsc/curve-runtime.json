@@ -3,6 +3,8 @@
   "sha256": "8b062e60f0c74dc3d6cd13a96f1a0f1bda8f182db20ed289be49019d797d211b",
   "talent_commit": "ed63e85bab5775ab83bc105aa55cc81a15416cd3",
   "parent_profile": "tfm-runtime.json",
+  "results_dir": "revisions/ed63e85/output",
+  "hf_home": "checkpoints/huggingface-tfm-eb3e67c",
   "models": {
     "tabpfn_v3_5": {
       "version": "TabPFN-3.5",
@@ -12,6 +14,16 @@
       "cache_directory": "checkpoints/tabpfn",
       "weights": {
         "tabpfn-v3.5-20260909.safetensors": "ece4d67eadfea42eb0e610df5189bea60cb7f31073d81e9c7a019b76eacf0be3"
+      }
+    },
+    "tabpfn_v3_5_fast": {
+      "version": "TabPFN-3.5-Fast",
+      "backend": "tabpfn==9.1.0",
+      "repository": "Prior-Labs/tabpfn_3_5",
+      "revision": "06bf2ba35c80a92a3b9abb436b99cf49e7a0365e",
+      "cache_directory": "checkpoints/tabpfn",
+      "weights": {
+        "tabpfn-v3.5-fast-20260909.safetensors": "14e0b81285bca7a6d1ef121169f27f651f76dff49cad6c0b8779d5c836018550"
       }
     },
     "causilo": {
@@ -24,6 +36,16 @@
         "regressor/model.safetensors": "0f4e40f1ca671dd5d85cbb159e7e638606274f02bc73cdf861265a10fedbf3be"
       }
     },
+    "causilo_v1_0": {
+      "version": "Causilo 1.0",
+      "backend": "causilo==1.5.0",
+      "repository": "nums-ai/causilo",
+      "revision": "94f2bd91db0737d4da59f347910662905ecb5a09",
+      "weights": {
+        "classifier/model.safetensors": "2fe50487b33ef6b4ed65d1dab1e48888b86f9ed604317a4b596fea4dd462b7f6",
+        "regressor/model.safetensors": "9a4197d7c1060d187c19b62d4d83c74ce986c1f3911825576eb58c2ae4f0057d"
+      }
+    },
     "kumo_tabular": {
       "version": "NVIDIA Kumo Tabular Large",
       "backend": "structured-data-models==0.2.1",
@@ -32,6 +54,37 @@
       "weights": {
         "large/classifier.pt": "cc21484316949641cc3d65a7bb6c36cdea854cc569435755ff23b850018ec613",
         "large/regressor.pt": "745e0e5d97e4256d8a24cb61c2eecbd1128da6c83938c196b7589ea6f62e7421"
+      }
+    },
+    "kumo_tabular_medium": {
+      "version": "Kumo Tabular Medium",
+      "backend": "structured-data-models==0.2.1",
+      "repository": "nvidia/Kumo-Tabular",
+      "revision": "c5893d418e162b9f841ae179dc767afefff73831",
+      "weights": {
+        "medium/classifier.pt": "70d6aee8fd13416300afead71a5145a40edb790952e2417d87f27b3f7e57793d",
+        "medium/regressor.pt": "daa6a17420b5aed231007e5d2f9c712abe093b4f94b3e1189b178947a95fb725"
+      }
+    },
+    "kumo_tabular_small": {
+      "version": "Kumo Tabular Small",
+      "backend": "structured-data-models==0.2.1",
+      "repository": "nvidia/Kumo-Tabular",
+      "revision": "c5893d418e162b9f841ae179dc767afefff73831",
+      "weights": {
+        "small/classifier.pt": "1ff91f484e19021aaf7d9eff6cc07e6d95a60b4aaad473e83e2ab2c3bfd2b617",
+        "small/regressor.pt": "fc672f536501d64356036050ac2acea7e46927f7b9ad38366abe048f88e7d423"
+      }
+    },
+    "seldon": {
+      "version": "Seldon",
+      "backend": "neuralk-oss==0.3.0",
+      "repository": "Neuralk-AI/seldon",
+      "revision": "54c8cf78e235df90f179d6d58c83297a0545f51b",
+      "weights": {
+        "config.json": "a49ebba78e46b40e7467ba25da6d0e59b071612f9bdf4df406ce37d02260f74b",
+        "seldon-classifier.safetensors": "60126396a8dcf58a073bb82e9bf5434c9dfa18caa29804a083055e5ba209eb2a",
+        "seldon-regressor.safetensors": "3438ca7da01640175bd0eff115aa58d5b0ee9e98b0e888605bc8d9fd107bcb6e"
       }
     }
   }

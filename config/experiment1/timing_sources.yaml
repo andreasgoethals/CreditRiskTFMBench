@@ -1,7 +1,8 @@
-# Select the timing campaign and the seven revision models.
+# Select the timing campaign and the revision models.
 experiment0: {source: archive, methods: {}}
 experiment1:
   source: archive
+  additional_methods: [seldon, kumo_tabular_medium, kumo_tabular_small, tabpfn_v3_5_fast]
   methods:
     LinearRegression: new
     LogReg: new

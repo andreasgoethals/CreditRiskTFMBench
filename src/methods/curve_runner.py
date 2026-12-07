@@ -14,6 +14,7 @@ from TALENT.model.method_registry import get_method_spec
 from src.data.data_feeder import DataFeeder
 from src.data.prevalence_plan import prevalence_rows
 from src.methods.method_metrics import enrich_lgd_metrics
+from src.methods.method_names import talent_method_name
 from src.methods.method_runner import _build_talent_args, _file_digest, _fold_inputs
 from src.methods.runtime_profile import get_profile
 from src.utils.config_reader import get_config_dir, load_config
@@ -114,7 +115,8 @@ def run_curve_point(plan_path, method, fold, *, draw=1, context=None, prevalence
     """Run a predeclared point. The output root is the project's output directory."""
     if not isinstance(method, str) or Path(method).name != method:
         raise ValueError("Choose a registered TALENT method.")
-    spec = get_method_spec(method)
+    adapter = talent_method_name(method)
+    spec = get_method_spec(adapter)
     if not getattr(spec.get_class(), "supports_train_only", False):
         raise ValueError("This adapter or installed TALENT version requires a validation set.")
     plan_path = Path(plan_path)
@@ -209,7 +211,7 @@ def run_curve_point(plan_path, method, fold, *, draw=1, context=None, prevalence
         if target.exists():
             return _stored_point(target, record["identity"])
         train_data, test_data, info = _prepare(processed, meta, train, test, fold)
-        run = TALENT.run(method, train_data, test_data, info, args=args, tune=False, tune_threshold=False,
+        run = TALENT.run(adapter, train_data, test_data, info, args=args, tune=False, tune_threshold=False,
                          seed=seed, seed_num=1, measure=True)
         measured = run.measurements["seeds"][0]
         if (measured["train_rows"], measured["validation_rows"], measured["query_rows"]) != (len(train), 0, len(test)):
