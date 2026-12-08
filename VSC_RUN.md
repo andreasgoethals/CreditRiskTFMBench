@@ -55,6 +55,7 @@ Use `bash scripts/vsc.sh --versioned-tfm experiment Experiment1 --no-submit` for
 Use `bash scripts/vsc.sh --timing experiment Experiment1 --no-submit` to preview the [cost comparison](config/experiment1/timing_methods.yaml). The profile uses the revision image that completed the archived-method preflight and writes to `revisions/paper-method-timing/output` on PROJECT. The comparison uses the original task rosters, folds and trial budgets. New plans use one result per method and dataset. The frozen November timing plans still publish both historical variants for CatBoost and logistic regression. Linear regression and the frozen predictors have no search stage. The current Experiment 1 planner pins GPU tasks to H100 and keeps CPU reference methods on CPU. For frozen legacy planners, disable GPU spreading and pooling explicitly before submission.
 
 Result files use TALENT's `fit_time`, `predict_time` and `hpo_time`, all in seconds. A fit may include model setup and context preparation. Historical records may lack a comparable phase measurement even after the field rename. To rename old result keys in a quiescent tree, preview with `python scripts/migrate_fit_time.py ROOT`, then supply `--backup DIRECTORY` to keep recoverable originals. Prediction arrays and scores keep their original values.
+Current runtimes also record `validation_predict_time` for validation performed outside the search. Comparisons with earlier native timing records use the common measured phases. A complete four-phase total requires a validation measurement or an explicit zero for a skipped validation prediction.
 
 The Experiment 1 XGBoost search bounds `min_child_weight` to `[0.01, 10]` to avoid trials that preclude tree splits. The LightGBM search enables subsampling with `subsample_freq=1` so its sampled `subsample` values take effect. TALENT runs 20 Optuna trials per fold, optimizing validation AUC for PD and validation R² for LGD. The benchmark applies the corrected search settings to the pinned image and uses the allocated CPU cores for each fit. Preview each CPU sweep with `bash scripts/vsc.sh --timing experiment Experiment1 --method xgboost --no-submit` or `--method lightgbm`. Set `TABPFN_RESULTS_ROOT` to a separate PROJECT directory until the new results are verified.
 
@@ -111,7 +112,7 @@ Inspect CPU and MaxRSS for the job steps and GPU memory messages in worker stder
 
 ### Recovering a long Experiment 1 fit by outer fold
 
-A frozen Experiment 1 slot with one fit can run one worker per original outer fold. Each worker prepares the same complete split and selects its assigned fold. Pass the original plan, its zero-based slot, the one-based fold number and the pinned source commit to the recovery command inside the original container. Set `TABPFN_RESULTS_ROOT` to the original campaign's `output` directory and use a distinct receipt path for each worker.
+A frozen Experiment 1 slot with one fit can run one worker per original outer fold. Each worker reproduces the full split plan and preprocesses its assigned fold. Pass the frozen plan, its zero-based slot, the one-based fold number and the pinned source commit to the recovery command inside its container. Use the `output` directory and separate receipt paths for that runtime. A new container or inference plan needs a separate revision directory and input receipt.
 
 ```bash
 python -m src.utils.fold_recovery --plan "$PLAN" --slot "$SLOT" --fold "$SLURM_ARRAY_TASK_ID" \
@@ -119,6 +120,8 @@ python -m src.utils.fold_recovery --plan "$PLAN" --slot "$SLOT" --fold "$SLURM_A
 ```
 
 Workers retain verified predictions and measurements in `experiment1/recovery/` on PROJECT. A repeated worker verifies its saved fold. The worker that finds all folds combines them into the usual dataset-level result and any aliases specified by the frozen plan. Fit and inference times come from the original per-fold measurements. Check the fold receipts and the completed JSON/NPZ pair when collecting the result.
+
+For LimiX-2-1016 recovery on H100, a plan can set `inference_batch_size` to `"adaptive"` with the TALENT revision pinned in `pyproject.toml`. LimiX tries the full query and reduces its query batch on CUDA resource errors. The training context stays fixed, and the worker rejects results if a resource fallback changes the ensemble. Build a separate immutable image from the existing TFM image with `scripts/build_curve_runtime.sh`. Record the image digest, plan digest and source revision alongside the submission receipts.
 
 ## Train-only curves on B200 and CPU workers
 

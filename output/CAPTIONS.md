@@ -126,13 +126,13 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_cost_by_phase.pdf`**
 ```latex
-\caption{Hyperparameter search, final fit or context setup, prediction and their total for one probability of default (PD) evaluation fold, as medians over folds; the total is the median of the within-fold sums. The time axis is logarithmic (s = seconds, m = minutes). None marks a method without a search stage.}
+\caption{Median time per probability of default (PD) evaluation fold by stage. The combined time is the median of the sums of the displayed stages within each fold. Validation inference is included when all timed folds report it. The time axis is logarithmic (s = seconds, m = minutes). None marks a method without a search stage.}
 \label{fig:experiment1-pd-pd-cost-by-phase}
 ```
 
 **`pd_cost_composition.pdf`**
 ```latex
-\caption{Each bar splits a method's measured probability of default (PD) compute into search, final fit or context setup, and prediction: summed stage time divided by summed total time over the same fully timed folds. The columns give the mean total time per fold and the number of folds pooled. Foundation models are highlighted in red.}
+\caption{Each bar shows how a method spent its measured compute on probability of default (PD) evaluation. Each share is the sum of that stage's time divided by the combined time of the displayed stages over the same folds. The columns give the mean combined time per fold and the number of folds pooled. Foundation models are highlighted in red.}
 \label{fig:experiment1-pd-pd-cost-composition}
 ```
 
@@ -144,7 +144,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_cost_quality_normalized_auc.pdf`**
 ```latex
-\caption{Mean normalized \(\mathrm{AUC}\) over the probability of default (PD) datasets shared by all timed methods, against median compute (across folds, then datasets) on a logarithmic axis. Normalization scales each dataset from the worst (0) to the best (1) method. The first panel times a whole evaluation fold (search, fit or context setup, prediction); the second times scoring 1,000 new borrowers. Marker shape and colour give the model class. Larger, outlined points joined by the staircase are Pareto efficient: no other method is at least as accurate and at least as fast. The green arrow points towards better trade-offs.}
+\caption{Mean normalized \(\mathrm{AUC}\) over the probability of default (PD) datasets shared by all timed methods, against median compute (across folds, then datasets) on a logarithmic axis. Normalization scales each dataset from the worst (0) to the best (1) method. The first panel sums the common measured stages per fold. The second shows the time to score 1,000 new borrowers. Marker shape and colour give the model class. Larger, outlined points joined by the staircase identify Pareto-efficient methods. The green arrow points towards better trade-offs.}
 \label{fig:experiment1-pd-pd-cost-quality-normalized-auc}
 ```
 
@@ -384,7 +384,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_cost_composition.pdf`**
 ```latex
-\caption{Each bar splits a method's measured loss given default (LGD) compute into search, final fit or context setup, and prediction: summed stage time divided by summed total time over the same fully timed folds. The columns give the mean total time per fold and the number of folds pooled. Foundation models are highlighted in red.}
+\caption{Each bar shows how a method spent its measured compute on loss given default (LGD) evaluation. Each share is the sum of that stage's time divided by the combined time of the displayed stages over the same folds. The columns give the mean combined time per fold and the number of folds pooled. Foundation models are highlighted in red.}
 \label{fig:experiment1-lgd-lgd-cost-composition}
 ```
 
@@ -396,7 +396,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_cost_quality_normalized_r2.pdf`**
 ```latex
-\caption{Mean normalized \(R^2\) over the loss given default (LGD) datasets shared by all timed methods, against median compute (across folds, then datasets) on a logarithmic axis. Normalization scales each dataset from the worst (0) to the best (1) method. Time covers a whole evaluation fold: search, fit or context setup, and prediction. Marker shape and colour give the model class. Larger, outlined points joined by the staircase are Pareto efficient: no other method is at least as accurate and at least as fast. The green arrow points towards better trade-offs.}
+\caption{Mean normalized \(R^2\) over the loss given default (LGD) datasets shared by all timed methods, against median compute (across folds, then datasets) on a logarithmic axis. Normalization scales each dataset from the worst (0) to the best (1) method. Time sums search, fit or context setup, and test prediction for each fold. Marker shape and colour give the model class. Larger, outlined points joined by the staircase identify Pareto-efficient methods. The green arrow points towards better trade-offs.}
 \label{fig:experiment1-lgd-lgd-cost-quality-normalized-r2}
 ```
 

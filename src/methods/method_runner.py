@@ -137,6 +137,7 @@ def _prepare_folds_uncached(
     train_row_limit: Optional[int],
     sampling: Optional[float],
     input_signature: tuple = (),  # included in the joblib cache key
+    only_fold: Optional[int] = None,
 ) -> Dict[int, Tuple[Tuple[Any, Any, Any], Dict[str, Any]]]:
     """Build folds via DataFeeder. Wrapped by joblib.Memory below."""
     feeder = DataFeeder(
@@ -150,7 +151,7 @@ def _prepare_folds_uncached(
         train_row_limit=train_row_limit,
         sampling=sampling,
     )
-    return feeder.prepare()
+    return feeder.prepare() if only_fold is None else feeder.prepare(only_fold=only_fold)
 
 
 def _get_folds_cache():
@@ -444,6 +445,7 @@ class _FoldResult:
     parameter_training_time: Optional[float] = None
     n_clipped_below: int = 0
     n_clipped_above: int = 0
+    validation_predict_time: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -458,6 +460,7 @@ class _FoldResult:
             "fit_role": self.fit_role,
             "parameter_training_time": self.parameter_training_time,
             "predict_time": self.predict_time,
+            "validation_predict_time": self.validation_predict_time,
             "hpo_time": self.hpo_time,
             "device": self.device,
             "measurements": self.measurements,
@@ -496,7 +499,7 @@ def _run_one_fold(
     user_overrides: Dict[str, Any],
     checkpoint_dir: Path,
     seed_num: int = 1,
-    inference_batch_size: int | None = None,
+    inference_batch_size: int | str | None = None,
     boosting_search_space: dict | None = None,
 ) -> _FoldResult:
     args = _build_talent_args(
@@ -515,7 +518,13 @@ def _run_one_fold(
         seed_num=seed_num,
     )
 
-    if inference_batch_size is not None:
+    if method == "limix_v2_1016" and inference_batch_size == "adaptive":
+        if not hasattr(TALENT.RunResult, "validation_predict_time"):
+            raise RuntimeError("Adaptive LimiX inference requires the benchmark's revised TALENT pin")
+        args.config.setdefault("general", {}).update(
+            test_batch_size=None, test_batch_mode="full_first", require_full_ensemble=True,
+        )
+    elif inference_batch_size is not None:
         batch_keys = {"tabldm": "batch_size", "limix_v2_1016": "test_batch_size"}
         if method not in batch_keys or type(inference_batch_size) is not int or inference_batch_size < 1:
             raise ValueError(f"Invalid inference batch size for {method}: {inference_batch_size!r}")
@@ -604,6 +613,7 @@ def _run_one_fold(
         val_y_prob=val_y_prob,
         fit_time=run_result.fit_time,
         predict_time=run_result.predict_time,
+        validation_predict_time=getattr(run_result, "validation_predict_time", None),
         fit_role=getattr(run_result, "fit_role", None),
         parameter_training_time=getattr(run_result, "parameter_training_time", None),
         hpo_time=hpo_time,
@@ -666,7 +676,7 @@ def run_talent_method(
     only_fold: Optional[int] = None,
     verbose: bool = False,
     clean_temp_dir: bool = True,
-    inference_batch_size: int | None = None,
+    inference_batch_size: int | str | None = None,
     boosting_search_space: dict | None = None,
 ) -> Dict[int, Dict[str, Any]]:
     """Run a TALENT method across CV folds with credit-risk metric enrichment.
@@ -710,12 +720,8 @@ def run_talent_method(
         row_limit=row_limit,
         train_row_limit=METHOD_ROW_LIMITS.get(method),
         sampling=sampling,
+        **({"only_fold": only_fold} if only_fold is not None else {}),
     )
-
-    if only_fold is not None:
-        if type(only_fold) is not int or only_fold not in folds:
-            raise ValueError(f"Unknown outer fold {only_fold!r}. Available folds: {sorted(folds)}")
-        folds = {only_fold: folds[only_fold]}
 
     # ``config_base_dir`` is kept on the signature for backwards
     # compatibility (older callers passed it in) but is unused now -- we

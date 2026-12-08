@@ -106,7 +106,9 @@ creditrisktfmbench experiment Experiment1 --task pd --dataset 0008.german --meth
 ```
 
 Experiment 1 records held-out predictions, fold scores and the time spent on hyperparameter search
-(`hpo_time`), final fitting or context preparation (`fit_time`) and inference (`predict_time`). Experiments
+(`hpo_time`), final fitting or context preparation (`fit_time`), test inference (`predict_time`),
+and separate validation inference (`validation_predict_time`). Across runs without a validation timer,
+cost comparisons use the same search, fit and test phases. Experiments
 2 and 3 use saved row plans (`creditrisktfmbench context-plan` and `prevalence-plan`) and fixed model
 settings; `creditrisktfmbench curve-point --help` runs a single setting.
 

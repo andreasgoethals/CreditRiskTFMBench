@@ -837,7 +837,7 @@ class DataFeeder:
             )
             yield train, val, test
 
-    def prepare(self) -> Dict[int, Tuple[Tuple[dict, dict, dict], Dict]]:
+    def prepare(self, *, only_fold: Optional[int] = None) -> Dict[int, Tuple[Tuple[dict, dict, dict], Dict]]:
         """
         Load/preprocess dataset, optionally sample, split, and apply post-split preprocessing.
 
@@ -855,6 +855,8 @@ class DataFeeder:
         folds : dict
             Mapping fold_id → ((N, C, y), info)
         """
+        if only_fold is not None and (type(only_fold) is not int or not 1 <= only_fold <= self.cv_splits):
+            raise ValueError(f"Unknown outer fold {only_fold!r}. Expected an integer from 1 to {self.cv_splits}")
         logger.info(f"Preparing data: {self.dataset} ({self.task.upper()})")
 
         # 1️⃣ Load or preprocess dataset (NO statistical preprocessing yet)
@@ -887,6 +889,8 @@ class DataFeeder:
 
         folds: Dict[int, Tuple[Tuple[dict, dict, dict], Dict]] = {}
         for fold_id, (idx_train, idx_val, test_idx) in enumerate(self._iter_fold_indices(y), 1):
+            if only_fold is not None and fold_id != only_fold:
+                continue
             Xn_test = N[test_idx] if N is not None else None
             Xc_test = C[test_idx] if C is not None else None
             y_test = y[test_idx]
@@ -931,6 +935,6 @@ class DataFeeder:
 
             folds[fold_id] = ((N_dict, C_dict, y_dict), info_fold)
 
-        logger.info(f"Data prepared: {self.dataset} ({self.cv_splits} folds)")
+        logger.info("Data prepared: %s (%d folds)", self.dataset, len(folds))
 
         return folds

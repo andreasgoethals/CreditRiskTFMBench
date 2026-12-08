@@ -93,6 +93,7 @@ def _split_sweep_suffix(method_stem: str):
 def _native_timing(fold: dict) -> dict:
     """Summarize the synchronized TALENT timers. Older adapter times are incomparable."""
     phases = {"fit_time": None, "predict_time": None, "hpo_time": None,
+              "validation_predict_time": None,
               "fit_role": None, "parameter_training_time": None, "timing_source": None}
     measurements = fold.get("measurements") or {}
     seeds = measurements.get("seeds") if isinstance(measurements, dict) else None
@@ -102,7 +103,8 @@ def _native_timing(fold: dict) -> dict:
     def seconds(value):
         return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
 
-    for column, field in (("fit_time", "fit_seconds"), ("predict_time", "predict_seconds")):
+    for column, field in (("fit_time", "fit_seconds"), ("predict_time", "predict_seconds"),
+                          ("validation_predict_time", "validation_predict_seconds")):
         values = [seed.get(field) for seed in seeds if isinstance(seed, dict)]
         if len(values) == len(seeds) and all(seconds(value) for value in values):
             phases[column] = mean(values)
@@ -276,7 +278,8 @@ def aggregate_by_method(
         agg = df.groupby(group_by_list, dropna=False)[metric_cols].agg(["mean", "std", "median"])
         agg.columns = [f"{a}_{b}" for a, b in agg.columns]
         grouped = df.groupby(group_by_list, dropna=False)
-        for name in ("fit_time", "predict_time", "hpo_time", "parameter_training_time"):
+        for name in ("fit_time", "predict_time", "validation_predict_time", "hpo_time",
+                     "parameter_training_time"):
             if name in df:
                 # The score covers every fold. Keep a phase comparable to that
                 # score only if every contributing fold supplies its duration.
@@ -296,7 +299,8 @@ def aggregate_by_method(
         agg_exprs.append(pl.col(c).mean().alias(f"{c}_mean"))
         agg_exprs.append(pl.col(c).std().alias(f"{c}_std"))
         agg_exprs.append(pl.col(c).median().alias(f"{c}_median"))
-    for name in ("fit_time", "predict_time", "hpo_time", "parameter_training_time"):
+    for name in ("fit_time", "predict_time", "validation_predict_time", "hpo_time",
+                 "parameter_training_time"):
         if name in df.columns:
             col = pl.col(name).cast(pl.Float64)
             if name == "hpo_time":

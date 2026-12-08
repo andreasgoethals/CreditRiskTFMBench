@@ -3003,9 +3003,8 @@ def runtime_performance_scatter(
 ) -> Optional[Path]:
     """Quality against compute on matched datasets, with the Pareto frontier.
 
-    Two panels share the quality axis: the time to complete one evaluation fold
-    (search, fit or context set-up, and prediction) and the time to score 1,000
-    new rows. Each marker is a method, coloured and shaped by model class. The
+    Two panels share the quality axis. They show comparable measured fold phases
+    and the time to score 1,000 new rows. Each marker is a method, coloured and shaped by model class. The
     staircase joins the Pareto-efficient methods -- no other method is both
     faster and better -- and an arrow points to the better corner.
     """
@@ -3015,13 +3014,14 @@ def runtime_performance_scatter(
     pm = _pretty_metric(metric)
     quality = f"normalized {pm}" if normalized else pm
     stem = f"{task_name.lower()}_cost_quality_{'normalized_' if normalized else ''}{metric.lower()}"
-    phases = _timing_phases(df)
+    phases = _timing_phases(df, (*PHASE_ORDER, VALIDATION_PHASE))
     if "used_hpo" in df:
         phases["used_hpo"] = df["used_hpo"]
-    timed = df.assign(total_seconds=_fold_costs(phases)["total"],
+    phase_order = _comparison_phases(phases)
+    timed = df.assign(total_seconds=_fold_costs(phases, phase_order)["total"],
                       score=df[_resolve_mean_column(df, metric)]).copy()
-    cost_axes = [("total_seconds", "Time per evaluation fold (search + fit + prediction)",
-                  "Total cost of one evaluation fold")]
+    phase_label = "search + fit + validation + test" if VALIDATION_PHASE in phase_order else "search + fit + test"
+    cost_axes = [("total_seconds", f"Time per fold ({phase_label})", "Measured time per evaluation fold")]
     if "seconds_per_1000" in timed:
         timed["seconds_per_1000"] = timed.seconds_per_1000.where(phases.predict_time.notna())
         cost_axes.append(("seconds_per_1000", "Prediction time per 1,000 test rows",
@@ -3859,15 +3859,26 @@ def _pretty_metric(metric: str) -> str:
 
 
 PHASE_ORDER = ("hpo_time", "fit_time", "predict_time")
+VALIDATION_PHASE = "validation_predict_time"
 
 
-def _fold_costs(panel):
-    """Total measured wall time for a fold, treating only an explicitly skipped search as zero."""
-    work = panel[list(PHASE_ORDER)].copy()
+def _comparison_phases(panel):
+    """Include validation only when every timed fold supplies it."""
+    if VALIDATION_PHASE in panel:
+        eligible = panel[["fit_time", "predict_time"]].notna().all(axis=1)
+        validation = panel.loc[eligible, VALIDATION_PHASE]
+        if validation.notna().all() and validation.gt(0).any():
+            return (*PHASE_ORDER, VALIDATION_PHASE)
+    return PHASE_ORDER
+
+
+def _fold_costs(panel, phase_order=PHASE_ORDER):
+    """Sum the chosen phases, treating only an explicitly skipped search as zero."""
+    work = panel.reindex(columns=phase_order)
     if "used_hpo" in panel:
         no_search = panel["used_hpo"].eq(False) & work["hpo_time"].isna()
         work.loc[no_search, "hpo_time"] = 0.0
-    work["total"] = work.sum(axis=1, min_count=len(PHASE_ORDER))
+    work["total"] = work.sum(axis=1, min_count=len(phase_order))
     return work
 
 

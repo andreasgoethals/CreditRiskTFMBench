@@ -17,7 +17,8 @@ from src.methods.method_names import display_name
 from src.utils.paths import PROJECT_ROOT, experiment_results_dir, staging_root
 from src.utils.result_summary import _native_timing
 from src.visualizations.experiment_plots import (
-    PHASE_ORDER, _duration_axis, _fold_costs, _save, _unmeasured_time_figure, format_duration,
+    VALIDATION_PHASE, _comparison_phases, _duration_axis, _fold_costs, _save,
+    _unmeasured_time_figure, format_duration,
 )
 
 
@@ -47,7 +48,8 @@ def load_cost_panel(task, datasets, roots, *, expected_folds=5):
     methods = sorted(set(roster) & set(available), key=display_name)
     datasets = sorted(set(datasets), key=sort_key)
     columns = ["dataset", "method", "fold_id", "hardware", "used_hpo", "timing_source",
-               "fit_time", "predict_time", "hpo_time", "seconds_per_1000", "metric.AUC", "metric.R2"]
+               "fit_time", "predict_time", "hpo_time", VALIDATION_PHASE, "seconds_per_1000",
+               "metric.AUC", "metric.R2"]
     data = []
     for dataset in datasets:
         for method in methods:
@@ -152,20 +154,23 @@ PHASE_COLORS = {
     "hpo_time": "#17465A",
     "fit_time": "#4A8BA6",
     "predict_time": "#B9D9E5",
+    VALIDATION_PHASE: "#9886B8",
     "total": "#262626",
 }
 #: Text colour that stays readable on each stage colour.
-PHASE_INK = {"hpo_time": "white", "fit_time": "white", "predict_time": "#1d1d1d", "total": "white"}
+PHASE_INK = {"hpo_time": "white", "fit_time": "white", "predict_time": "#1d1d1d",
+             VALIDATION_PHASE: "#1d1d1d", "total": "white"}
 PHASE_LABELS = {
     "hpo_time": "Hyperparameter search",
     "fit_time": "Final fit / context setup",
     "predict_time": "Held-out inference",
+    VALIDATION_PHASE: "Validation inference",
 }
 
 
 def phase_summary(panel, statistic):
     """Summarize measured folds per method, including the total only when every phase is known."""
-    costs = _fold_costs(panel)
+    costs = _fold_costs(panel, _comparison_phases(panel))
     grouped = costs.groupby(panel["method"])
     values = grouped.agg(statistic)
     return values.where(grouped.count().eq(grouped.size(), axis="index"))
@@ -173,9 +178,10 @@ def phase_summary(panel, statistic):
 
 def pooled_phase_budget(panel):
     """Pool stage seconds over the same fully measured folds for each method."""
-    costs = _fold_costs(panel)
+    phases = _comparison_phases(panel)
+    costs = _fold_costs(panel, phases)
     complete = costs.loc[costs["total"].notna()].groupby(panel["method"])
-    seconds = complete[list(PHASE_ORDER)].sum()
+    seconds = complete[list(phases)].sum()
     totals = seconds.sum(axis=1)
     shares = seconds.div(totals.where(totals.gt(0)), axis="index") * 100
     counts = complete.size()
@@ -209,6 +215,7 @@ def cost_phase_bars(panel, task_name, out_dir):
     if panel.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     medians = phase_summary(panel, "median").sort_values("total")
+    phases = (*_comparison_phases(panel), "total")
     methods = medians.index.tolist()
     cpu = _cpu_methods(panel)
     search_flags = panel.get("used_hpo", pd.Series(None, index=panel.index, dtype=object))
@@ -225,10 +232,10 @@ def cost_phase_bars(panel, task_name, out_dir):
     ax.set_axisbelow(True)
     ax.grid(axis="x", which="major", color="#aebbc4", lw=.65)
     ax.grid(axis="x", which="minor", color="#dce2e6", lw=.4)
-    for phase, offset in zip((*PHASE_ORDER, "total"), (.3, .1, -.1, -.3)):
+    for phase, offset in zip(phases, np.linspace(.3, -.3, len(phases)), strict=True):
         raw = medians[phase].to_numpy(dtype=float)
         end = np.where(np.isfinite(raw) & (raw > 0), raw, floor)
-        bars = ax.barh(positions + offset, end - floor, left=floor, height=.19,
+        bars = ax.barh(positions + offset, end - floor, left=floor, height=.57 / (len(phases) - 1),
                        color=PHASE_COLORS[phase], edgecolor="white", linewidth=.3, zorder=2)
         for y, item, x, method, bar in zip(positions + offset, raw, end, methods, bars):
             if method in cpu:
@@ -246,8 +253,8 @@ def cost_phase_bars(panel, task_name, out_dir):
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_title(f"{task_name} · Median time per evaluation fold, by stage", fontsize=13, fontweight="bold")
     ax.set_xlabel("Time per fold (log scale)", fontsize=10.5)
-    handles = [Patch(color=PHASE_COLORS[p], label=PHASE_LABELS.get(p, "Total"))
-               for p in (*PHASE_ORDER, "total")]
+    handles = [Patch(color=PHASE_COLORS[p], label=PHASE_LABELS.get(p, "Sum of displayed stages"))
+               for p in phases]
     if cpu:
         baseline_names = " and ".join(display_name(m) for m in methods if m in cpu)
         handles.append(Patch(facecolor="white", edgecolor="#404850", hatch="///",
@@ -277,7 +284,7 @@ def cost_composition_bars(panel, task_name, out_dir):
                                     figsize=(7.6, max(3.5, .3 * len(methods) + 1.6)),
                                     layout="constrained")
     left = np.zeros(len(methods))
-    for phase in PHASE_ORDER:
+    for phase in shares.columns:
         values = shares[phase].to_numpy(dtype=float)
         bars = ax.barh(positions, np.nan_to_num(values), left=left, height=0.7,
                        color=PHASE_COLORS[phase], edgecolor="white", linewidth=0.5,
@@ -306,12 +313,12 @@ def cost_composition_bars(panel, task_name, out_dir):
     _color_foundation_ticks(ax, axis="y")
     ax.set_ylim(-.6, len(methods) - .4)
     ax.tick_params(labelsize=9.5, length=0)
-    ax.set_xlabel("Share of total time over all measured folds (%)", fontsize=10.5)
+    ax.set_xlabel("Share of displayed phase time over all measured folds (%)", fontsize=10.5)
     fig.suptitle(f"{task_name} · Share of compute by stage", fontsize=13, fontweight="bold")
     ax.grid(False)
     ax.spines[["top", "right"]].set_visible(False)
-    handles = [Patch(facecolor=PHASE_COLORS[phase]) for phase in PHASE_ORDER]
-    labels = [PHASE_LABELS[phase] for phase in PHASE_ORDER]
+    handles = [Patch(facecolor=PHASE_COLORS[phase]) for phase in shares.columns]
+    labels = [PHASE_LABELS[phase] for phase in shares.columns]
     if cpu:
         handles.append(Patch(facecolor="white", edgecolor="#404850", hatch="//"))
         labels.append("CPU baseline")

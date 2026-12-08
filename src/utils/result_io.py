@@ -53,7 +53,8 @@ logger = logging.getLogger(__name__)
 
 _ARRAY_KEYS = ("y_true", "y_prob", "y_pred", "val_y_true", "val_y_prob")
 _SCALAR_KEYS_PER_FOLD = (
-    "metrics", "fit_time", "predict_time", "hpo_time", "fit_role", "parameter_training_time",
+    "metrics", "fit_time", "predict_time", "validation_predict_time", "hpo_time", "fit_role",
+    "parameter_training_time",
     "device", "threshold",
     "used_hpo", "hpo_n_trials", "hpo_config", "measurements", "provenance",
     "n_clipped_below", "n_clipped_above",
