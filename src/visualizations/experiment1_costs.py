@@ -43,9 +43,12 @@ def timing_input_roots(analysis_root):
 def load_cost_panel(task, datasets, roots, *, expected_folds=5):
     """Read complete native timing records, taking the first eligible copy of each result."""
     config = PROJECT_ROOT / "config" / "experiment1"
-    roster = yaml.safe_load((config / "timing_sources.yaml").read_text())["experiment1"]["methods"]
+    policy = yaml.safe_load((config / "timing_sources.yaml").read_text())["experiment1"]
+    roster = {method for method, source in policy["methods"].items() if source == "new"}
+    roster.update(policy.get("additional_methods", ()))
     available = yaml.safe_load((config / "methods.yaml").read_text())["methods"][task]
-    methods = sorted(set(roster) & set(available), key=display_name)
+    versioned = yaml.safe_load((config / "versioned_methods.yaml").read_text())[task]
+    methods = sorted(roster & (set(available) | set(versioned)), key=display_name)
     datasets = sorted(set(datasets), key=sort_key)
     columns = ["dataset", "method", "fold_id", "hardware", "used_hpo", "timing_source",
                "fit_time", "predict_time", "hpo_time", VALIDATION_PHASE, "seconds_per_1000",

@@ -7,7 +7,7 @@ import numpy as np
 from matplotlib.ticker import FuncFormatter, MaxNLocator, StrMethodFormatter
 
 from src.data.dataset_names import display_name as dataset_name, sort_datasets
-from src.methods.method_names import FOUNDATION, display_name, method_class
+from src.methods.method_names import FOUNDATION, N_SELECTED_TFMS, display_name, method_class
 from src.utils.config_reader import load_config
 from src.utils.paths import analysis_results_root, archive_summary_dir
 from src.utils.curve_results import curve_plans, load_revision_scores
@@ -16,14 +16,14 @@ from src.visualizations.experiment_plots import _save, _sweep_colors, ranked_fou
 __all__ = ["curve_plans", "load_revision_scores", "selected_curve_scores", "plot_sampling_design", "plot_performance", "performance_report"]
 
 
-def selected_curve_scores(protocol, task, *, plans):
-    """Report the current Experiment 1 leaders, using confirmed slots in a curves-only checkout."""
+def selected_curve_scores(protocol, task, *, plans, root=None):
+    """Show the confirmed roster or the current leaders while a slot is undecided."""
     roster = load_config("Experiment2")
     tfms = roster["foundation_models"][task]
-    if archive_summary_dir(analysis_results_root()) is None:
+    if len(tfms) < N_SELECTED_TFMS and archive_summary_dir(root or analysis_results_root()) is None:
         tfms = ranked_foundation_methods(task) or tfms
     baselines = [name for name in roster["methods"][task] if method_class(name) != FOUNDATION]
-    return load_revision_scores(protocol, task, plans=plans, methods=[*tfms, *baselines])
+    return load_revision_scores(protocol, task, root=root, plans=plans, methods=[*tfms, *baselines])
 
 
 def plot_sampling_design(protocol, task, plans, *, out_dir):

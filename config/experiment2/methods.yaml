@@ -5,4 +5,4 @@ methods:
 # Confirmed slots from the Experiment 1 ranking. A complete track has three TFMs.
 foundation_models:
   pd: [causilo]
-  lgd: [causilo, kumo_tabular, tabpfn_v3_5]
+  lgd: [causilo, kumo_tabular, seldon]
