@@ -762,21 +762,30 @@ def excluded_methods(task: str) -> List[str]:
     return [str(m) for m in (block.get(task.lower()) or [])]
 
 
-def _methods_by_dataset_rank(task: str, scores: pd.DataFrame | None = None) -> list[str]:
+def _methods_by_dataset_rank(
+    task: str, scores: pd.DataFrame | None = None, *, results_root: Path | None = None,
+) -> list[str]:
     """Order complete methods by mean dataset rank, then median rank and registry ID."""
     task = task.lower()
     if task not in ("pd", "lgd"):
         return []
     baseline = "LogReg" if task == "pd" else "LinearRegression"
     if scores is None:
-        from src.utils.result_summary import dataset_fold_means
+        from src.utils.result_summary import collect_fold_results, dataset_fold_means
 
         metric = "metric.AUC" if task == "pd" else "metric.R2"
-        try:
-            folds = load_summary(notebook_summary_dir("experiment1"), experiment="experiment1",
-                                 task=task, aggregated=False, keep_methods=(baseline,))
-        except FileNotFoundError:
-            return []
+        if results_root is None:
+            try:
+                folds = load_summary(notebook_summary_dir("experiment1"), experiment="experiment1",
+                                     task=task, aggregated=False, keep_methods=(baseline,))
+            except FileNotFoundError:
+                return []
+        else:
+            collected = collect_fold_results(Path(results_root), "experiment1")
+            if metric not in collected.columns:
+                return []
+            folds = collected if isinstance(collected, pd.DataFrame) else pd.DataFrame(collected.to_dicts())
+            folds = folds.loc[folds.task.eq(task) & folds.hpo_mode.eq("HPO")]
         scores = dataset_fold_means(folds, [metric])[metric].unstack("method")
     hidden = set(excluded_methods(task)) - {baseline}
     complete = scores.drop(columns=list(hidden), errors="ignore").replace([np.inf, -np.inf], np.nan)
@@ -1050,9 +1059,11 @@ def _obs_pred_legend(ax, *, headroom: float = 0.18):
                      fontsize=LEGEND_FS, framealpha=0.92)
 
 
-def ranked_foundation_methods(task: str, scores: pd.DataFrame | None = None) -> list[str]:
+def ranked_foundation_methods(
+    task: str, scores: pd.DataFrame | None = None, *, results_root: Path | None = None,
+) -> list[str]:
     """The three Experiment 1 TFMs for the learning curves and bias comparison."""
-    ranked = _methods_by_dataset_rank(task, scores)
+    ranked = _methods_by_dataset_rank(task, scores, results_root=results_root)
     return [method for method in ranked if _method_class(method) == FOUNDATION][:N_SELECTED_TFMS]
 
 
