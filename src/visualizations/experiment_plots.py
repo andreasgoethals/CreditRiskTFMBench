@@ -3014,10 +3014,10 @@ def runtime_performance_scatter(
 ) -> Optional[Path]:
     """Quality against compute on matched datasets, with the Pareto frontier.
 
-    Two panels share the quality axis. They show comparable measured fold phases
-    and the time to score 1,000 new rows. Each marker is a method, coloured and shaped by model class. The
-    staircase joins the Pareto-efficient methods -- no other method is both
-    faster and better -- and an arrow points to the better corner.
+    The panels share the quality axis and show total time per fold and prediction
+    time per 1,000 test rows when available. Times are medians across folds within
+    each dataset, then across datasets. Each marker is a method, coloured and
+    shaped by model class. The staircase joins the Pareto-efficient methods.
     """
     from matplotlib.lines import Line2D
 
@@ -3032,10 +3032,10 @@ def runtime_performance_scatter(
     timed = df.assign(total_seconds=_fold_costs(phases, phase_order)["total"],
                       score=df[_resolve_mean_column(df, metric)]).copy()
     phase_label = "search + fit + validation + test" if VALIDATION_PHASE in phase_order else "search + fit + test"
-    cost_axes = [("total_seconds", f"Time per fold ({phase_label})", "Measured time per evaluation fold")]
+    cost_axes = [("total_seconds", f"Median total time per fold ({phase_label})", "Measured time per evaluation fold")]
     if "seconds_per_1000" in timed:
         timed["seconds_per_1000"] = timed.seconds_per_1000.where(phases.predict_time.notna())
-        cost_axes.append(("seconds_per_1000", "Prediction time per 1,000 test rows",
+        cost_axes.append(("seconds_per_1000", "Median prediction time per 1,000 test rows",
                           "Cost of scoring new borrowers" if task_name.upper().startswith("PD")
                           else "Cost of scoring new defaults"))
     cols = [key for key, _, _ in cost_axes]

@@ -517,9 +517,8 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
             f"Mean {'normalized ' if g[1] else ''}{METRIC_DISPLAY[g[2]]} over the {TASK_NAME[g[0]]} datasets shared by all "
             "timed methods, against median compute (across folds, then datasets) on a logarithmic axis. "
             + ("Normalization scales each dataset from the worst (0) to the best (1) method. " if g[1] else "")
-            + ("The first panel times a whole evaluation fold (search, fit or context setup, prediction); the second "
-               "times scoring 1,000 new borrowers. " if g[0] == "pd" else
-               "Time covers a whole evaluation fold: search, fit or context setup, and prediction. ")
+            + "The total adds the common measured stages within each fold. The inference panel, where shown, "
+            "gives the time to score 1,000 test rows. "
             + "Marker shape and colour give the model class. Larger, outlined points joined by the staircase are "
             "Pareto efficient: no other method is at least as accurate and at least as fast. The green arrow points "
             "towards better trade-offs.",
