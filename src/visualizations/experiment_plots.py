@@ -3012,18 +3012,18 @@ def runtime_performance_scatter(
     n_trials: int = 1,
     normalized_scores: Optional[pd.DataFrame] = None,
 ) -> Optional[Path]:
-    """Quality against compute on matched datasets, with the Pareto frontier.
+    """Error against compute on matched datasets, with the Pareto frontier.
 
-    The panels share the quality axis and show total time per fold and prediction
-    time per 1,000 test rows when available. Times are medians across folds within
-    each dataset, then across datasets. Each marker is a method, coloured and
-    shaped by model class. The staircase joins the Pareto-efficient methods.
+    The panels show total time per fold and prediction time per 1,000 test rows
+    when available. Times are medians across folds within each dataset, then
+    across datasets. Normalized error is one minus the normalized score. The
+    staircase joins the methods for which neither error nor time can be reduced
+    without increasing the other.
     """
     from matplotlib.lines import Line2D
 
     normalized = normalized_scores is not None
     pm = _pretty_metric(metric)
-    quality = f"normalized {pm}" if normalized else pm
     stem = f"{task_name.lower()}_cost_quality_{'normalized_' if normalized else ''}{metric.lower()}"
     phases = _timing_phases(df, (*PHASE_ORDER, VALIDATION_PHASE))
     if "used_hpo" in df:
@@ -3052,18 +3052,24 @@ def runtime_performance_scatter(
     if scores.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     costs = cells[cols].median().loc[pd.IndexSlice[scores.index, :], :].groupby("method").median()
-    quality_values = scores.mean()
+    errors = scores.mean()
+    ylabel = f"Mean {pm}"
+    if normalized:
+        errors = 1 - errors
+        ylabel = f"Mean normalized error ({pm})"
+    elif higher_is_better:
+        errors = 1 - errors
+        ylabel = f"1 − mean {pm}"
     markers = {FOUNDATION: "o", BOOSTING: "s", DEEP: "D", "Classical ML": "^"}
     frontier_colour = "#3a3a3a"
     fig, grid = plt.subplots(len(cost_axes), 1, sharey=True, squeeze=False,
                              figsize=figsize or (7.6, 4.1 * len(cost_axes) + .9))
     jobs = []
     for ax, (column, xlabel, title) in zip(grid.flat, cost_axes):
-        frame = pd.concat([costs[column].rename("time"), quality_values.rename("quality")], axis=1).dropna()
-        ordered = frame.sort_values(["time", "quality"], ascending=[True, not higher_is_better])
+        frame = pd.concat([costs[column].rename("time"), errors.rename("error")], axis=1).dropna()
+        ordered = frame.sort_values(["time", "error"])
         best_at_price = ordered.drop_duplicates("time")
-        oriented = best_at_price.quality * (1 if higher_is_better else -1)
-        front = best_at_price[oriented.gt(oriented.cummax().shift(fill_value=-np.inf))]
+        front = best_at_price[best_at_price.error.lt(best_at_price.error.cummin().shift(fill_value=np.inf))]
         efficient = set(front.index)
         logarithmic = frame.time.gt(0).all()
         if logarithmic:
@@ -3072,13 +3078,13 @@ def runtime_performance_scatter(
         span = np.log10(x_hi / x_lo) if logarithmic and x_hi > x_lo else 1
         if logarithmic:
             ax.set_xlim(x_lo / 10 ** (.12 * span + .15), x_hi * 10 ** (.10 * span + .15))
-        y_lo, y_hi = frame.quality.min(), frame.quality.max()
+        y_lo, y_hi = frame.error.min(), frame.error.max()
         ax.set_ylim(y_lo - .14 * (y_hi - y_lo + 1e-9), y_hi + .10 * (y_hi - y_lo + 1e-9))
-        stair, = ax.step(np.r_[front.time, ax.get_xlim()[1]], np.r_[front.quality, front.quality.iloc[-1]],
+        stair, = ax.step(np.r_[front.time, ax.get_xlim()[1]], np.r_[front.error, front.error.iloc[-1]],
                          where="post", lw=1.3, color=frontier_colour, zorder=2, alpha=.85)
         for method, row in frame.iterrows():
             cls = _method_class(method)
-            ax.scatter(row.time, row.quality, s=70 if method in efficient else 42,
+            ax.scatter(row.time, row.error, s=70 if method in efficient else 42,
                        marker=markers.get(cls, "o"), color=METHOD_CLASS_COLORS[cls],
                        edgecolor="black" if method in efficient else "white",
                        linewidth=1.0 if method in efficient else .6, zorder=4)
@@ -3089,22 +3095,24 @@ def runtime_performance_scatter(
         ax.grid(True, axis="y", color="#e6e6e6", lw=.6)
         ax.set_axisbelow(True)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.set_ylabel(f"Mean {quality}", fontsize=11)
+        ax.set_ylabel(ylabel, fontsize=11)
         ax.set_xlabel(xlabel + (" (log scale)" if logarithmic else ""), fontsize=10.5)
         ax.set_title(title, fontsize=11.5, fontweight="bold", loc="left")
         ax.tick_params(labelsize=9.5)
-        # TabArena-style direction cue: faster is left, better is up.
-        ax.annotate("", xy=(.885, .30), xytext=(.985, .06), xycoords="axes fraction",
-                    arrowprops=dict(arrowstyle="-|>,head_width=.4,head_length=.7",
-                                    lw=2.6, color="#2e9e44"))
-        cue = ax.text(.875, .31, "better", transform=ax.transAxes, ha="right",
-                      va="bottom", fontsize=9.5, color="#2e9e44", fontweight="bold")
-        # An invisible box over the arrow keeps method names off it.
-        cue_box = ax.text(.93, .17, "\n".join([" " * 12] * 3), transform=ax.transAxes,
-                          ha="center", va="center", fontsize=9)
-        jobs.append((ax, frame, efficient, [cue, cue_box, stair]))
-    fig.suptitle(f"{task_name} · Predictive quality against compute", fontsize=14, fontweight="bold")
-    present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in quality_values.index)]
+        arrow = ax.annotate(
+            "", xy=(0, 0), xytext=(30, 30), xycoords="axes fraction", textcoords="offset points",
+            arrowprops=dict(arrowstyle="Fancy,head_length=.38,head_width=.65,tail_width=.48",
+                            mutation_scale=25, color="forestgreen", lw=0, shrinkA=0, shrinkB=1.5),
+            zorder=6,
+        )
+        cue = ax.annotate(
+            "Optimal", xy=(0, 0), xytext=(17, 17), xycoords="axes fraction", textcoords="offset points",
+            ha="center", va="center", rotation=45, rotation_mode="anchor",
+            fontsize=8, fontweight="bold", color="white", zorder=7,
+        )
+        jobs.append((ax, frame, efficient, [arrow, cue, stair]))
+    fig.suptitle(f"{task_name} · Prediction error and compute time", fontsize=14, fontweight="bold")
+    present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in errors.index)]
     handles = [Line2D([], [], ls="", marker=markers.get(c, "o"), ms=7, color=METHOD_CLASS_COLORS[c],
                       markeredgecolor="white", label=c) for c in present]
     handles.append(Line2D([], [], color=frontier_colour, lw=1.3, marker="o", ms=7, mfc="white",
@@ -3115,7 +3123,7 @@ def runtime_performance_scatter(
     for ax, frame, efficient, avoid in jobs:
         names = list(frame.index)
         _place_point_labels(
-            ax, frame[["time", "quality"]].to_numpy(), [_display_name(m) for m in names],
+            ax, frame[["time", "error"]].to_numpy(), [_display_name(m) for m in names],
             fontsize=8.5, weights=["bold" if m in efficient else "normal" for m in names],
             colors=["#111111" if m in efficient else "#4a4a4a" for m in names],
             avoid=avoid, marker_px=6)

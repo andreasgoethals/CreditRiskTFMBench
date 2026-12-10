@@ -70,6 +70,12 @@ def _validate_refit(source: Path, original: Path) -> None:
                                        else "LinearRegression.json")
     if not reference.exists() and reference.parent.parent.name in ("pd", "lgd"):
         reference = reference.with_name(reference.stem + "__HPO.json")
+        if not reference.is_file():
+            reference = next(
+                (path for path in sorted(original.parent.glob("*__HPO.json"))
+                 if path.with_suffix(".npz").is_file()),
+                reference,
+            )
     old = json.loads(reference.read_bytes())
     new = json.loads(source.read_bytes())
     folds = set(old["folds"])

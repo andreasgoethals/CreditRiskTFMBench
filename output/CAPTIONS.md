@@ -144,7 +144,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`pd_cost_quality_normalized_auc.pdf`**
 ```latex
-\caption{Mean normalized \(\mathrm{AUC}\) over the probability of default (PD) datasets shared by all timed methods. Normalization scales each dataset from the worst (0) to the best (1) method. The upper panel shows total time for the common measured stages per fold. The lower panel shows prediction time per 1,000 test rows. Both panels report the median across folds within each dataset, then the median across datasets, on a logarithmic time axis. Marker shape and colour give the model class. Larger, outlined points joined by the staircase identify Pareto-efficient methods. The green arrow points towards better trade-offs.}
+\caption{Mean normalized error based on \(\mathrm{AUC}\) over the probability of default (PD) datasets shared by all timed methods. Each dataset scales from the best (0) to the worst (1) timed method. The upper panel shows total time for the common measured stages per fold. The lower panel shows prediction time per 1,000 test rows. Both panels report the median across folds within each dataset, then the median across datasets, on a logarithmic time axis. Marker shape and colour give the model class. The outlined points and staircase identify the Pareto frontier. The green arrow points towards lower error and shorter time.}
 \label{fig:experiment1-pd-pd-cost-quality-normalized-auc}
 ```
 
@@ -396,7 +396,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook. Each bl
 
 **`lgd_cost_quality_normalized_r2.pdf`**
 ```latex
-\caption{Mean normalized \(R^2\) over the loss given default (LGD) datasets shared by all timed methods. Normalization scales each dataset from the worst (0) to the best (1) method. The upper panel shows total time for the common measured stages per fold. The lower panel shows prediction time per 1,000 test rows. Both panels report the median across folds within each dataset, then the median across datasets, on a logarithmic time axis. Marker shape and colour give the model class. Larger, outlined points joined by the staircase identify Pareto-efficient methods. The green arrow points towards better trade-offs.}
+\caption{Mean normalized error based on \(R^2\) over the loss given default (LGD) datasets shared by all timed methods. Each dataset scales from the best (0) to the worst (1) timed method. The upper panel shows total time for the common measured stages per fold. The lower panel shows prediction time per 1,000 test rows. Both panels report the median across folds within each dataset, then the median across datasets, on a logarithmic time axis. Marker shape and colour give the model class. The outlined points and staircase identify the Pareto frontier. The green arrow points towards lower error and shorter time.}
 \label{fig:experiment1-lgd-lgd-cost-quality-normalized-r2}
 ```
 

@@ -514,14 +514,17 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
         rf"^(pd|lgd)_cost_quality_(normalized_)?({M})$",
         lambda g: (
             (S_COSTQ, _metric_rank(g[2]), int(bool(g[1]))),
-            f"Mean {'normalized ' if g[1] else ''}{METRIC_DISPLAY[g[2]]} over the {TASK_NAME[g[0]]} datasets shared by all "
-            "timed methods, against median compute (across folds, then datasets) on a logarithmic axis. "
-            + ("Normalization scales each dataset from the worst (0) to the best (1) method. " if g[1] else "")
+            (
+                f"Mean normalized error based on {METRIC_DISPLAY[g[2]]}. Each dataset scales from the best "
+                "(0) to the worst (1) timed method. " if g[1] else
+                f"Prediction error based on {METRIC_DISPLAY[g[2]]}. "
+            )
+            + f"The comparison uses the {TASK_NAME[g[0]]} datasets shared by all timed methods. "
+            "Times are medians across folds within each dataset, then across datasets, on a logarithmic axis. "
             + "The total adds the common measured stages within each fold. The inference panel, where shown, "
             "gives the time to score 1,000 test rows. "
-            + "Marker shape and colour give the model class. Larger, outlined points joined by the staircase are "
-            "Pareto efficient: no other method is at least as accurate and at least as fast. The green arrow points "
-            "towards better trade-offs.",
+            + "Marker shape and colour give the model class. The outlined points and staircase identify the Pareto "
+            "frontier. The green arrow points towards lower error and shorter time.",
         ),
     ))
 
