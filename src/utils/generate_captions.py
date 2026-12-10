@@ -524,7 +524,8 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
             + "The total adds the common measured stages within each fold. The inference panel, where shown, "
             "gives the time to score 1,000 test rows. "
             + "Marker shape and colour give the model class. The outlined points and staircase identify the Pareto "
-            "frontier. The green arrow points towards lower error and shorter time.",
+            "frontier. The green arrow points towards lower error and shorter time. "
+            "Right-hand panels zoom into the dashed frontier region to separate closely clustered methods.",
         ),
     ))
 
@@ -640,10 +641,11 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
             "(columns)"
             + _page_suffix(f"{g[0]}_per_dataset_prediction_density", g[1])
             + ". "
-            + ("Each panel holds kernel densities of the predicted default "
-               "probability for loans without default (lower ridge) and that "
-               "defaulted (upper ridge): their separation reflects discrimination, "
-               "their location relative to the default rate calibration."
+            + ("Each panel holds boundary-corrected kernel densities of the predicted default "
+               "probability for loans without default (lower, lighter ridge) and loans that "
+               "defaulted (upper, darker ridge), with a dashed vertical line at the dataset's "
+               "observed default rate: separation reflects discrimination and alignment with "
+               "the dashed line reflects calibration."
                if g[0] == "pd" else
                "Each panel is a two-dimensional kernel density of the raw "
                "out-of-fold prediction and realized LGD pairs; density hugging "

@@ -38,10 +38,17 @@ def talent_method_name(method: str) -> str:
 # estimators on every fold. It carries the plain figure label. TALENT's separate
 # ``causilo_v1_5`` registry entry, which no experiment here enables, is qualified
 # instead so the two cannot collapse to the same label on a chart.
-METHOD_DISPLAY_NAMES = {**TALENT_NAMES, **{name: variant.label for name, variant in METHOD_VARIANTS.items()},
-                        "LogReg": "log. reg", "LinearRegression": "lin. reg",
-                        "causilo": "Causilo 1.5",
-                        "causilo_v1_5": "Causilo 1.5 (TALENT default)"}
+# The benchmark uses the 1016 checkpoint under the shorter paper label.
+METHOD_DISPLAY_NAMES = {
+    **TALENT_NAMES,
+    **{name: variant.label for name, variant in METHOD_VARIANTS.items()},
+    "LogReg": "log. reg",
+    "LinearRegression": "lin. reg",
+    "causilo": "Causilo 1.5",
+    "causilo_v1_5": "Causilo 1.5 (TALENT default)",
+    "limix_v2": "LimiX-2 (original checkpoint)",
+    "limix_v2_1016": "LimiX-2",
+}
 
 
 N_SELECTED_TFMS = 3

@@ -1348,9 +1348,9 @@ _PER_DATASET_PANEL_SIZE = (3.1, 2.8)
 #: densities nearly meet: 0.92 leaves a visible 8%-of-separation gap so the grey
 #: class baselines still read as separators.
 _RIDGE_SEPARATION = 100.0
-_RIDGE_HEIGHT_FRAC = 0.92
+_RIDGE_HEIGHT_FRAC = 0.82
 #: Breathing room below the lower baseline and above the upper ridge.
-_RIDGE_MARGIN_FRAC = 0.05
+_RIDGE_MARGIN_FRAC = 0.06
 
 
 #: A final page with fewer than this many rows is spread away instead of being
@@ -1388,7 +1388,7 @@ _DENSITY_ROWS_PER_PAGE = 4
 #: reappear as vertical gaps between rows instead of larger axes. Four square
 #: panels per row inherently use ~66% of the sheet, and that is the cost of
 #: asking for four datasets per page rather than six.
-_DENSITY_PD_PANEL_SIZE = (3.1, 4.25)
+_DENSITY_PD_PANEL_SIZE = (1.42, 1.94)
 
 
 def _page_sizes(n_items: int, per_page: int) -> List[int]:
@@ -1626,13 +1626,10 @@ def per_dataset_prediction_density(
     task = task.lower()
     if panel_size is None:
         # PD gets the taller density panel (see _DENSITY_PD_PANEL_SIZE) so four
-        # rows still fill the A4 sheet. The LGD panels are square
-        # (set_aspect("equal") below), so a slot wider OR taller than it is
-        # square can never be filled and the slack shows up as gaps between
-        # panels. Trim the width toward the height and leave the height alone.
+        # rows fill the A4 sheet. LGD panels are square (set_aspect("equal")) at
+        # the same paper-scale column width so fonts print identically in both.
         panel_size = (_DENSITY_PD_PANEL_SIZE if task == "pd"
-                      else (round(_PER_DATASET_PANEL_SIZE[1] * 1.05, 2),
-                            _PER_DATASET_PANEL_SIZE[1]))
+                      else (_DENSITY_PD_PANEL_SIZE[0], _DENSITY_PD_PANEL_SIZE[0]))
     if methods is None:
         methods = bias_comparison_methods(task)
     available = set(df["method"].astype(str))
@@ -1651,20 +1648,30 @@ def per_dataset_prediction_density(
         return []
 
     task_name = task_name or task.upper()
-    quantity = "default rate" if task == "pd" else "LGD"
     is_binary = task == "pd"
     method_colors = _sweep_colors(present)
-    tick_fs = TICK_FS + 1
     paths: List[Path] = []
     rng = np.random.default_rng(0)          # deterministic subsample for the KDE
 
-    def _kde_1d(values: np.ndarray, grid: np.ndarray):
-        """Gaussian KDE on ``grid``; None when scipy or the data can't support it."""
+    def _kde_1d(values: np.ndarray, grid: np.ndarray, *, bounded: bool = False):
+        """Gaussian KDE on ``grid``; None when scipy or the data can't support it.
+
+        When ``bounded`` is True (probabilities in ``[0, 100]``), reflect values
+        across 0 and 100 so density mass does not leak into impossible negative
+        or >100% probabilities.
+        """
         values = values[np.isfinite(values)]
         if len(values) < 5 or np.allclose(values, values[0]):
             return None
+        if len(values) > 20000:
+            values = values[rng.choice(len(values), 20000, replace=False)]
+        if bounded:
+            values = np.clip(values, 0.0, 100.0)
         try:
             from scipy.stats import gaussian_kde
+            if bounded:
+                reflected = np.concatenate([-values, values, 200.0 - values])
+                return gaussian_kde(reflected)(grid) * 3.0
             return gaussian_kde(values)(grid)
         except Exception:  # noqa: BLE001 -- fall back to a histogram outline
             hist, edges = np.histogram(values, bins=40, range=(grid[0], grid[-1]),
@@ -1672,58 +1679,106 @@ def per_dataset_prediction_density(
             centers = 0.5 * (edges[:-1] + edges[1:])
             return np.interp(grid, centers, hist)
 
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
     for page, n_pages, rows in _paged(
             rows_all, rows_per_page or _DENSITY_ROWS_PER_PAGE):
         n_rows, n_cols = len(rows), len(present)
+        fig_w = panel_size[0] * n_cols + (1.35 if is_binary else 1.55)
+        fig_h = panel_size[1] * n_rows + (1.05 if is_binary else 1.15)
         fig, axes = plt.subplots(
             n_rows, n_cols, squeeze=False,
-            figsize=(panel_size[0] * n_cols, panel_size[1] * n_rows),
+            figsize=(fig_w, fig_h),
         )
         for r, dataset in enumerate(rows):
-            row_vals = [v for m in present if (dataset, m) in pairs
-                        for v in pairs[(dataset, m)]]
-            flat = np.concatenate([np.asarray(v).ravel() for v in row_vals])
-            lo, hi = float(np.nanmin(flat)), float(np.nanmax(flat))
-            pad = 0.06 * ((hi - lo) or 1.0)
-            lim = (100.0 * (lo - pad), 100.0 * (hi + pad))
+            obs_mean = None
+            for m in present:
+                if (dataset, m) in pairs:
+                    obs_mean = 100.0 * float(np.nanmean(pairs[(dataset, m)][1]))
+                    break
+            if is_binary:
+                lim = (-2.0, 102.0)
+                obs_dr = obs_mean
+            else:
+                row_vals = [v for m in present if (dataset, m) in pairs
+                            for v in pairs[(dataset, m)]]
+                flat = np.concatenate([np.asarray(v).ravel() for v in row_vals])
+                lo, hi = float(np.nanmin(flat)), float(np.nanmax(flat))
+                pad = 0.04 * ((hi - lo) or 1.0)
+                lim = (100.0 * (lo - pad), 100.0 * (hi + pad))
+                obs_dr = None
             for c, method in enumerate(present):
                 ax = axes[r][c]
                 ax.set_axisbelow(True)
                 color = method_colors[method]
                 if (dataset, method) not in pairs:
                     ax.text(0.5, 0.5, "no result", transform=ax.transAxes,
-                            ha="center", va="center", fontsize=NOTE_FS, color="0.5")
+                            ha="center", va="center", fontsize=8.5, color="0.5")
                 elif is_binary:
                     prediction, actual = pairs[(dataset, method)]
-                    grid = np.linspace(lim[0], lim[1], 256)
+                    grid = np.linspace(0.0, 100.0, 256)
                     # Two class-conditional densities, drawn as ridges rising
-                    # from the y = 0 and y = 1 rows (y keeps meaning "actual").
-                    for cls, ls in ((0.0, "-"), (1.0, "-")):
+                    # from y = 0 (No default) and y = _RIDGE_SEPARATION (Default).
+                    for cls in (0.0, 1.0):
                         vals = 100.0 * prediction[actual == cls]
-                        dens = _kde_1d(vals, grid)
-                        if dens is None or not np.isfinite(dens).any():
-                            continue
-                        dens = dens / dens.max()          # per-class, so both are visible
+                        dens = _kde_1d(vals, grid, bounded=True)
                         base = _RIDGE_SEPARATION * cls
+                        ax.axhline(base, color="#8c8c8c", lw=0.7, zorder=1)
+                        if dens is None or not np.isfinite(dens).any() or dens.max() <= 0:
+                            continue
+                        dens = dens / dens.max()
+                        top = base + _RIDGE_HEIGHT_FRAC * _RIDGE_SEPARATION * dens
                         ax.fill_between(
-                            grid, base,
-                            base + _RIDGE_HEIGHT_FRAC * _RIDGE_SEPARATION * dens,
-                            color=color, alpha=0.30 if cls == 0 else 0.55,
-                            lw=1.2, edgecolor=color, ls=ls, zorder=2 + int(cls))
-                        ax.axhline(base, color="0.6", lw=0.8, zorder=1)
-                    ax.set_yticks([0.0, _RIDGE_SEPARATION])
-                    ax.set_yticklabels(["No default", "Default"] if c == 0 else ["", ""])
+                            grid, base, top,
+                            color=color,
+                            alpha=0.22 if cls == 0 else 0.65,
+                            lw=0.0, zorder=2 + int(cls),
+                        )
+                        ax.plot(
+                            grid, top,
+                            color=color,
+                            lw=0.95 if cls == 0 else 1.2,
+                            alpha=0.75 if cls == 0 else 0.98,
+                            zorder=3 + int(cls),
+                        )
+                    if obs_dr is not None and np.isfinite(obs_dr):
+                        ax.axvline(obs_dr, color="#333333", ls="--", lw=0.85,
+                                   alpha=0.75, zorder=5)
                     margin = _RIDGE_MARGIN_FRAC * _RIDGE_SEPARATION
                     ax.set_ylim(
                         -margin,
-                        _RIDGE_SEPARATION * (1.0 + _RIDGE_HEIGHT_FRAC) + margin)
+                        _RIDGE_SEPARATION * (1.0 + _RIDGE_HEIGHT_FRAC) + margin,
+                    )
                     ax.set_xlim(lim)
+                    ax.set_xticks([0, 50, 100])
+                    ax.set_yticks([
+                        0.32 * _RIDGE_SEPARATION,
+                        (1.0 + 0.32) * _RIDGE_SEPARATION,
+                    ])
+                    ax.set_yticklabels(
+                        ["No default", "Default"] if c == 0 else ["", ""],
+                        fontsize=7.5, color="#555555",
+                    )
+                    ax.spines[["top", "right", "left", "bottom"]].set_visible(False)
+                    ax.tick_params(axis="y", length=0, pad=3)
+                    is_bottom = (r == n_rows - 1)
+                    ax.tick_params(
+                        axis="x",
+                        labelsize=8.0,
+                        bottom=is_bottom,
+                        labelbottom=is_bottom,
+                        length=3 if is_bottom else 0,
+                        color="#8c8c8c",
+                        labelcolor="#333333",
+                    )
+                    ax.grid(False)
                 else:
                     prediction, actual = pairs[(dataset, method)]
                     # Diagonal drawn ON TOP of the filled density (which would
                     # otherwise bury it) but semi-transparent so it does not
                     # mask the contours it crosses.
-                    ax.plot(lim, lim, color="0.25", lw=1.2, ls="--", zorder=6,
+                    ax.plot(lim, lim, color="#333333", lw=1.0, ls="--", zorder=6,
                             alpha=0.85)
                     px, py = 100.0 * prediction, 100.0 * actual
                     if len(px) > 20000:                    # keep the KDE tractable
@@ -1750,32 +1805,101 @@ def per_dataset_prediction_density(
                     ax.set_xlim(lim)
                     ax.set_ylim(lim)
                     ax.set_aspect("equal", adjustable="box")
-                ax.tick_params(labelsize=tick_fs)
-                # A ridge plot needs no vertical rules: the faint x-grid line
-                # at zero read as a stray artefact exactly where the density
-                # starts. The two grey class baselines carry the structure.
-                if is_binary:
-                    ax.grid(False)          # NB: grid(False, alpha=..) still enables it
-                else:
-                    ax.grid(True, alpha=0.25)
+                    ticks_lgd = [t for t in (0, 50, 100) if lim[0] - 5 <= t <= lim[1] + 5]
+                    if ticks_lgd:
+                        ax.set_xticks(ticks_lgd)
+                        ax.set_yticks(ticks_lgd)
+                    ax.spines[["top", "right"]].set_visible(False)
+                    for sp in ("left", "bottom"):
+                        ax.spines[sp].set_color("#8c8c8c")
+                        ax.spines[sp].set_linewidth(0.7)
+                    is_bottom = (r == n_rows - 1)
+                    is_left = (c == 0)
+                    ax.tick_params(
+                        axis="x",
+                        labelsize=8.0,
+                        bottom=is_bottom,
+                        labelbottom=is_bottom,
+                        length=3 if is_bottom else 0,
+                        color="#8c8c8c",
+                        labelcolor="#333333",
+                    )
+                    ax.tick_params(
+                        axis="y",
+                        labelsize=8.0,
+                        left=is_left,
+                        labelleft=is_left,
+                        length=3 if is_left else 0,
+                        color="#8c8c8c",
+                        labelcolor="#333333",
+                    )
+                    ax.grid(True, color="#e6e6e6", lw=0.5, alpha=0.65)
                 if r == 0:
-                    ax.set_title(_display_name(method), fontsize=LABEL_FS,
-                                 fontweight="bold",
-                                 color="crimson" if method in _foundation_methods() else "black")
+                    ax.set_title(
+                        _display_name(method),
+                        fontsize=10.0,
+                        fontweight="bold",
+                        color="crimson" if method in _foundation_methods() else "#1a1a1a",
+                        pad=6,
+                    )
                 if c == 0:
-                    ax.set_ylabel(textwrap.fill(_ds_name(dataset), 18), fontsize=tick_fs,
-                                  rotation=0, ha="right", va="center", fontweight="bold",
-                                  labelpad=16 if is_binary else 4)
-        ylabel = "Realised outcome" if is_binary else f"Realised {quantity} (%)"
-        fig.supylabel(ylabel, fontsize=tick_fs, fontweight="bold", x=0.01)
-        fig.supxlabel(f"Predicted {quantity} (%)", fontsize=tick_fs, fontweight="bold", y=0.02)
+                    ds_label = textwrap.fill(_ds_name(dataset), 16, break_long_words=False)
+                    if obs_mean is not None and np.isfinite(obs_mean):
+                        tag = "DR" if is_binary else "Mean"
+                        ds_label = f"{ds_label}\n({tag}: {obs_mean:.1f}%)"
+                    ax.set_ylabel(
+                        ds_label, fontsize=8.5, rotation=0, ha="right",
+                        va="center", fontweight="bold", color="#1a1a1a",
+                        labelpad=8, linespacing=1.15,
+                    )
         page_note = f" (page {page} of {n_pages})" if n_pages > 1 else ""
         detail = ("Predicted default probability by realised outcome" if is_binary
                   else "Predicted against realised LGD")
-        fig.suptitle(f"{task_name} · {detail}{page_note}", fontsize=TITLE_FS, fontweight="bold")
-        # Reserve a FIXED height for the one-line suptitle; a fraction of the
-        # figure height asks tight_layout for margins it cannot meet on short pages.
-        fig.tight_layout(rect=(0.025, 0.28 / fig.get_figheight(), 1, 1 - 0.42 / fig.get_figheight()))
+        fig.suptitle(f"{task_name} · {detail}{page_note}",
+                     fontsize=12.0, fontweight="bold", y=1.0 - 0.16 / fig_h)
+        if is_binary:
+            legend_handles = [
+                Patch(facecolor="#4d4d4d", edgecolor="#333333", alpha=0.65, lw=1.0,
+                      label="Default (upper ridge)"),
+                Patch(facecolor="#4d4d4d", edgecolor="#555555", alpha=0.22, lw=0.9,
+                      label="No default (lower ridge)"),
+                Line2D([], [], color="#333333", ls="--", lw=0.9,
+                       label="Observed default rate"),
+            ]
+            fig.legend(
+                handles=legend_handles, loc="upper center", ncol=3, frameon=False,
+                fontsize=8.2, bbox_to_anchor=(0.56, 1.0 - 0.40 / fig_h),
+                handletextpad=0.5, columnspacing=1.4,
+            )
+            fig.supxlabel("Predicted default probability (%)",
+                          fontsize=9.5, fontweight="bold", x=0.58, y=0.14 / fig_h)
+            fig.subplots_adjust(
+                left=0.24, right=0.985,
+                bottom=0.52 / fig_h,
+                top=1.0 - 0.88 / fig_h,
+                wspace=0.14, hspace=0.22,
+            )
+        else:
+            legend_handles = [
+                Line2D([], [], color="#333333", ls="--", lw=1.0,
+                       label="Perfect calibration (y = x)"),
+                Patch(facecolor="#4d4d4d", edgecolor="none", alpha=0.55,
+                      label="Out-of-fold 2D density (darker = higher)"),
+            ]
+            fig.legend(
+                handles=legend_handles, loc="upper center", ncol=2, frameon=False,
+                fontsize=8.2, bbox_to_anchor=(0.58, 1.0 - 0.40 / fig_h),
+                handletextpad=0.5, columnspacing=1.5,
+            )
+            fig.supylabel("Realised LGD (%)", fontsize=9.5, fontweight="bold", x=0.015)
+            fig.supxlabel("Predicted LGD (%)", fontsize=9.5, fontweight="bold",
+                          x=0.60, y=0.14 / fig_h)
+            fig.subplots_adjust(
+                left=0.26, right=0.985,
+                bottom=0.54 / fig_h,
+                top=1.0 - 0.88 / fig_h,
+                wspace=0.14, hspace=0.18,
+            )
         stem = f"{task}_per_dataset_prediction_density"
         if n_pages > 1:
             stem = f"{stem}_p{page}"
@@ -2985,19 +3109,108 @@ def format_duration(seconds: float, *, space: bool = False) -> str:
     return f"{seconds:.2g}{sep}s" if seconds >= .0001 else f"<0.0001{sep}s"
 
 
-def _duration_axis(ax, axis="x"):
+def _duration_axis(ax, axis="x", *, dense: bool = False):
     """Log time axis labelled in plain seconds and minutes."""
     from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter, LogLocator
 
     target = ax.xaxis if axis == "x" else ax.yaxis
     lo, hi = (ax.get_xlim() if axis == "x" else ax.get_ylim())
-    candidates = [1e-4, 1e-3, .01, .1, 1, 10, 60, 600, 3600, 36000]
+    if dense:
+        candidates = [
+            1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3,
+            .01, .02, .05, .1, .2, .5,
+            1, 2, 5, 10, 20, 60, 120, 300, 600, 1800, 3600,
+        ]
+    else:
+        candidates = [1e-4, 1e-3, .01, .1, 1, 10, 60, 600, 3600, 36000]
     ticks = [t for t in candidates if lo <= t <= hi]
+    if dense and len(ticks) > 6:
+        # Thin to at most 6 evenly-spaced ticks in log space so labels never crowd.
+        idx = np.unique(np.round(np.linspace(0, len(ticks) - 1, 6)).astype(int))
+        ticks = [ticks[i] for i in idx]
     target.set_major_locator(FixedLocator(ticks))
     target.set_major_formatter(FuncFormatter(
-        lambda v, _: {60: "1m", 600: "10m", 3600: "60m", 36000: "600m"}.get(v, format_duration(v))))
+        lambda v, _: {60: "1m", 120: "2m", 300: "5m", 600: "10m",
+                      1800: "30m", 3600: "60m", 36000: "600m"}.get(v, format_duration(v))))
     target.set_minor_locator(LogLocator(base=10, subs=np.arange(2, 10)))
     target.set_minor_formatter(NullFormatter())
+
+
+def _frontier_zoom_box(
+    frame: pd.DataFrame,
+    logarithmic: bool,
+) -> tuple[float, float, float, float, pd.Series] | None:
+    """Detect a crowded low-error cluster near the Pareto frontier for a zoomed panel.
+
+    Returns ``(zx0, zx1, zy0, zy1, in_zoom_mask)`` when a genuine dense cluster
+    of at least 6 methods exists alongside at least 3 methods outside it;
+    otherwise ``None``.
+    """
+    if not logarithmic or len(frame) < 10:
+        return None
+    y_min = float(frame.error.min())
+    y_max = float(frame.error.max())
+    y_span = y_max - y_min
+    if y_span <= 1e-9:
+        return None
+    low = frame[frame.error <= y_min + 0.36 * y_span]
+    if len(low) < 6:
+        return None
+
+    lx_all = np.log10(frame.time.to_numpy(dtype=float))
+    total_log_span = float(lx_all.max() - lx_all.min())
+    max_win = min(1.75, max(0.85, 0.48 * total_log_span))
+
+    best_idx = frame.error.idxmin()
+    best_lx = float(np.log10(frame.loc[best_idx, "time"]))
+
+    low_sorted = low.sort_values("time")
+    lxs = np.log10(low_sorted.time.to_numpy(dtype=float))
+    best_pair = None
+    best_key = (-1, float("inf"))
+    for i in range(len(lxs)):
+        for j in range(i + 5, len(lxs)):
+            w = float(lxs[j] - lxs[i])
+            if w > max_win:
+                break
+            if not (lxs[i] - 1e-9 <= best_lx <= lxs[j] + 1e-9):
+                continue
+            count = j - i + 1
+            key = (count, -w)
+            if key > best_key:
+                best_key = key
+                best_pair = (i, j)
+    if best_pair is None:
+        return None
+
+    sub = low_sorted.iloc[best_pair[0] : best_pair[1] + 1]
+    tx0, tx1 = float(sub.time.min()), float(sub.time.max())
+    ty0, ty1 = float(sub.error.min()), float(sub.error.max())
+    lx_span = max(float(np.log10(tx1 / tx0)) if tx1 > tx0 else 0.35, 0.35)
+    ly_span = max(ty1 - ty0, 0.04)
+
+    zx0 = tx0 / 10 ** (0.16 * lx_span)
+    zx1 = tx1 * 10 ** (0.16 * lx_span)
+    zy0 = ty0 - 0.16 * ly_span
+    zy1 = ty1 + 0.16 * ly_span
+
+    in_zoom = (
+        (frame.time >= zx0) & (frame.time <= zx1)
+        & (frame.error >= zy0) & (frame.error <= zy1)
+    )
+    if in_zoom.sum() < 6 or (~in_zoom).sum() < 3:
+        return None
+    # Re-pad around every included point so no marker ever sits on a zoomed spine.
+    zsub = frame.loc[in_zoom]
+    fx0, fx1 = float(zsub.time.min()), float(zsub.time.max())
+    fy0, fy1 = float(zsub.error.min()), float(zsub.error.max())
+    flx = max(float(np.log10(fx1 / fx0)) if fx1 > fx0 else 0.35, 0.35)
+    fly = max(fy1 - fy0, 0.04)
+    zx0 = min(zx0, fx0 / 10 ** (0.10 * flx))
+    zx1 = max(zx1, fx1 * 10 ** (0.10 * flx))
+    zy0 = min(zy0, fy0 - 0.12 * fly)
+    zy1 = max(zy1, fy1 + 0.12 * fly)
+    return zx0, zx1, zy0, zy1, in_zoom
 
 
 def runtime_performance_scatter(
@@ -3018,9 +3231,12 @@ def runtime_performance_scatter(
     when available. Times are medians across folds within each dataset, then
     across datasets. Normalized error is one minus the normalized score. The
     staircase joins the methods for which neither error nor time can be reduced
-    without increasing the other.
+    without increasing the other. When a dense low-error cluster exists near the
+    frontier, a paired zoomed panel on the right magnifies that region so every
+    model name remains legible without crossing leader lines.
     """
     from matplotlib.lines import Line2D
+    from matplotlib.patches import Rectangle
 
     normalized = normalized_scores is not None
     pm = _pretty_metric(metric)
@@ -3062,85 +3278,211 @@ def runtime_performance_scatter(
         ylabel = f"1 − mean {pm}"
     markers = {FOUNDATION: "o", BOOSTING: "s", DEEP: "D", "Classical ML": "^"}
     frontier_colour = "#3a3a3a"
-    fig, grid = plt.subplots(len(cost_axes), 1, sharey=True, squeeze=False,
-                             figsize=figsize or (7.6, 4.1 * len(cost_axes) + .9))
-    jobs = []
-    for ax, (column, xlabel, title) in zip(grid.flat, cost_axes):
+
+    # Pre-compute frames and detect whether any row benefits from a zoomed frontier panel.
+    row_specs = []
+    for column, xlabel, title in cost_axes:
         frame = pd.concat([costs[column].rename("time"), errors.rename("error")], axis=1).dropna()
         ordered = frame.sort_values(["time", "error"])
         best_at_price = ordered.drop_duplicates("time")
         front = best_at_price[best_at_price.error.lt(best_at_price.error.cummin().shift(fill_value=np.inf))]
+        logarithmic = bool(frame.time.gt(0).all())
+        zoom = _frontier_zoom_box(frame, logarithmic)
+        row_specs.append((column, xlabel, title, frame, front, logarithmic, zoom))
+
+    has_zoom = any(spec[6] is not None for spec in row_specs)
+    n_cols = 2 if has_zoom else 1
+    default_size = (
+        (10.8, 4.15 * len(cost_axes) + 0.95) if has_zoom
+        else (7.8, 4.1 * len(cost_axes) + 0.9)
+    )
+    fig, grid = plt.subplots(
+        len(cost_axes), n_cols, squeeze=False,
+        figsize=figsize or default_size,
+        gridspec_kw={"width_ratios": [1.18, 1.0]} if has_zoom else None,
+    )
+
+    jobs = []
+    for r, (column, xlabel, title, frame, front, logarithmic, zoom) in enumerate(row_specs):
+        ax = grid[r, 0]
         efficient = set(front.index)
-        logarithmic = frame.time.gt(0).all()
         if logarithmic:
             ax.set_xscale("log")
-        x_lo, x_hi = frame.time.min(), frame.time.max()
-        span = np.log10(x_hi / x_lo) if logarithmic and x_hi > x_lo else 1
+        x_lo, x_hi = float(frame.time.min()), float(frame.time.max())
+        span = np.log10(x_hi / x_lo) if logarithmic and x_hi > x_lo else 1.0
         if logarithmic:
             ax.set_xlim(x_lo / 10 ** (.12 * span + .15), x_hi * 10 ** (.10 * span + .15))
-        y_lo, y_hi = frame.error.min(), frame.error.max()
+        y_lo, y_hi = float(frame.error.min()), float(frame.error.max())
         ax.set_ylim(y_lo - .14 * (y_hi - y_lo + 1e-9), y_hi + .10 * (y_hi - y_lo + 1e-9))
-        stair, = ax.step(np.r_[front.time, ax.get_xlim()[1]], np.r_[front.error, front.error.iloc[-1]],
-                         where="post", lw=1.3, color=frontier_colour, zorder=2, alpha=.85)
+
+        stair_x = np.r_[front.time.to_numpy(dtype=float), ax.get_xlim()[1]]
+        stair_y = np.r_[front.error.to_numpy(dtype=float), float(front.error.iloc[-1])]
+        stair, = ax.step(stair_x, stair_y, where="post", lw=1.35, color=frontier_colour,
+                         zorder=2, alpha=.85)
+
         for method, row in frame.iterrows():
             cls = _method_class(method)
-            ax.scatter(row.time, row.error, s=70 if method in efficient else 42,
-                       marker=markers.get(cls, "o"), color=METHOD_CLASS_COLORS[cls],
-                       edgecolor="black" if method in efficient else "white",
-                       linewidth=1.0 if method in efficient else .6, zorder=4)
+            is_eff = method in efficient
+            in_z = bool(zoom is not None and zoom[4].loc[method])
+            ax.scatter(
+                row.time, row.error,
+                s=(56 if is_eff else 30) if in_z else (72 if is_eff else 42),
+                marker=markers.get(cls, "o"), color=METHOD_CLASS_COLORS[cls],
+                edgecolor="black" if is_eff else "white",
+                linewidth=0.95 if is_eff else .55,
+                alpha=0.88 if in_z else 1.0,
+                zorder=4,
+            )
         if logarithmic:
             _duration_axis(ax)
-        ax.grid(True, axis="x", which="major", color="#d6d6d6", lw=.7)
-        ax.grid(True, axis="x", which="minor", color="#eeeeee", lw=.45)
+        ax.grid(True, axis="x", which="major", color="#d6d6d6", lw=.65)
+        ax.grid(True, axis="x", which="minor", color="#f0f0f0", lw=.4)
         ax.grid(True, axis="y", color="#e6e6e6", lw=.6)
         ax.set_axisbelow(True)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.set_ylabel(ylabel, fontsize=11)
-        ax.set_xlabel(xlabel + (" (log scale)" if logarithmic else ""), fontsize=10.5)
-        ax.set_title(title, fontsize=11.5, fontweight="bold", loc="left")
-        ax.tick_params(labelsize=9.5)
+        ax.set_ylabel(ylabel, fontsize=10.5)
+        ax.set_xlabel(xlabel + (" (log scale)" if logarithmic else ""), fontsize=10.0)
+        ax.set_title(title, fontsize=11.0, fontweight="bold", loc="left")
+        ax.tick_params(labelsize=9.0)
+
         arrow = ax.annotate(
-            "", xy=(0, 0), xytext=(30, 30), xycoords="axes fraction", textcoords="offset points",
-            arrowprops=dict(arrowstyle="Fancy,head_length=.38,head_width=.65,tail_width=.48",
-                            mutation_scale=25, color="forestgreen", lw=0, shrinkA=0, shrinkB=1.5),
+            "", xy=(0.012, 0.018), xytext=(24, 24),
+            xycoords="axes fraction", textcoords="offset points",
+            arrowprops=dict(arrowstyle="-|>,head_length=0.48,head_width=0.30",
+                            color="#1d7a31", lw=1.9, shrinkA=0, shrinkB=0),
             zorder=6,
         )
         cue = ax.annotate(
-            "Optimal", xy=(0, 0), xytext=(17, 17), xycoords="axes fraction", textcoords="offset points",
-            ha="center", va="center", rotation=45, rotation_mode="anchor",
-            fontsize=8, fontweight="bold", color="white", zorder=7,
+            "Optimal", xy=(0.012, 0.018), xytext=(26, 22),
+            xycoords="axes fraction", textcoords="offset points",
+            ha="left", va="center", fontsize=8.3, fontweight="bold",
+            color="#1b6e2d",
+            bbox=dict(facecolor="white", edgecolor="none", alpha=0.85, pad=1.0),
+            zorder=7,
         )
-        jobs.append((ax, frame, efficient, [arrow, cue, stair]))
-    fig.suptitle(f"{task_name} · Prediction error and compute time", fontsize=14, fontweight="bold")
+        avoid_main = [arrow, cue, stair]
+
+        if zoom is not None:
+            zx0, zx1, zy0, zy1, in_zoom = zoom
+            rect_fill = Rectangle(
+                (zx0, zy0), zx1 - zx0, zy1 - zy0,
+                facecolor="#e8f0f6", edgecolor="none", alpha=0.45, zorder=1.2,
+            )
+            rect_edge = Rectangle(
+                (zx0, zy0), zx1 - zx0, zy1 - zy0,
+                facecolor="none", edgecolor="#5a6b7c", lw=1.0, ls="--", zorder=5,
+            )
+            ax.add_patch(rect_fill)
+            ax.add_patch(rect_edge)
+            badge = ax.annotate(
+                "Zoomed →", xy=(zx1, zy1), xytext=(-2, 4),
+                xycoords="data", textcoords="offset points",
+                ha="right", va="bottom", fontsize=7.6, fontweight="bold",
+                color="#425466", zorder=6,
+            )
+            avoid_main.extend([rect_edge, badge])
+            outer = frame.loc[~in_zoom]
+            jobs.append((ax, outer, efficient, avoid_main, 8.2))
+
+            # Right column: dedicated zoomed frontier panel.
+            ax_z = grid[r, 1]
+            ax_z.set_xscale("log")
+            ax_z.set_xlim(zx0, zx1)
+            ax_z.set_ylim(zy0, zy1)
+            stair_z, = ax_z.step(stair_x, stair_y, where="post", lw=1.4,
+                                 color=frontier_colour, zorder=2, alpha=.88)
+            sub_frame = frame.loc[in_zoom]
+            for method, row in sub_frame.iterrows():
+                cls = _method_class(method)
+                is_eff = method in efficient
+                ax_z.scatter(
+                    row.time, row.error,
+                    s=80 if is_eff else 46,
+                    marker=markers.get(cls, "o"), color=METHOD_CLASS_COLORS[cls],
+                    edgecolor="black" if is_eff else "white",
+                    linewidth=1.05 if is_eff else .6, zorder=4,
+                )
+            _duration_axis(ax_z, dense=True)
+            ax_z.grid(True, axis="x", which="major", color="#d6d6d6", lw=.65)
+            ax_z.grid(True, axis="x", which="minor", color="#f0f0f0", lw=.4)
+            ax_z.grid(True, axis="y", color="#e6e6e6", lw=.6)
+            ax_z.set_axisbelow(True)
+            for spine_name in ("top", "right", "left", "bottom"):
+                ax_z.spines[spine_name].set_color("#5a6b7c")
+                ax_z.spines[spine_name].set_linewidth(0.85)
+                if spine_name in ("top", "right"):
+                    ax_z.spines[spine_name].set_linestyle("--")
+            ax_z.set_xlabel(
+                ("Total time per fold (log scale)" if column == "total_seconds"
+                 else "Prediction time per 1,000 rows (log scale)"),
+                fontsize=9.5,
+            )
+            ax_z.set_title("Zoomed frontier region", fontsize=10.5, fontweight="bold",
+                           color="#38495a", loc="left")
+            ax_z.tick_params(labelsize=8.8)
+            jobs.append((ax_z, sub_frame, efficient, [stair_z], 8.2))
+        else:
+            if has_zoom:
+                grid[r, 1].set_axis_off()
+            jobs.append((ax, frame, efficient, avoid_main, 8.3))
+
+    fig.suptitle(f"{task_name} · Prediction error and compute time", fontsize=13.5, fontweight="bold")
     present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in errors.index)]
     handles = [Line2D([], [], ls="", marker=markers.get(c, "o"), ms=7, color=METHOD_CLASS_COLORS[c],
                       markeredgecolor="white", label=c) for c in present]
-    handles.append(Line2D([], [], color=frontier_colour, lw=1.3, marker="o", ms=7, mfc="white",
+    handles.append(Line2D([], [], color=frontier_colour, lw=1.35, marker="o", ms=7, mfc="white",
                           mec="black", label="Pareto frontier (bold names)"))
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,
-               fontsize=9, bbox_to_anchor=(.5, 0), handletextpad=.3, columnspacing=1.1)
-    fig.tight_layout(rect=(0, .035, 1, 1), h_pad=1.6)
-    for ax, frame, efficient, avoid in jobs:
-        names = list(frame.index)
+               fontsize=9, bbox_to_anchor=(.5, 0), handletextpad=.35, columnspacing=1.2)
+    fig.tight_layout(rect=(0, .038, 1, .975), h_pad=1.7, w_pad=1.2)
+    for ax_j, frame_j, efficient_j, avoid_j, fs_j in jobs:
+        names = list(frame_j.index)
         _place_point_labels(
-            ax, frame[["time", "error"]].to_numpy(), [_display_name(m) for m in names],
-            fontsize=8.5, weights=["bold" if m in efficient else "normal" for m in names],
-            colors=["#111111" if m in efficient else "#4a4a4a" for m in names],
-            avoid=avoid, marker_px=6)
+            ax_j, frame_j[["time", "error"]].to_numpy(), [_display_name(m) for m in names],
+            fontsize=fs_j, weights=["bold" if m in efficient_j else "normal" for m in names],
+            colors=["#111111" if m in efficient_j else "#4a4a4a" for m in names],
+            priority=[m in efficient_j for m in names],
+            avoid=avoid_j, marker_px=6.5)
     return _save(fig, out_dir, stem)
 
 
+def _segments_intersect(a: np.ndarray, b: np.ndarray, c: np.ndarray, d: np.ndarray) -> bool:
+    """True when open segments ``ab`` and ``cd`` properly cross each other."""
+    def _orient(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    o1 = _orient(a, b, c)
+    o2 = _orient(a, b, d)
+    o3 = _orient(c, d, a)
+    o4 = _orient(c, d, b)
+    return (o1 * o2 < 0) and (o3 * o4 < 0)
+
+
+def _segment_hits_box(a: np.ndarray, b: np.ndarray, box) -> bool:
+    """True when segment ``ab`` crosses any edge of ``box``."""
+    c00 = np.array([box.x0, box.y0])
+    c10 = np.array([box.x1, box.y0])
+    c11 = np.array([box.x1, box.y1])
+    c01 = np.array([box.x0, box.y1])
+    return (
+        _segments_intersect(a, b, c00, c10)
+        or _segments_intersect(a, b, c10, c11)
+        or _segments_intersect(a, b, c11, c01)
+        or _segments_intersect(a, b, c01, c00)
+    )
+
+
 def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
-                        avoid=(), marker_px=7.0, wrap=22):
+                        priority=None, avoid=(), marker_px=7.0, wrap=22):
     """Greedy, collision-free placement of one label per point.
 
     Each label tries positions around its own point, nearest first, in twelve
-    directions and growing distances. A position is rejected if its box
-    overlaps any marker, any label already placed, a protected artist in
-    ``avoid`` (e.g. the legend) or leaves the axes. The nearest admissible
-    position wins; ties prefer right, then left, then above/below. A thin
-    leader line is drawn only when the label sits clear of its point.
-    Call after the axis limits and scales are final.
+    directions and growing distances. Priority points (e.g. Pareto-frontier
+    methods) are placed first so they keep adjacent spots. Candidate positions
+    are rejected if their box overlaps any marker, any placed label, or a
+    protected artist in ``avoid``, or leaves the axes; candidates whose leader
+    line would cross an existing leader line or label box are penalised so
+    crossing-free layouts win. Call after axis limits and scales are final.
     """
     from matplotlib.font_manager import FontProperties
     from matplotlib.transforms import Bbox
@@ -3158,6 +3500,8 @@ def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
     bounds = ax.get_window_extent(renderer)
     r = marker_px * px
     occupied = [Bbox.from_extents(x - r, y - r, x + r, y + r) for x, y in pts]
+    label_boxes = []
+    placed_segments: list[tuple[np.ndarray, np.ndarray]] = []
     from matplotlib.lines import Line2D as _Line
     for artist in avoid:
         if artist is None:
@@ -3175,17 +3519,30 @@ def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
         prop = FontProperties(size=fontsize, weight=w)
         lines = t.split("\n")
         width = max(renderer.get_text_width_height_descent(line, prop, ismath=False)[0] for line in lines)
-        sizes.append(np.array([width / 2 + 2 * px, (len(lines) * 1.22 * fontsize * px) / 2 + 1.5 * px]))
+        sizes.append(np.array([width / 2 + 2.2 * px, (len(lines) * 1.24 * fontsize * px) / 2 + 1.8 * px]))
     angles = (0, 180, 30, 150, -30, -150, 60, 120, -60, -120, 90, -90)
-    # Crowded points first: they have the fewest options.
+    # Priority points first (crowded first within each group), then remaining points.
     dist = np.linalg.norm(pts[:, None] - pts[None, :], axis=2)
     np.fill_diagonal(dist, np.inf)
+    nearest_d = dist.min(axis=1)
+    if priority is not None:
+        order = sorted(range(len(texts)), key=lambda i: (0 if priority[i] else 1, float(nearest_d[i])))
+    else:
+        order = list(np.argsort(nearest_d, kind="stable"))
     inv = ax.transData.inverted()
-    for i in np.argsort(dist.min(axis=1), kind="stable"):
+
+    def _box_anchor(point: np.ndarray, box: Bbox) -> np.ndarray:
+        return np.array([
+            np.clip(point[0], box.x0, box.x1),
+            np.clip(point[1], box.y0, box.y1),
+        ])
+
+    for i in order:
         half, point = sizes[i], pts[i]
         best = None
+        fallback = None
         for gap in (2, 6, 11, 17, 25, 35, 48, 64, 85, 110):
-            for pref, angle in enumerate(angles):
+            for angle in angles:
                 d = np.array([np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))])
                 reach = np.min(half / np.maximum(np.abs(d), 1e-6))
                 centre = point + d * (r + gap * px + reach)
@@ -3195,10 +3552,22 @@ def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
                     continue
                 if any(box.overlaps(o) for j, o in enumerate(occupied) if j != i or j >= len(pts)):
                     continue
+                if gap > 11:
+                    anchor = _box_anchor(point, box)
+                    crosses = (
+                        any(_segments_intersect(point, anchor, s0, s1) for s0, s1 in placed_segments)
+                        or any(_segment_hits_box(point, anchor, lb) for lb in label_boxes)
+                    )
+                    if crosses:
+                        if fallback is None:
+                            fallback = (centre, box, gap)
+                        continue
                 best = (centre, box, gap)
                 break
             if best:
                 break
+        if best is None and fallback is not None:
+            best = fallback
         if best is None:
             # Nothing free nearby: take the least-crowded spot in the axes.
             grid = [np.array([x, y]) for x in np.linspace(bounds.x0 + half[0], bounds.x1 - half[0], 30)
@@ -3210,7 +3579,10 @@ def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
             best = (centre, Bbox.from_extents(*(centre - half), *(centre + half)), 999)
         centre, box, gap = best
         occupied.append(box)
-        arrow = (dict(arrowstyle="-", lw=.55, color="#9a9a9a", shrinkA=0, shrinkB=3)
+        label_boxes.append(box)
+        if gap > 11:
+            placed_segments.append((point, _box_anchor(point, box)))
+        arrow = (dict(arrowstyle="-", lw=.55, color="#a6a6a6", shrinkA=1, shrinkB=4)
                  if gap > 11 else None)
         ax.annotate(texts[i], xy=inv.transform(point), xytext=inv.transform(centre),
                     textcoords="data", ha="center", va="center", fontsize=fontsize,

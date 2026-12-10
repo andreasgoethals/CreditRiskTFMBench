@@ -121,7 +121,7 @@ python -m src.utils.fold_recovery --plan "$PLAN" --slot "$SLOT" --fold "$SLURM_A
 
 Workers retain verified predictions and measurements in `experiment1/recovery/` on PROJECT. A repeated worker verifies its saved fold. The worker that finds all folds combines them into the usual dataset-level result and any aliases specified by the frozen plan. Fit and inference times come from the original per-fold measurements. Check the fold receipts and the completed JSON/NPZ pair when collecting the result.
 
-For LimiX-2-1016 recovery on H100, a plan can set `inference_batch_size` to `"adaptive"` with the TALENT revision pinned in `pyproject.toml`. LimiX tries the full query and reduces its query batch on CUDA resource errors. The training context stays fixed, and the worker rejects results if a resource fallback changes the ensemble. Build a separate immutable image from the existing TFM image with `scripts/build_curve_runtime.sh`. Record the image digest, plan digest and source revision alongside the submission receipts.
+For LimiX-2 recovery on H100, a plan using `limix_v2_1016` can set `inference_batch_size` to `"adaptive"` with the TALENT revision pinned in `pyproject.toml`. LimiX tries the full query and reduces its query batch on CUDA resource errors. The training context stays fixed, and the worker rejects results if a resource fallback changes the ensemble. Build a separate immutable image from the existing TFM image with `scripts/build_curve_runtime.sh`. Record the image digest, plan digest and source revision alongside the submission receipts.
 
 ## Train-only curves on B200 and CPU workers
 
