@@ -3354,6 +3354,7 @@ def runtime_performance_scatter(
     hpo_methods: Optional[Sequence[str]] = None,
     n_trials: int = 1,
     normalized_scores: Optional[pd.DataFrame] = None,
+    include_total: bool = True,
     include_inference: bool = True,
 ) -> Optional[Path]:
     """Predictive quality against compute on matched datasets, with the Pareto frontier.
@@ -3372,7 +3373,8 @@ def runtime_performance_scatter(
 
     normalized = normalized_scores is not None
     pm = _pretty_metric(metric)
-    stem = f"{task_name.lower()}_cost_quality_{'normalized_' if normalized else ''}{metric.lower()}"
+    suffix = "_inference" if (not include_total and include_inference) else ""
+    stem = f"{task_name.lower()}_cost_quality_{'normalized_' if normalized else ''}{metric.lower()}{suffix}"
     phases = _timing_phases(df, (*PHASE_ORDER, VALIDATION_PHASE))
     if "used_hpo" in df:
         phases["used_hpo"] = df["used_hpo"]
@@ -3380,12 +3382,16 @@ def runtime_performance_scatter(
     timed = df.assign(total_seconds=_fold_costs(phases, phase_order)["total"],
                       score=df[_resolve_mean_column(df, metric)]).copy()
     phase_label = "search + fit + validation + test" if VALIDATION_PHASE in phase_order else "search + fit + test"
-    cost_axes = [("total_seconds", f"Median total time per fold ({phase_label})", "Measured time per evaluation fold")]
+    cost_axes = []
+    if include_total:
+        cost_axes.append(("total_seconds", f"Median total time per fold ({phase_label})", "Measured time per evaluation fold"))
     if include_inference and "seconds_per_1000" in timed:
         timed["seconds_per_1000"] = timed.seconds_per_1000.where(phases.predict_time.notna())
         cost_axes.append(("seconds_per_1000", "Median prediction time per 1,000 test rows",
                           "Cost of scoring new borrowers" if task_name.upper().startswith("PD")
                           else "Cost of scoring new defaults"))
+    if not cost_axes:
+        return _unmeasured_time_figure(task_name, stem, out_dir)
     cols = [key for key, _, _ in cost_axes]
     eligible = timed.replace([np.inf, -np.inf], np.nan).dropna(subset=["score", *cols])
     if eligible.empty:
@@ -3990,52 +3996,62 @@ def plot_paired_foundation_gains(gains: pd.DataFrame, metric: str, *, task: str,
                                  out_dir: Path | None = None) -> Path | None:
     """One compact row per foundation model: its dataset-level gains over CatBoost.
 
-    Dots are datasets (mean difference over five matched folds), the diamond is
-    the median, the right-hand column counts datasets won. Rows run from the
-    largest median gain at the top down to the smallest.
+    Dots are datasets (mean difference over five matched folds) placed on a single
+    horizontal track per model, the diamond is the median, and the right-hand
+    column counts datasets won. Rows run from largest median gain at the top down
+    to smallest.
     """
     from matplotlib.lines import Line2D
 
     ordered = gains.dropna(axis=1, how="all")
     ordered = ordered.loc[:, ordered.median().sort_values(ascending=False).index]
     n = max(len(ordered.columns), 1)
-    fig, ax = plt.subplots(figsize=(7.4, 1.65 + .29 * n))
+    fig, ax = plt.subplots(figsize=(7.6, 1.45 + .28 * n))
     ax.axvspan(0, 1, color="#f0f7f1", zorder=0, lw=0)
-    ax.axvline(0, color="#5a5a5a", lw=1, zorder=1)
+    ax.axvline(0, color="#4a4a4a", lw=1.0, ls="--", zorder=1)
     colour = METHOD_CLASS_COLORS[FOUNDATION]
     for y, (method, scores) in enumerate(ordered.items()):
         values = scores.dropna().sort_values()
-        offsets = np.linspace(-.16, .16, len(values)) if len(values) > 1 else np.zeros(1)
-        ax.scatter(values, y + offsets, color=colour, alpha=.55, s=16, edgecolors="none", zorder=2)
-        ax.scatter(values.median(), y, marker="D", s=34, color="black", zorder=3)
-        ax.text(1.015, y, f"{int(values.gt(0).sum())}/{len(values)}", transform=ax.get_yaxis_transform(),
-                ha="left", va="center", fontsize=9)
-    ax.text(1.015, -.85, "Wins", transform=ax.get_yaxis_transform(), ha="left", va="center",
-            fontsize=9, fontweight="bold")
+        if values.empty:
+            continue
+        # Subtle horizontal track + min-max range line on one single horizontal line
+        ax.axhline(y, color="#efefef", lw=0.7, zorder=0)
+        ax.plot([values.min(), values.max()], [y, y], color=colour, alpha=0.30, lw=1.6, zorder=2)
+        ax.scatter(values, np.full(len(values), y, dtype=float),
+                   color=colour, alpha=0.78, s=26, edgecolors="white", linewidths=0.45, zorder=3)
+        ax.scatter(values.median(), y, marker="D", s=46, color="#111111",
+                   edgecolors="white", linewidths=0.6, zorder=4)
+        ax.text(1.02, y, f"{int(values.gt(0).sum())}/{len(values)}", transform=ax.get_yaxis_transform(),
+                ha="left", va="center", fontsize=9.8, color="#222222")
+    ax.text(1.02, -0.82, "Wins", transform=ax.get_yaxis_transform(), ha="left", va="center",
+            fontsize=9.8, fontweight="bold", color="#111111")
     ax.set_yticks(range(n), list(ordered.columns))
     ax.set_ylim(n - .45, -.6)
     finite = ordered.stack()
     if len(finite):
-        reach = float(np.nanmax(np.abs(finite)))
-        ax.set_xlim(min(finite.min(), 0) - .05 * reach, max(finite.max(), 0) + .05 * reach)
-    ax.text(.0, 1.004, "← CatBoost better", transform=ax.get_xaxis_transform(), ha="right",
-            va="bottom", fontsize=8.5, color="#6a6a6a")
-    ax.text(.0, 1.004, "  TFM better →", transform=ax.get_xaxis_transform(),
-            ha="left", va="bottom", fontsize=8.5, color="#2b7a3a")
-    ax.tick_params(axis="y", length=0, labelsize=9.5)
-    ax.tick_params(axis="x", labelsize=9.5)
+        span = max(float(finite.max() - finite.min()), 1e-3)
+        ax.set_xlim(min(float(finite.min()), 0.0) - .04 * span,
+                    max(float(finite.max()), 0.0) + .04 * span)
+    ax.text(0.0, 1.008, "← CatBoost better  ", transform=ax.get_xaxis_transform(), ha="right",
+            va="bottom", fontsize=9.2, color="#666666")
+    ax.text(0.0, 1.008, "  TFM better →", transform=ax.get_xaxis_transform(),
+            ha="left", va="bottom", fontsize=9.2, fontweight="bold", color="#246e34")
+    ax.tick_params(axis="y", length=0, labelsize=10.2)
+    ax.tick_params(axis="x", labelsize=10.0)
     ax.grid(axis="y", visible=False)
     ax.grid(axis="x", color="#e3e3e3", lw=.6)
     ax.set_axisbelow(True)
     ax.spines[["top", "right", "left"]].set_visible(False)
     pm = _pretty_metric(metric)
-    ax.set_xlabel(f"{pm} difference from tuned CatBoost", fontsize=11)
-    handles = [Line2D([], [], ls="", marker="o", ms=5, color=colour, alpha=.6, label="One dataset"),
-               Line2D([], [], ls="", marker="D", ms=6, color="black", label="Median over datasets")]
+    ax.set_xlabel(f"{pm} difference from tuned CatBoost", fontsize=11.0)
+    handles = [Line2D([], [], ls="", marker="o", ms=6, color=colour, alpha=.8,
+                      markeredgecolor="white", markeredgewidth=0.5, label="One dataset"),
+               Line2D([], [], ls="", marker="D", ms=6.5, color="#111111",
+                      markeredgecolor="white", markeredgewidth=0.6, label="Median over datasets")]
     ax.set_title(f"{task.upper()} · {pm} gain of each TFM over CatBoost",
-                 fontsize=13, fontweight="bold", pad=18)
-    fig.tight_layout(rect=(0, .045, 1, 1))
-    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=9)
+                 fontsize=12.5, fontweight="bold", pad=20)
+    fig.tight_layout(rect=(0, .048, 0.94, 1))
+    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=9.8)
     if not len(ordered.columns):
         ax.text(.5, .5, "Awaiting complete pairs", ha="center", transform=ax.transAxes)
     return _save(fig, out_dir, f"{task}_paired_foundation_gains_{metric.lower()}")
@@ -4381,7 +4397,8 @@ def _resolve_mean_column(df: pd.DataFrame, metric: str) -> str:
 
 
 _METRIC_PRETTY = {"R2": "R²", "AP_ADJUSTED": "Adjusted AP",
-                  "NORMALIZED_AUC": "Normalized AUC", "NORMALIZED_R2": "Normalized R²"}
+                  "NORMALIZED_AUC": "Normalized AUC", "NORMALIZED_R2": "Normalized R²",
+                  "PEARSON_CORR": "Pearson correlation", "SPEARMAN_CORR": "Spearman correlation"}
 
 
 def _pretty_metric(metric: str) -> str:

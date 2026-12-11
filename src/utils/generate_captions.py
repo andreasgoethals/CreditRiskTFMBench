@@ -512,7 +512,7 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
 
     # ---- cost / quality ----
     R.append((
-        rf"^(pd|lgd)_cost_quality_(normalized_)?({M})$",
+        rf"^(pd|lgd)_cost_quality_(normalized_)?({M})(?:_inference)?$",
         lambda g: (
             (S_COSTQ, _metric_rank(g[2]), int(bool(g[1]))),
             (

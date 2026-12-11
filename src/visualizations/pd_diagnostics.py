@@ -62,56 +62,66 @@ def plot_vehicle(frame, out_dir):
     mean_gains = gains.groupby("context").mean()
     sizes = means.index.to_numpy()
     styles = {
-        "TabPFNv2": dict(color="#4D4D4D", marker="o", ls="-", label="TabPFN v2 alone"),
+        "TabPFNv2": dict(color="#4D4D4D", marker="o", ls="-", label="TabPFNv2 (synthetic pretraining only)"),
         "TabPFNv2 + extra labels": dict(color="#2e9e44", marker="s", ls="--",
-                                        label=f"TabPFN v2 with {HEAD_START} extra labelled loans (known head start)"),
+                                        label=f"TabPFNv2 + {HEAD_START} extra Vehicle Loan rows (known head-start control)"),
         "Real-TabPFN": dict(color="#0072B2", marker="D", ls="-",
-                            label="Real-TabPFN (Vehicle Loan in its pretraining data)"),
+                            label="Real-TabPFN (TabPFNv2 fine-tuned on real tables incl. Vehicle Loan)"),
     }
-    fig, (left, right) = plt.subplots(1, 2, figsize=(7.6, 3.75))
+    fig, (left, right) = plt.subplots(1, 2, figsize=(7.8, 3.85))
     for model, style in styles.items():
-        left.plot(sizes, means[model], lw=1.6, ms=5, color=style["color"], marker=style["marker"],
+        left.plot(sizes, means[model], lw=1.7, ms=5, color=style["color"], marker=style["marker"],
                   ls=style["ls"], zorder=3)
     for model in ("TabPFNv2 + extra labels", "Real-TabPFN"):
         style = styles[model]
         folds = gains[model].unstack("context")
         jitter = 1.07 if model == "Real-TabPFN" else 1 / 1.07
         for size in sizes:
-            right.scatter(np.full(len(folds), size * jitter), folds[size], s=11, color=style["color"],
-                          alpha=.45, edgecolors="none", zorder=2)
-        right.plot(sizes * jitter, mean_gains[model], lw=1.6, ms=5, color=style["color"],
+            right.scatter(np.full(len(folds), size * jitter), folds[size], s=12, color=style["color"],
+                          alpha=.42, edgecolors="none", zorder=2)
+        right.plot(sizes * jitter, mean_gains[model], lw=1.7, ms=5, color=style["color"],
                    marker=style["marker"], ls=style["ls"], zorder=3)
-        anchor = sizes[1] if len(sizes) > 1 else sizes[0]
-        value = mean_gains.loc[anchor, model]
-        text = "head start" if model != "Real-TabPFN" else "exposure"
         gain = f"{mean_gains.loc[sizes[0], model]:+.3f}".replace("-", "−")
-        right.annotate(f"{text}: {gain} at {sizes[0]} loans",
-                       (anchor * jitter, value), xytext=(4, 9 if model != "Real-TabPFN" else -11),
-                       textcoords="offset points", ha="left", va="center", fontsize=8.3,
-                       color=style["color"], fontweight="bold")
-    right.axhline(0, color="#5a5a5a", lw=1, zorder=1)
+        if model != "Real-TabPFN":
+            anchor_x = sizes[1] * jitter if len(sizes) > 1 else sizes[0] * jitter
+            anchor_y = float(mean_gains.loc[sizes[1], model]) if len(sizes) > 1 else float(mean_gains.loc[sizes[0], model])
+            right.annotate(f"Control: {gain} at {sizes[0]} rows",
+                           (anchor_x, anchor_y), xytext=(6, 12),
+                           textcoords="offset points", ha="left", va="bottom", fontsize=8.0,
+                           color=style["color"], fontweight="bold",
+                           bbox=dict(facecolor="white", edgecolor="none", alpha=0.82, pad=1.0))
+        else:
+            anchor_x = sizes[1] * jitter if len(sizes) > 1 else sizes[0] * jitter
+            anchor_y = float(mean_gains.loc[sizes[1], model]) if len(sizes) > 1 else float(mean_gains.loc[sizes[0], model])
+            right.annotate(f"Real-TabPFN: {gain} at {sizes[0]} rows",
+                           (anchor_x, anchor_y), xytext=(4, -14),
+                           textcoords="offset points", ha="left", va="top", fontsize=8.0,
+                           color=style["color"], fontweight="bold",
+                           bbox=dict(facecolor="white", edgecolor="none", alpha=0.82, pad=1.0))
+    right.axhline(0, color="#5a5a5a", lw=1.0, ls=":", zorder=1)
+    right.margins(y=0.16)
     for ax in (left, right):
         ax.set_xscale("log", base=2)
         ax.xaxis.set_major_locator(FixedLocator(sizes))
         ax.xaxis.set_minor_locator(NullLocator())
         ax.set_xticklabels([f"{n:,}" for n in sizes])
-        ax.set_xlim(sizes[0] / 1.6, sizes[-1] * 1.4)
-        ax.set_xlabel("Labelled loans available to TabPFN v2", fontsize=9.5)
-        ax.tick_params(labelsize=9)
+        ax.set_xlim(sizes[0] / 1.6, sizes[-1] * 1.45)
+        ax.set_xlabel("Labeled Vehicle Loan context rows (log scale)", fontsize=9.2)
+        ax.tick_params(labelsize=8.8)
         ax.grid(True, color="#e6e6e6", lw=.6)
         ax.grid(False, which="minor")
         ax.spines[["top", "right"]].set_visible(False)
-    left.set_ylabel("Mean held-out AUC", fontsize=10)
-    right.set_ylabel("AUC gain over TabPFN v2 (same loans)", fontsize=10)
-    left.set_title("A · Learning curves", fontsize=10.5, fontweight="bold", loc="left")
-    right.set_title("B · Paired gain, one dot per fold", fontsize=10.5, fontweight="bold", loc="left")
-    handles = [Line2D([], [], lw=1.6, ms=5, color=s["color"], marker=s["marker"], ls=s["ls"],
+    left.set_ylabel("Mean held-out AUC", fontsize=9.6, fontweight="bold")
+    right.set_ylabel("AUC gain over TabPFNv2 (same context)", fontsize=9.6, fontweight="bold")
+    left.set_title("A · Held-out AUC vs. context size", fontsize=10.2, fontweight="bold", loc="left")
+    right.set_title("B · Paired gain over TabPFNv2 (dots = folds)", fontsize=10.2, fontweight="bold", loc="left")
+    handles = [Line2D([], [], lw=1.7, ms=5, color=s["color"], marker=s["marker"], ls=s["ls"],
                       label=s["label"]) for s in styles.values()]
-    fig.suptitle("Vehicle Loan · Does pretraining exposure act like a head start?",
-                 fontsize=12.5, fontweight="bold")
-    fig.tight_layout(rect=(0, .13, 1, 1), w_pad=2)
-    fig.legend(handles=handles, loc="lower center", ncol=1, frameon=False, fontsize=8.8,
-               bbox_to_anchor=(.5, 0), handlelength=2.6)
+    fig.suptitle("Vehicle Loan · Testing for pretraining memorization (Real-TabPFN vs. TabPFNv2)",
+                 fontsize=11.5, fontweight="bold", y=0.98)
+    fig.tight_layout(rect=(0, .15, 1, .94), w_pad=2.0)
+    fig.legend(handles=handles, loc="lower center", ncol=1, frameon=False, fontsize=8.4,
+               bbox_to_anchor=(.5, 0.0), handlelength=2.6)
     _save(fig, out_dir, "pd_vehicle_context_checks")
     return means.join(mean_gains.add_prefix("Difference: "))
 

@@ -274,23 +274,130 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
         ax.tick_params(labelsize=9.5)
         ax.spines[["top", "right"]].set_visible(False)
         ax.grid(True, which="major", color="#e6e6e6", lw=.6)
-        # Annotate start, peak, and end values so trends are immediately verifiable.
+        # Annotate start, peak, and end values with leader arrows pointing to each
+        # highlighted dot, placed in clear whitespace away from curve, axes, and titles.
         valid = gap.dropna()
         if not valid.empty:
-            key_pts = [valid.index[0], valid.idxmax(), valid.index[-1]]
-            seen = set()
-            for x_val in key_pts:
-                if x_val in seen:
-                    continue
-                seen.add(x_val)
+            y_lo = min(0.0, float(valid.min()))
+            y_hi = float(valid.max())
+            span = max(y_hi - y_lo, 1e-3)
+            ax.set_ylim(y_lo - 0.10 * span, y_hi + 0.28 * span)
+
+            x_first, x_peak, x_last = valid.index[0], valid.idxmax(), valid.index[-1]
+
+            def _x_norm(val):
+                if context:
+                    lo_x, hi_x = math.log10(float(x_first)), math.log10(float(x_last))
+                    return (math.log10(float(val)) - lo_x) / max(hi_x - lo_x, 1e-6)
+                lo_x, hi_x = float(x_first), float(x_last)
+                return (float(val) - lo_x) / max(hi_x - lo_x, 1e-6)
+
+            def _y_norm(val):
+                ylo_cur, yhi_cur = ax.get_ylim()
+                return (float(val) - ylo_cur) / max(yhi_cur - ylo_cur, 1e-6)
+
+            curve_xy = np.column_stack([
+                [_x_norm(xv) for xv in valid.index],
+                [_y_norm(yv) for yv in valid.values],
+            ])
+
+            # Pick key points: start, interior peak (if distinct), and end.
+            key_pts = [("start", x_first)]
+            if abs(_x_norm(x_peak) - _x_norm(x_first)) > 0.12 and abs(_x_norm(x_peak) - _x_norm(x_last)) > 0.12:
+                key_pts.append(("peak", x_peak))
+            if x_last != x_first:
+                key_pts.append(("end", x_last))
+
+            placed_boxes = []
+            for role, x_val in key_pts:
                 y_val = float(valid.loc[x_val])
+                px, py = _x_norm(x_val), _y_norm(y_val)
+                # Highlight the exact annotated dot so the arrow target is unmistakable.
+                ax.scatter([x_val], [y_val], s=38, facecolor=colours[comp],
+                           edgecolor="#111111", linewidths=1.0, zorder=5)
+
+                # Candidate label positions in normalized axis coordinates (dx_n, dy_n, ha, va)
+                if role == "start":
+                    cands = [
+                        (0.11, -0.14, "left", "top"),
+                        (0.08, 0.16, "left", "bottom"),
+                        (0.14, 0.06, "left", "center"),
+                        (0.14, -0.06, "left", "center"),
+                        (0.04, 0.22, "left", "bottom"),
+                    ]
+                elif role == "peak":
+                    cands = [
+                        (0.0, 0.13, "center", "bottom"),
+                        (0.08, 0.13, "left", "bottom"),
+                        (-0.08, 0.13, "right", "bottom"),
+                    ]
+                else:  # end
+                    cands = [
+                        (-0.08, 0.14, "right", "bottom"),
+                        (-0.10, -0.14, "right", "top"),
+                        (-0.04, 0.18, "right", "bottom"),
+                        (-0.14, 0.06, "right", "center"),
+                    ]
+
+                best = None
+                best_score = -1e9
+                for dx_n, dy_n, ha, va in cands:
+                    tx, ty = px + dx_n, py + dy_n
+                    # Keep label box strictly inside axes interior (away from spines & title).
+                    x_min_box = tx if ha == "left" else (tx - 0.15 if ha == "right" else tx - 0.075)
+                    x_max_box = tx + 0.15 if ha == "left" else (tx if ha == "right" else tx + 0.075)
+                    y_min_box = ty if va == "bottom" else (ty - 0.07 if va == "top" else ty - 0.035)
+                    y_max_box = ty + 0.07 if va == "bottom" else (ty if va == "top" else ty + 0.035)
+                    if x_min_box < 0.03 or x_max_box > 0.97 or y_min_box < 0.08 or y_max_box > 0.95:
+                        continue
+                    cx, cy = 0.5 * (x_min_box + x_max_box), 0.5 * (y_min_box + y_max_box)
+                    # Minimum distance from label box center (and corners) to any curve point
+                    sample_pts = np.array([
+                        [cx, cy], [x_min_box, y_min_box], [x_max_box, y_min_box],
+                        [x_min_box, y_max_box], [x_max_box, y_max_box],
+                    ])
+                    dists = np.sqrt(((sample_pts[:, None, :] - curve_xy[None, :, :]) ** 2).sum(axis=-1))
+                    min_curve_dist = float(dists.min())
+                    # Penalize overlap with previously placed labels
+                    overlap_pen = 0.0
+                    for ox0, ox1, oy0, oy1 in placed_boxes:
+                        if not (x_max_box < ox0 - 0.02 or x_min_box > ox1 + 0.02 or
+                                y_max_box < oy0 - 0.02 or y_min_box > oy1 + 0.02):
+                            overlap_pen += 1.0
+                    score = min_curve_dist - overlap_pen
+                    if score > best_score:
+                        best_score = score
+                        best = (tx, ty, ha, va, (x_min_box, x_max_box, y_min_box, y_max_box))
+
+                if best is None:
+                    tx, ty, ha, va = min(max(px, 0.12), 0.88), min(py + 0.13, 0.90), "center", "bottom"
+                    box = (tx - 0.075, tx + 0.075, ty, ty + 0.07)
+                else:
+                    tx, ty, ha, va, box = best
+                placed_boxes.append(box)
+
+                # Convert normalized (tx, ty) back to data coordinates for xytext
+                ylo_cur, yhi_cur = ax.get_ylim()
+                y_text = ylo_cur + ty * (yhi_cur - ylo_cur)
+                if context:
+                    lo_x, hi_x = math.log10(float(x_first)), math.log10(float(x_last))
+                    x_text = 10.0 ** (lo_x + tx * (hi_x - lo_x))
+                else:
+                    lo_x, hi_x = float(x_first), float(x_last)
+                    x_text = lo_x + tx * (hi_x - lo_x)
+
                 ax.annotate(
-                    f"{y_val:+.3f}", (x_val, y_val),
-                    xytext=(0, 7), textcoords="offset points",
-                    ha="center", va="bottom", fontsize=8.3, fontweight="bold",
-                    color="#222222",
-                    bbox=dict(facecolor="white", edgecolor="none", alpha=0.8, pad=0.8),
-                    zorder=4,
+                    f"{y_val:+.3f}",
+                    xy=(x_val, y_val),
+                    xytext=(x_text, y_text),
+                    ha=ha, va=va, fontsize=8.4, fontweight="bold",
+                    color="#1a1a1a",
+                    bbox=dict(facecolor="white", edgecolor="#cccccc", lw=0.6, alpha=0.95, pad=1.8),
+                    arrowprops=dict(
+                        arrowstyle="-|>,head_length=0.35,head_width=0.2",
+                        color="#444444", lw=0.85, shrinkA=1.0, shrinkB=4.0,
+                    ),
+                    zorder=6,
                 )
     fig.suptitle(f"{task.upper()} · Performance gap of {display_name(leader)} over baselines",
                  fontweight="bold", fontsize=12.2)
