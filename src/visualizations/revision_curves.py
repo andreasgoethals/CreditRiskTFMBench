@@ -49,7 +49,7 @@ def plot_sampling_design(protocol, task, plans, *, out_dir):
         ax.tick_params(which="minor", bottom=False)
         ax.set_yticks(sorted(set(repeats)))
         ax.set_ylim(0, max(repeats) + 1)
-        ax.set_xlabel("Labelled training rows (log scale)")
+        ax.set_xlabel("Labeled training rows (log scale)")
         ax.set_ylabel("Training draws per fold")
         ax.set_title(f"{task.upper()} · More training draws at small sample sizes", loc="left")
         test = plan["panels"][0]
@@ -198,7 +198,7 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
                   "average": f"Mean {metric} across datasets",
                   "normalized": f"Normalized {metric} across datasets"}[view]
     fig.suptitle(f"{task.upper()} · {comparison}", fontweight="bold", fontsize=12.5)
-    xlabel = "Labelled training rows (log scale)" if context else "Target default rate in training and testing"
+    xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and testing"
     # Label the x axis on the axes (the middle bottom panel), not the figure, so
     # the legend below the plot never collides with it.
     used = list(axes.flat)[:len(frames)]
@@ -259,7 +259,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
         figsize=(4.9 * len(comparators) + 0.5, 4.0),
         layout="constrained",
     )
-    xlabel = "Labelled training rows (log scale)" if context else "Target default rate in training and testing"
+    xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and testing"
     for ax, comp in zip(axes.flat, comparators):
         gap = (frame[leader] - frame[comp]).reindex(settings)
         ax.axhline(0.0, color="#666666", lw=0.95, ls="--", zorder=1)
