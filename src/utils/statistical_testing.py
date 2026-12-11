@@ -787,6 +787,7 @@ def plot_cd_diagram(
     *,
     title: str = "Critical difference diagram",
     out_path: Optional[Path] = None,
+    compact: bool = False,
 ):
     """Demšar-style critical difference diagram.
 
@@ -817,14 +818,15 @@ def plot_cd_diagram(
     lo, hi = 1, max(k, 2)
     span = hi - lo
     half = math.ceil(k / 2)                  # labels per side
-    row_h = 0.25 if k > 8 else 0.30          # gap between label rows
-    cl_h = 0.13                              # gap between clique bars
+    row_h = (0.22 if compact else 0.25) if k > 8 else (0.24 if compact else 0.30)
+    cl_h = 0.11 if compact else 0.13         # gap between clique bars
     axis_y = 0.0
-    clique_top = axis_y - 0.22
-    label_top = clique_top - max(n_cl - 1, 0) * cl_h - 0.30
-    y_bottom = label_top - (half - 1) * row_h - 0.15
-    y_top = axis_y + 0.85
-    fig_w, axis_w = 7.4, (3.4 if k > 8 else 2.6)
+    clique_top = axis_y - (0.18 if compact else 0.22)
+    label_top = clique_top - max(n_cl - 1, 0) * cl_h - (0.24 if compact else 0.30)
+    y_bottom = label_top - (half - 1) * row_h - (0.12 if compact else 0.15)
+    y_top = axis_y + (0.72 if compact else 0.85)
+    fig_w = 5.6 if compact else 7.4
+    axis_w = (3.4 if k > 8 else 2.4) if compact else (3.4 if k > 8 else 2.6)
     margin = span * (fig_w - axis_w) / 2 / axis_w   # x room for the labels
     fig_h = y_top - y_bottom
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
@@ -1048,6 +1050,7 @@ def plot_pama_bars(
     foundation_methods: Optional[Sequence[str]] = None,
     min_wins: int = 1,
     panel: Optional[pd.DataFrame] = None,
+    figsize: Optional[Tuple[float, float]] = None,
     out_path: Optional[Path] = None,
 ):
     """Fold-level win shares: proportion of matched dataset–fold
@@ -1069,7 +1072,7 @@ def plot_pama_bars(
     # by their crimson NAME, as in every other figure. Data is reversed for barh
     # so index[0] sits on top; colours reversed with it to stay aligned.
     colors = method_class_colors(t.index)[::-1]
-    fig, ax = plt.subplots(figsize=_hbar_figsize(n))
+    fig, ax = plt.subplots(figsize=figsize or _hbar_figsize(n))
     ax.set_axisbelow(True)
     ax.barh(t.index[::-1], t["PAMA_%"][::-1], color=colors,
             edgecolor="black", linewidth=EDGE_LW, zorder=3)
@@ -1093,7 +1096,7 @@ def plot_pama_bars(
     if fm:
         # A fold tied by two foundation models counts once for the family.
         group_wins = winners.loc[:, winners.columns.isin(fm)].any(axis=1).sum()
-        fig.text(.5, .012, f"A foundation model won or tied on {group_wins} of {n_folds} "
+        fig.text(.5, .012, f"A TFM won or tied on {group_wins} of {n_folds} "
                  f"folds ({100 * group_wins / n_folds:.1f}%).",
                  ha="center", va="bottom", fontsize=NOTE_FS)
     fig.tight_layout(rect=(0, .065 if fm else 0, 1, 1))

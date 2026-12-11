@@ -105,7 +105,7 @@ def _latex_escape(text: object) -> str:
 
 def _method(raw: str) -> str:
     if raw == "top3_tfm":
-        return "the mean of the three highest-ranked foundation models"
+        return "the mean of the three highest-ranked tabular foundation models (TFMs)"
     return _latex_escape(display_name(raw))
 
 
@@ -131,7 +131,7 @@ def _dataset_sort_key(tok: str) -> tuple:
 
 
 def _with_foundation_note(caption: str) -> str:
-    return f"{caption} Foundation models are highlighted in red."
+    return f"{caption} Tabular foundation models (TFMs) are highlighted in red."
 
 
 def _size_trend_caption(g) -> str:
@@ -210,7 +210,7 @@ def latex_caption_block(stem: str, label_stem: Optional[str] = None) -> str:
             caption += " Each method uses its available datasets; coverage can differ between methods."
         if parts[1].endswith("_stats"):
             if "_pama" in stem:
-                caption += " The denominator is the number of dataset-folds shared by the learners in the complete dataset roster. The foundation-model share counts each fold once."
+                caption += " The denominator is the number of dataset-folds shared by the learners in the complete dataset roster. The TFM share counts each fold once."
             elif stem.endswith("_stat_effects"):
                 caption += " Each method is compared on its available matched datasets."
             else:
@@ -307,16 +307,17 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
             "Held-out default counts at the lowest target prevalence (0.25%). Bars give the five-fold mean. "
             "Labels give the count when identical across folds, or the minimum and maximum. "
             "Every non-default remains in its assigned fold.")),
-        (r"^(pd|lgd)_(fixed_context|fixed_prevalence)_(average|relative|normalized|datasets)$", lambda g: (
+        (r"^(pd|lgd)_(fixed_context|fixed_prevalence)_(average|relative|normalized|datasets|gaps)$", lambda g: (
             (S_PERDS, 2 if g[1] == "fixed_context" else 3,
-             {"average": 1, "relative": 2, "normalized": 3, "datasets": 4}[g[2]]),
+             {"average": 1, "relative": 2, "normalized": 3, "datasets": 4, "gaps": 5}[g[2]]),
             f"{TASK_NAME[g[0]][:1].upper()}{TASK_NAME[g[0]][1:]}. Held-out {'AUC' if g[0] == 'pd' else '$R^2$'} against "
             + ("labelled training rows on a fixed test panel in each fold. " if g[1] == "fixed_context" else
                "target default prevalence in both training and testing, retaining all non-defaults. ")
             + {"average": "Each point gives equal weight to all planned datasets. ",
                "relative": "Each completed curve is divided by its own positive peak across the full grid and expressed as a percentage. ",
                "normalized": "Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the scaled curves are averaged with equal weight. ",
-               "datasets": "Each panel shows one dataset; its vertical axis spans the full range of the curves" + (", truncated at zero. " if g[0] == "lgd" else ". ")}[g[2]]
+               "datasets": "Each panel shows one dataset; its vertical axis spans the full range of the curves" + (", truncated at zero. " if g[0] == "lgd" else ". "),
+               "gaps": "Signed mean score difference between the leading tabular foundation model (TFM) and CatBoost (left) and the linear baseline (right), with equal weight per dataset; values above zero favour the TFM. "}[g[2]]
             + ("The horizontal axis is logarithmic. " if g[1] == "fixed_context" else "")
             + "Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.")),
     ])
@@ -515,16 +516,16 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_COSTQ, _metric_rank(g[2]), int(bool(g[1]))),
             (
-                f"Mean normalized error based on {METRIC_DISPLAY[g[2]]}. Each dataset scales from the best "
+                f"1 minus mean per-dataset normalized {METRIC_DISPLAY[g[2]]}. Each dataset scales from the best "
                 "(0) to the worst (1) timed method. " if g[1] else
-                f"Prediction error based on {METRIC_DISPLAY[g[2]]}. "
+                f"1 minus mean {METRIC_DISPLAY[g[2]]} across datasets. "
             )
             + f"The comparison uses the {TASK_NAME[g[0]]} datasets shared by all timed methods. "
             "Times are medians across folds within each dataset, then across datasets, on a logarithmic axis. "
             + "The total adds the common measured stages within each fold. The inference panel, where shown, "
             "gives the time to score 1,000 test rows. "
             + "Marker shape and colour give the model class. The outlined points and staircase identify the Pareto "
-            "frontier. The green arrow points towards lower error and shorter time. "
+            "frontier. The green arrow points towards lower gap (higher normalized score) and shorter time. "
             "Right-hand panels zoom into the dashed frontier region to separate closely clustered methods.",
         ),
     ))
@@ -548,7 +549,7 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_paired_foundation_gains_(auc|r2)$",
         lambda g: (
             (S_HEAD, _metric_rank(g[1]), 4),
-            f"A dot is one {TASK_NAME[g[0]]} dataset: the foundation model's mean {METRIC_DISPLAY[g[1]]} minus tuned "
+            f"A dot is one {TASK_NAME[g[0]]} dataset: the tabular foundation model's (TFM's) mean {METRIC_DISPLAY[g[1]]} minus tuned "
             "CatBoost's over five matched folds; the diamond is the median over datasets and rows are sorted by it. "
             "Wins count datasets with a strictly positive gain out of those with all five matched folds.",
         ),
@@ -598,7 +599,7 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_selected_calibration_summary$",
         lambda g: (
             (S_CAL, 0, g[0]),
-            "The three highest-ranked foundation models (mean dataset rank among complete methods), CatBoost and "
+            "The three highest-ranked tabular foundation models (TFMs; mean dataset rank among complete methods), CatBoost and "
             "the regression baseline, each in its own colour, on the same datasets. Left: dataset-level observed "
             "(solid) and mean predicted (hatched) values; each point is one dataset. Right: observed minus predicted "
             "per dataset, so positive values indicate underprediction and negative values overprediction.",
@@ -946,14 +947,71 @@ def generate_captions(
     experiments: Optional[Sequence[str]] = None,
     dry_run: bool = False,
 ) -> List[Path]:
-    """Write a single root-level ``output/CAPTIONS.md`` file."""
+    """Write a single consolidated ``CAPTIONS.md`` file.
+
+    When ``figures_root`` is the ``output`` root and ``output/figures/`` exists,
+    figures are scanned beneath ``output/figures/<group>/<notebook>/`` and
+    ``CAPTIONS.md`` is written to ``output/figures/CAPTIONS.md``.
+    """
     figures_root = Path(figures_root)
     exps = {e.lower() for e in experiments} if experiments else None
 
-    template_layout = figures_root.name == "output"
-
     from src.utils.paths import writable_results
     writable_results(figures_root)
+
+    grouped_root = figures_root / "figures" if figures_root.name == "output" and (figures_root / "figures").is_dir() else None
+    if grouped_root is not None:
+        # Clean up any legacy CAPTIONS.md at output/CAPTIONS.md or inside subfolders.
+        for stale in [figures_root / "CAPTIONS.md", *grouped_root.rglob("CAPTIONS.md")]:
+            if stale.exists() and stale.parent != grouped_root and not dry_run:
+                stale.unlink()
+
+        def _grouped_section(title: str, d: Path) -> List[str]:
+            stems = _ordered_stems(d)
+            if not stems:
+                return []
+            out = [f"## {title}\n"]
+            rel_prefix = d.relative_to(grouped_root).as_posix()
+            entries = []
+            for stem in stems:
+                label_stem = f"{rel_prefix}/{stem}"
+                caption = latex_caption_block(stem, label_stem=label_stem)
+                entries.append({"file": stem + ".pdf", "caption": caption})
+                out.append(
+                    f"**`{stem}.pdf`**\n```latex\n"
+                    f"{caption}\n```\n"
+                )
+            if not dry_run:
+                (d / "_figures.json").write_text(json.dumps(entries, indent=2), encoding="utf8")
+            return out
+
+        body: List[str] = []
+        for group_dir in sorted(p for p in grouped_root.iterdir() if p.is_dir()):
+            group_name = group_dir.name
+            if exps and group_name.lower() not in exps:
+                continue
+            for nb_dir in sorted(p for p in group_dir.rglob("*") if p.is_dir() and any(p.glob("*.pdf"))):
+                rel = nb_dir.relative_to(grouped_root).as_posix()
+                body += _grouped_section(rel, nb_dir)
+            if any(group_dir.glob("*.pdf")):
+                body += _grouped_section(group_name, group_dir)
+
+        if not body:
+            return []
+        header = (
+            "<!-- Auto-generated by src/utils/generate_captions.py -- do not edit by hand. -->\n\n"
+            "# Figure captions\n\n"
+            "LaTeX-ready caption snippets for generated figures, grouped by notebook folder (`general/` and `paper/`). "
+            "Each block belongs to the PDF named above it.\n"
+        )
+        out = grouped_root / "CAPTIONS.md"
+        if not dry_run:
+            grouped_root.mkdir(parents=True, exist_ok=True)
+            out.write_text(header + "\n" + "\n".join(body).rstrip() + "\n", encoding="utf-8")
+        return [out]
+
+    template_layout = figures_root.name == "output"
+
     stale_paths = figures_root.glob("*/figures/**/CAPTIONS.md") if template_layout else figures_root.rglob("CAPTIONS.md")
     for stale in stale_paths:
         if stale.parent != figures_root and not dry_run:

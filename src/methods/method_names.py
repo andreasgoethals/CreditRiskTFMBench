@@ -68,7 +68,7 @@ def display_name(method) -> str:
 # those figures answer. Foundation models keep their crimson NAME on the tick
 # axis, so the two codes complement rather than compete.
 
-FOUNDATION = "Foundation model"
+FOUNDATION = "TFM"
 BOOSTING = "Gradient boosting"
 DEEP = "Deep tabular"
 CLASSICAL = "Classical ML"

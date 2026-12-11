@@ -1080,6 +1080,8 @@ def selected_method_calibration_summary(
     task: str,
     methods: Optional[Sequence[str]] = None,
     task_name: Optional[str] = None,
+    figsize: Optional[Tuple[float, float]] = None,
+    paper: bool = False,
     out_dir: Optional[Path] = None,
 ) -> Optional[Path]:
     """Two-panel calibration DISTRIBUTION summary for the compared methods.
@@ -1111,8 +1113,131 @@ def selected_method_calibration_summary(
         return None
     task_name = task_name or task.upper()
     method_colors = _sweep_colors(present)
+
+    if paper:
+        from matplotlib.colors import to_rgba
+        from matplotlib.transforms import blended_transform_factory
+
+        # Compact A4 paper layout: shared horizontal y-axis so model names
+        # appear ONCE (unrotated) and the single Observed distribution is shown
+        # once as a top reference row rather than repeated beside every model.
+        obs_series = (
+            work.groupby("dataset")["observed_mean"].first().to_numpy(dtype=float) * 100.0
+        )
+        n_rows = 1 + len(present)
+        y_pos = np.arange(n_rows, dtype=float)
+        row_labels = ["Observed", *present]
+
+        fig, (ax_l, ax_r) = plt.subplots(
+            1, 2, sharey=True,
+            figsize=figsize or (6.8, 2.55),
+            gridspec_kw={"width_ratios": [1.05, 1.0], "wspace": 0.08},
+        )
+        dot_s = 13.0 if len(obs_series) >= 10 else 18.0
+        jitter_lim = 0.14
+
+        # ---- left: Observed (row 0) + predicted dataset-level means -------
+        obs_median = float(np.median(obs_series))
+        ax_l.axvline(obs_median, color="#7a828e", lw=0.85, ls=":", zorder=1)
+        left_dists = [obs_series] + [
+            100.0 * work.loc[work["method"].eq(m), "predicted_mean"].to_numpy(dtype=float)
+            for m in present
+        ]
+        bp_l = ax_l.boxplot(
+            left_dists, positions=y_pos, vert=False, widths=0.52,
+            patch_artist=True, showfliers=False,
+            medianprops={"color": "#111111", "linewidth": 1.15},
+            whiskerprops={"color": "#444444", "linewidth": 0.85},
+            capprops={"color": "#444444", "linewidth": 0.85},
+        )
+        for idx, patch in enumerate(bp_l["boxes"]):
+            if idx == 0:
+                patch.set_facecolor("#d4d8de")
+                patch.set_edgecolor("#333333")
+                patch.set_linewidth(0.95)
+            else:
+                col = method_colors[present[idx - 1]]
+                patch.set_facecolor(to_rgba(col, 0.28))
+                patch.set_edgecolor(col)
+                patch.set_linewidth(0.95)
+        for idx, vals in enumerate(left_dists):
+            order = np.argsort(vals)
+            offsets = np.linspace(-jitter_lim, jitter_lim, len(vals)) if len(vals) > 1 else np.zeros(1)
+            col = "#4a5058" if idx == 0 else method_colors[present[idx - 1]]
+            ax_l.scatter(
+                vals[order], idx + offsets, s=dot_s,
+                color=col, edgecolor="white", linewidth=0.35, alpha=0.88, zorder=3,
+            )
+        ax_l.set_title("Dataset-level means", fontsize=9.0, fontweight="bold", pad=5)
+        ax_l.set_xlabel(
+            "Default rate (%)" if task == "pd" else "Mean LGD (%)",
+            fontsize=8.2, fontweight="bold",
+        )
+
+        # ---- right: signed bias (observed - predicted) for each model -----
+        ax_r.plot([0.0, 0.0], [0.5, n_rows - 0.45], color="#444444", lw=0.95, ls="--", zorder=1)
+        bias_dists = [
+            100.0 * work.loc[work["method"].eq(m), "calibration_bias"].to_numpy(dtype=float)
+            for m in present
+        ]
+        bp_r = ax_r.boxplot(
+            bias_dists, positions=y_pos[1:], vert=False, widths=0.52,
+            patch_artist=True, showfliers=False,
+            medianprops={"color": "#111111", "linewidth": 1.15},
+            whiskerprops={"color": "#444444", "linewidth": 0.85},
+            capprops={"color": "#444444", "linewidth": 0.85},
+        )
+        for idx, patch in enumerate(bp_r["boxes"]):
+            col = method_colors[present[idx]]
+            patch.set_facecolor(to_rgba(col, 0.28))
+            patch.set_edgecolor(col)
+            patch.set_linewidth(0.95)
+        for idx, vals in enumerate(bias_dists):
+            order = np.argsort(vals)
+            offsets = np.linspace(-jitter_lim, jitter_lim, len(vals)) if len(vals) > 1 else np.zeros(1)
+            col = method_colors[present[idx]]
+            ax_r.scatter(
+                vals[order], (idx + 1) + offsets, s=dot_s,
+                color=col, edgecolor="white", linewidth=0.35, alpha=0.88, zorder=3,
+            )
+        # Put directional cue cleanly inside the empty top (Observed) row.
+        cue_tf = blended_transform_factory(ax_r.transAxes, ax_r.transData)
+        ax_r.text(
+            0.5, 0.0, "← overprediction   |   underprediction →",
+            transform=cue_tf, ha="center", va="center",
+            fontsize=7.4, color="#4f5660", style="italic",
+        )
+        ax_r.set_title("Signed prediction bias", fontsize=9.0, fontweight="bold", pad=5)
+        ax_r.set_xlabel("Observed − predicted (pp)", fontsize=8.2, fontweight="bold")
+
+        # ---- shared styling across both merged panels ---------------------
+        for ax in (ax_l, ax_r):
+            ax.axhline(0.5, color="#c8cdd4", lw=0.8, zorder=1)
+            ax.axhspan(-0.5, 0.5, color="#f5f6f8", zorder=0)
+            ax.set_axisbelow(True)
+            ax.grid(True, axis="x", color="#e6e6e6", lw=0.6)
+            ax.grid(False, axis="y")
+            ax.spines[["top", "right"]].set_visible(False)
+            ax.tick_params(axis="x", labelsize=7.8)
+        ax_l.set_yticks(y_pos)
+        ax_l.set_yticklabels(row_labels)
+        ax_l.tick_params(axis="y", labelsize=8.2, length=0)
+        ax_l.set_ylim(n_rows - 0.45, -0.55)
+        _color_foundation_ticks(ax_l, axis="y")
+        ax_l.get_yticklabels()[0].set_fontweight("bold")
+        ax_l.get_yticklabels()[0].set_color("#222222")
+        ax_r.tick_params(axis="y", left=False, labelleft=False)
+        ax_r.spines["left"].set_color("#c8cdd4")
+
+        fig.suptitle(
+            f"{task_name} · Observed and predicted {'default rates' if task == 'pd' else 'LGD'} across datasets",
+            fontsize=9.8, fontweight="bold", y=0.97, va="top",
+        )
+        fig.subplots_adjust(left=0.145, right=0.99, bottom=0.17, top=0.79, wspace=0.07)
+        return _save(fig, out_dir, f"{task}_selected_calibration_summary")
+
     x = np.arange(len(present), dtype=float)
-    fig, axes = plt.subplots(1, 2, figsize=FIG_WIDE)
+    fig, axes = plt.subplots(1, 2, figsize=figsize or FIG_WIDE)
 
     # ---- left: dataset-level observed vs predicted distributions ----------
     ax = axes[0]
@@ -1184,7 +1309,7 @@ def selected_method_calibration_summary(
         )
     ax.axhline(0.0, color="0.35", lw=1.2, ls="--")
     ax.set_title("Signed prediction bias", fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel("Observed − predicted (percentage points)", fontsize=LABEL_FS, fontweight="bold")
+    ax.set_ylabel("Observed − predicted\n(percentage points)", fontsize=LABEL_FS, fontweight="bold")
     ax.set_xlabel("Negative: overprediction     ·     Positive: underprediction",
                   fontsize=NOTE_FS, labelpad=12)
 
@@ -3139,8 +3264,10 @@ def _duration_axis(ax, axis="x", *, dense: bool = False):
 def _frontier_zoom_box(
     frame: pd.DataFrame,
     logarithmic: bool,
+    *,
+    maximize: bool = True,
 ) -> tuple[float, float, float, float, pd.Series] | None:
-    """Detect a crowded low-error cluster near the Pareto frontier for a zoomed panel.
+    """Detect a crowded near-optimal cluster near the Pareto frontier for a zoomed panel.
 
     Returns ``(zx0, zx1, zy0, zy1, in_zoom_mask)`` when a genuine dense cluster
     of at least 6 methods exists alongside at least 3 methods outside it;
@@ -3148,24 +3275,27 @@ def _frontier_zoom_box(
     """
     if not logarithmic or len(frame) < 10:
         return None
-    y_min = float(frame.error.min())
-    y_max = float(frame.error.max())
+    y_min = float(frame.y.min())
+    y_max = float(frame.y.max())
     y_span = y_max - y_min
     if y_span <= 1e-9:
         return None
-    low = frame[frame.error <= y_min + 0.36 * y_span]
-    if len(low) < 6:
+    near_opt = (
+        frame[frame.y >= y_max - 0.36 * y_span] if maximize
+        else frame[frame.y <= y_min + 0.36 * y_span]
+    )
+    if len(near_opt) < 6:
         return None
 
     lx_all = np.log10(frame.time.to_numpy(dtype=float))
     total_log_span = float(lx_all.max() - lx_all.min())
     max_win = min(1.75, max(0.85, 0.48 * total_log_span))
 
-    best_idx = frame.error.idxmin()
+    best_idx = frame.y.idxmax() if maximize else frame.y.idxmin()
     best_lx = float(np.log10(frame.loc[best_idx, "time"]))
 
-    low_sorted = low.sort_values("time")
-    lxs = np.log10(low_sorted.time.to_numpy(dtype=float))
+    near_sorted = near_opt.sort_values("time")
+    lxs = np.log10(near_sorted.time.to_numpy(dtype=float))
     best_pair = None
     best_key = (-1, float("inf"))
     for i in range(len(lxs)):
@@ -3183,9 +3313,9 @@ def _frontier_zoom_box(
     if best_pair is None:
         return None
 
-    sub = low_sorted.iloc[best_pair[0] : best_pair[1] + 1]
+    sub = near_sorted.iloc[best_pair[0] : best_pair[1] + 1]
     tx0, tx1 = float(sub.time.min()), float(sub.time.max())
-    ty0, ty1 = float(sub.error.min()), float(sub.error.max())
+    ty0, ty1 = float(sub.y.min()), float(sub.y.max())
     lx_span = max(float(np.log10(tx1 / tx0)) if tx1 > tx0 else 0.35, 0.35)
     ly_span = max(ty1 - ty0, 0.04)
 
@@ -3196,14 +3326,14 @@ def _frontier_zoom_box(
 
     in_zoom = (
         (frame.time >= zx0) & (frame.time <= zx1)
-        & (frame.error >= zy0) & (frame.error <= zy1)
+        & (frame.y >= zy0) & (frame.y <= zy1)
     )
     if in_zoom.sum() < 6 or (~in_zoom).sum() < 3:
         return None
     # Re-pad around every included point so no marker ever sits on a zoomed spine.
     zsub = frame.loc[in_zoom]
     fx0, fx1 = float(zsub.time.min()), float(zsub.time.max())
-    fy0, fy1 = float(zsub.error.min()), float(zsub.error.max())
+    fy0, fy1 = float(zsub.y.min()), float(zsub.y.max())
     flx = max(float(np.log10(fx1 / fx0)) if fx1 > fx0 else 0.35, 0.35)
     fly = max(fy1 - fy0, 0.04)
     zx0 = min(zx0, fx0 / 10 ** (0.10 * flx))
@@ -3224,16 +3354,18 @@ def runtime_performance_scatter(
     hpo_methods: Optional[Sequence[str]] = None,
     n_trials: int = 1,
     normalized_scores: Optional[pd.DataFrame] = None,
+    include_inference: bool = True,
 ) -> Optional[Path]:
-    """Error against compute on matched datasets, with the Pareto frontier.
+    """Predictive quality against compute on matched datasets, with the Pareto frontier.
 
     The panels show total time per fold and prediction time per 1,000 test rows
     when available. Times are medians across folds within each dataset, then
-    across datasets. Normalized error is one minus the normalized score. The
-    staircase joins the methods for which neither error nor time can be reduced
-    without increasing the other. When a dense low-error cluster exists near the
-    frontier, a paired zoomed panel on the right magnifies that region so every
-    model name remains legible without crossing leader lines.
+    across datasets. When ``normalized_scores`` is supplied, the vertical axis
+    shows the mean per-dataset normalized score (0 = worst, 1 = best); otherwise
+    it shows the mean raw metric. The staircase joins the methods on the Pareto
+    frontier. When a dense near-optimal cluster exists near the frontier, a
+    paired zoomed panel on the right magnifies that region so every model name
+    remains legible without crossing leader lines.
     """
     from matplotlib.lines import Line2D
     from matplotlib.patches import Rectangle
@@ -3249,7 +3381,7 @@ def runtime_performance_scatter(
                       score=df[_resolve_mean_column(df, metric)]).copy()
     phase_label = "search + fit + validation + test" if VALIDATION_PHASE in phase_order else "search + fit + test"
     cost_axes = [("total_seconds", f"Median total time per fold ({phase_label})", "Measured time per evaluation fold")]
-    if "seconds_per_1000" in timed:
+    if include_inference and "seconds_per_1000" in timed:
         timed["seconds_per_1000"] = timed.seconds_per_1000.where(phases.predict_time.notna())
         cost_axes.append(("seconds_per_1000", "Median prediction time per 1,000 test rows",
                           "Cost of scoring new borrowers" if task_name.upper().startswith("PD")
@@ -3268,13 +3400,14 @@ def runtime_performance_scatter(
     if scores.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     costs = cells[cols].median().loc[pd.IndexSlice[scores.index, :], :].groupby("method").median()
-    errors = scores.mean()
+    y_values = scores.mean()
+    maximize = False
     ylabel = f"Mean {pm}"
     if normalized:
-        errors = 1 - errors
-        ylabel = f"Mean normalized error ({pm})"
+        y_values = 1.0 - y_values
+        ylabel = f"1 − mean normalized {pm}"
     elif higher_is_better:
-        errors = 1 - errors
+        y_values = 1.0 - y_values
         ylabel = f"1 − mean {pm}"
     markers = {FOUNDATION: "o", BOOSTING: "s", DEEP: "D", "Classical ML": "^"}
     frontier_colour = "#3a3a3a"
@@ -3282,12 +3415,15 @@ def runtime_performance_scatter(
     # Pre-compute frames and detect whether any row benefits from a zoomed frontier panel.
     row_specs = []
     for column, xlabel, title in cost_axes:
-        frame = pd.concat([costs[column].rename("time"), errors.rename("error")], axis=1).dropna()
-        ordered = frame.sort_values(["time", "error"])
+        frame = pd.concat([costs[column].rename("time"), y_values.rename("y")], axis=1).dropna()
+        ordered = frame.sort_values(["time", "y"], ascending=[True, not maximize])
         best_at_price = ordered.drop_duplicates("time")
-        front = best_at_price[best_at_price.error.lt(best_at_price.error.cummin().shift(fill_value=np.inf))]
+        if maximize:
+            front = best_at_price[best_at_price.y.gt(best_at_price.y.cummax().shift(fill_value=-np.inf))]
+        else:
+            front = best_at_price[best_at_price.y.lt(best_at_price.y.cummin().shift(fill_value=np.inf))]
         logarithmic = bool(frame.time.gt(0).all())
-        zoom = _frontier_zoom_box(frame, logarithmic)
+        zoom = _frontier_zoom_box(frame, logarithmic, maximize=maximize)
         row_specs.append((column, xlabel, title, frame, front, logarithmic, zoom))
 
     has_zoom = any(spec[6] is not None for spec in row_specs)
@@ -3312,11 +3448,15 @@ def runtime_performance_scatter(
         span = np.log10(x_hi / x_lo) if logarithmic and x_hi > x_lo else 1.0
         if logarithmic:
             ax.set_xlim(x_lo / 10 ** (.12 * span + .15), x_hi * 10 ** (.10 * span + .15))
-        y_lo, y_hi = float(frame.error.min()), float(frame.error.max())
-        ax.set_ylim(y_lo - .14 * (y_hi - y_lo + 1e-9), y_hi + .10 * (y_hi - y_lo + 1e-9))
+        y_lo, y_hi = float(frame.y.min()), float(frame.y.max())
+        y_span = y_hi - y_lo + 1e-9
+        if maximize:
+            ax.set_ylim(y_lo - .10 * y_span, y_hi + .14 * y_span)
+        else:
+            ax.set_ylim(y_lo - .14 * y_span, y_hi + .10 * y_span)
 
         stair_x = np.r_[front.time.to_numpy(dtype=float), ax.get_xlim()[1]]
-        stair_y = np.r_[front.error.to_numpy(dtype=float), float(front.error.iloc[-1])]
+        stair_y = np.r_[front.y.to_numpy(dtype=float), float(front.y.iloc[-1])]
         stair, = ax.step(stair_x, stair_y, where="post", lw=1.35, color=frontier_colour,
                          zorder=2, alpha=.85)
 
@@ -3325,7 +3465,7 @@ def runtime_performance_scatter(
             is_eff = method in efficient
             in_z = bool(zoom is not None and zoom[4].loc[method])
             ax.scatter(
-                row.time, row.error,
+                row.time, row.y,
                 s=(56 if is_eff else 30) if in_z else (72 if is_eff else 42),
                 marker=markers.get(cls, "o"), color=METHOD_CLASS_COLORS[cls],
                 edgecolor="black" if is_eff else "white",
@@ -3345,22 +3485,17 @@ def runtime_performance_scatter(
         ax.set_title(title, fontsize=11.0, fontweight="bold", loc="left")
         ax.tick_params(labelsize=9.0)
 
-        arrow = ax.annotate(
-            "", xy=(0.012, 0.018), xytext=(24, 24),
-            xycoords="axes fraction", textcoords="offset points",
-            arrowprops=dict(arrowstyle="-|>,head_length=0.48,head_width=0.30",
-                            color="#1d7a31", lw=1.9, shrinkA=0, shrinkB=0),
-            zorder=6,
-        )
-        cue = ax.annotate(
-            "Optimal", xy=(0.012, 0.018), xytext=(26, 22),
-            xycoords="axes fraction", textcoords="offset points",
-            ha="left", va="center", fontsize=8.3, fontweight="bold",
-            color="#1b6e2d",
-            bbox=dict(facecolor="white", edgecolor="none", alpha=0.85, pad=1.0),
+        # TabArena-style chunky forest-green arrow pointing lower-left with bold white "Optimal" inside.
+        cue = ax.text(
+            0.030, 0.045, "Optimal",
+            transform=ax.transAxes,
+            ha="left", va="bottom",
+            rotation=45, rotation_mode="anchor",
+            fontsize=7.6, fontweight="bold", color="white",
+            bbox=dict(boxstyle="larrow,pad=0.30", facecolor="#228b22", edgecolor="none"),
             zorder=7,
         )
-        avoid_main = [arrow, cue, stair]
+        avoid_main = [cue, stair]
 
         if zoom is not None:
             zx0, zx1, zy0, zy1, in_zoom = zoom
@@ -3375,9 +3510,12 @@ def runtime_performance_scatter(
             ax.add_patch(rect_fill)
             ax.add_patch(rect_edge)
             badge = ax.annotate(
-                "Zoomed →", xy=(zx1, zy1), xytext=(-2, 4),
+                "Zoomed →",
+                xy=(zx1, zy0) if maximize else (zx1, zy1),
+                xytext=(-2, -4) if maximize else (-2, 4),
                 xycoords="data", textcoords="offset points",
-                ha="right", va="bottom", fontsize=7.6, fontweight="bold",
+                ha="right", va="top" if maximize else "bottom",
+                fontsize=7.6, fontweight="bold",
                 color="#425466", zorder=6,
             )
             avoid_main.extend([rect_edge, badge])
@@ -3396,7 +3534,7 @@ def runtime_performance_scatter(
                 cls = _method_class(method)
                 is_eff = method in efficient
                 ax_z.scatter(
-                    row.time, row.error,
+                    row.time, row.y,
                     s=80 if is_eff else 46,
                     marker=markers.get(cls, "o"), color=METHOD_CLASS_COLORS[cls],
                     edgecolor="black" if is_eff else "white",
@@ -3426,8 +3564,12 @@ def runtime_performance_scatter(
                 grid[r, 1].set_axis_off()
             jobs.append((ax, frame, efficient, avoid_main, 8.3))
 
-    fig.suptitle(f"{task_name} · Prediction error and compute time", fontsize=13.5, fontweight="bold")
-    present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in errors.index)]
+    fig.suptitle(
+        f"{task_name} · Normalized {pm} gap and compute time" if normalized
+        else f"{task_name} · Predictive quality and compute time",
+        fontsize=13.5, fontweight="bold",
+    )
+    present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in y_values.index)]
     handles = [Line2D([], [], ls="", marker=markers.get(c, "o"), ms=7, color=METHOD_CLASS_COLORS[c],
                       markeredgecolor="white", label=c) for c in present]
     handles.append(Line2D([], [], color=frontier_colour, lw=1.35, marker="o", ms=7, mfc="white",
@@ -3438,7 +3580,7 @@ def runtime_performance_scatter(
     for ax_j, frame_j, efficient_j, avoid_j, fs_j in jobs:
         names = list(frame_j.index)
         _place_point_labels(
-            ax_j, frame_j[["time", "error"]].to_numpy(), [_display_name(m) for m in names],
+            ax_j, frame_j[["time", "y"]].to_numpy(), [_display_name(m) for m in names],
             fontsize=fs_j, weights=["bold" if m in efficient_j else "normal" for m in names],
             colors=["#111111" if m in efficient_j else "#4a4a4a" for m in names],
             priority=[m in efficient_j for m in names],
@@ -3669,7 +3811,7 @@ def _foundation_side(df: pd.DataFrame, fnd_method, metric: str):
     per = (df[df["method"].isin(methods)].groupby(["dataset", "method"])[mean_col].mean()
            .unstack("method").reindex(columns=methods).dropna())
     average = per.mean(axis=1).rename(mean_col).reset_index().assign(method=TOP_TFM_KEY)
-    label = f"Top-{len(methods)} foundation models (mean)"
+    label = f"Top-{len(methods)} TFMs (mean)"
     return pd.concat([df, average], ignore_index=True), TOP_TFM_KEY, label
 
 
@@ -3878,7 +4020,7 @@ def plot_paired_foundation_gains(gains: pd.DataFrame, metric: str, *, task: str,
         ax.set_xlim(min(finite.min(), 0) - .05 * reach, max(finite.max(), 0) + .05 * reach)
     ax.text(.0, 1.004, "← CatBoost better", transform=ax.get_xaxis_transform(), ha="right",
             va="bottom", fontsize=8.5, color="#6a6a6a")
-    ax.text(.0, 1.004, "  foundation model better →", transform=ax.get_xaxis_transform(),
+    ax.text(.0, 1.004, "  TFM better →", transform=ax.get_xaxis_transform(),
             ha="left", va="bottom", fontsize=8.5, color="#2b7a3a")
     ax.tick_params(axis="y", length=0, labelsize=9.5)
     ax.tick_params(axis="x", labelsize=9.5)
@@ -3890,7 +4032,7 @@ def plot_paired_foundation_gains(gains: pd.DataFrame, metric: str, *, task: str,
     ax.set_xlabel(f"{pm} difference from tuned CatBoost", fontsize=11)
     handles = [Line2D([], [], ls="", marker="o", ms=5, color=colour, alpha=.6, label="One dataset"),
                Line2D([], [], ls="", marker="D", ms=6, color="black", label="Median over datasets")]
-    ax.set_title(f"{task.upper()} · {pm} gain of each foundation model over CatBoost",
+    ax.set_title(f"{task.upper()} · {pm} gain of each TFM over CatBoost",
                  fontsize=13, fontweight="bold", pad=18)
     fig.tight_layout(rect=(0, .045, 1, 1))
     fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=9)

@@ -105,38 +105,62 @@ def _natural_key(name: str):
             for t in re.split(r"(\d+)", name)]
 
 
+def _notebook_key(path: Path, notebooks_dir: Path = NOTEBOOKS_DIR) -> str:
+    """Stable display/section identifier: ``stem`` at root, ``group/stem`` when nested."""
+    try:
+        rel = path.resolve().relative_to(notebooks_dir.resolve())
+        return rel.with_suffix("").as_posix()
+    except ValueError:
+        return path.stem
+
+
 def discover_notebooks(notebooks_dir: Path = NOTEBOOKS_DIR,
                        *, include_exempt: bool = False) -> List[Path]:
     """All runnable ``.ipynb`` in folder (natural-sort) order. ``Results_Checking``
     IS included (it gets re-run); only the per-method tool is dropped, unless
     ``include_exempt``. Hidden/checkpoint notebooks are ignored."""
-    nbs = [p for p in notebooks_dir.glob("*.ipynb")
+    nbs = [p for p in notebooks_dir.rglob("*.ipynb")
            if ".ipynb_checkpoints" not in p.parts]
     if not include_exempt:
         nbs = [p for p in nbs if p.stem not in RUN_SKIP]
-    return sorted(nbs, key=lambda p: _natural_key(p.name))
+    return sorted(nbs, key=lambda p: _natural_key(_notebook_key(p, notebooks_dir)))
 
 
 def resolve_targets(names: Sequence[str], notebooks_dir: Path = NOTEBOOKS_DIR) -> List[Path]:
-    """Map user-supplied names/stems/paths to notebook paths, preserving folder
-    order. Accepts ``Experiment2.1-PD``, ``Experiment2.1-PD.ipynb`` or a path."""
+    """Map user-supplied names/stems/groups/paths to notebook paths, preserving folder
+    order. Accepts ``Experiment2.1-PD``, ``general/Experiment2.1-PD``, ``paper``,
+    ``Experiment2.1-PD.ipynb`` or a path."""
     if not names:
         return discover_notebooks(notebooks_dir)
-    by_stem = {p.stem: p for p in notebooks_dir.glob("*.ipynb")}
+    all_nbs = [p for p in notebooks_dir.rglob("*.ipynb") if ".ipynb_checkpoints" not in p.parts]
+    by_key = {_notebook_key(p, notebooks_dir): p for p in all_nbs}
+    by_stem: Dict[str, List[Path]] = {}
+    for p in all_nbs:
+        by_stem.setdefault(p.stem, []).append(p)
     chosen: List[Path] = []
     for n in names:
         cand = Path(n)
         if cand.exists() and cand.suffix == ".ipynb":
             chosen.append(cand.resolve())
             continue
-        stem = cand.stem if cand.suffix == ".ipynb" else n
+        norm = str(n).replace("\\", "/").strip("/")
+        if norm.endswith(".ipynb"):
+            norm = norm[:-len(".ipynb")]
+        group_dir = notebooks_dir / norm
+        if group_dir.is_dir():
+            chosen.extend(discover_notebooks(group_dir))
+            continue
+        if norm in by_key:
+            chosen.append(by_key[norm])
+            continue
+        stem = cand.stem if cand.suffix == ".ipynb" else norm
         if stem in by_stem:
-            chosen.append(by_stem[stem])
+            chosen.extend(by_stem[stem])
         else:
-            raise SystemExit(f"Unknown notebook: {n!r}. Known: {sorted(by_stem)}")
+            raise SystemExit(f"Unknown notebook: {n!r}. Known: {sorted(by_key)}")
     # de-dup, keep folder order
     uniq = {p.resolve(): p for p in chosen}
-    return sorted(uniq.values(), key=lambda p: _natural_key(p.name))
+    return sorted(uniq.values(), key=lambda p: _natural_key(_notebook_key(p, notebooks_dir)))
 
 
 # ============================================================================
@@ -530,12 +554,24 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
     # observable difference.
     destination = nb_path
     evidence = None
-    if nb_path.parent.resolve() == (PROJECT_ROOT / "notebooks").resolve():
-        experiment = nb_path.stem.split(".")[0].lower()
-        if not update_notebooks:
-            destination = figure_root(PROJECT_ROOT) / experiment / "notebooks" / nb_path.name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-        evidence = figure_root(PROJECT_ROOT) / experiment / "figures" / nb_path.stem
+    nb_root = (PROJECT_ROOT / "notebooks").resolve()
+    try:
+        rel_nb = nb_path.resolve().relative_to(nb_root)
+    except ValueError:
+        rel_nb = None
+    if rel_nb is not None:
+        if len(rel_nb.parts) >= 2:
+            group = rel_nb.parts[0]
+            if not update_notebooks:
+                destination = figure_root(PROJECT_ROOT) / "notebooks" / group / nb_path.name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+            evidence = figure_root(PROJECT_ROOT) / "figures" / group / nb_path.stem
+        else:
+            experiment = nb_path.stem.split(".")[0].lower()
+            if not update_notebooks:
+                destination = figure_root(PROJECT_ROOT) / experiment / "notebooks" / nb_path.name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+            evidence = figure_root(PROJECT_ROOT) / experiment / "figures" / nb_path.stem
     if do_clear and not do_execute:
         if destination != nb_path and not destination.exists():
             shutil.copy2(nb_path, destination)
@@ -560,8 +596,9 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
             report = ({"cells": [final_cell]} if final_cell and
                       "notebook_report(" in "".join(final_cell.get("source", ())) else nb)
             body = harvest_stdout(report, include_results=include_results)
-            block = render_block(nb_path.stem, notebook_title(nb, nb_path.stem),
-                                 nb_path.name, body, stamp)
+            key = _notebook_key(nb_path)
+            block = render_block(key, notebook_title(nb, nb_path.stem),
+                                 key + ".ipynb", body, stamp)
             steps.append(f"{len(body):,} chars")
         elif do_md:
             steps.append("not collected")
@@ -608,11 +645,11 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     # Folder-order list of the notebooks that DO get an All_Results.md section
     # (Results_Checking is run but excluded here, so it isn't collected).
-    included_order = [p.stem for p in discover_notebooks() if p.stem not in NO_COLLECT]
+    included_order = [_notebook_key(p) for p in discover_notebooks() if p.stem not in NO_COLLECT]
     fresh: Dict[str, str] = {}
     ok, failed, cancelled = [], [], []
     n = len(targets)
-    width = max((len(p.stem) for p in targets), default=10)
+    width = max((len(_notebook_key(p)) for p in targets), default=10)
     # Status glyphs degrade to ASCII on a non-UTF-8 console (Windows cp1252)
     # so a tick/cross never raises UnicodeEncodeError mid-run.
     _uni = "utf" in (getattr(sys.stdout, "encoding", "") or "").lower()
@@ -626,20 +663,21 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
             extra_env["CREDITRISKTFMBENCH_SKIP_AUTO_SUMMARIZE"] = "1"
 
     def _kwargs(nb_path: Path) -> dict:
+        key = _notebook_key(nb_path)
         return dict(py=py, do_clear=do_clear, do_execute=do_execute, do_md=do_md,
-                    is_collected=nb_path.stem in included_order, timeout=timeout,
+                    is_collected=key in included_order, timeout=timeout,
                     allow_errors=allow_errors, kernel_name=kernel_name, verbose=verbose,
                     include_results=include_results, stamp=stamp, extra_env=extra_env,
                     update_notebooks=update_notebooks)
 
     def _tag(nb_path: Path) -> str:
-        return "" if nb_path.stem in included_order else " (run-only)"
+        return "" if _notebook_key(nb_path) in included_order else " (run-only)"
 
     t_all = time.perf_counter()
     durations: Dict[str, float] = {}
     if jobs <= 1:
         for i, nb_path in enumerate(targets, 1):
-            stem = nb_path.stem
+            stem = _notebook_key(nb_path)
             print(f"[{i}/{n}] {stem:<{width}}{_tag(nb_path)} ... ",
                   end="\n" if verbose else "", flush=True)
             try:
@@ -673,7 +711,7 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
             done_count = 0
             for fut in as_completed(futs):
                 nb_path = futs[fut]
-                stem = nb_path.stem
+                stem = _notebook_key(nb_path)
                 done_count += 1
                 prefix = f"[{done_count}/{n}] {stem:<{width}}{_tag(nb_path)} ... "
                 try:
@@ -780,7 +818,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("Run order:")
         for p in targets:
             note = "  (run-only, not collected)" if p.stem in NO_COLLECT else ""
-            print(f"  {p.stem}{note}")
+            print(f"  {_notebook_key(p)}{note}")
         print(f"\nNever auto-run: {sorted(RUN_SKIP)}")
         return 0
 

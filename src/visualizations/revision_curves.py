@@ -14,7 +14,7 @@ from src.utils.paths import analysis_results_root, archive_summary_dir
 from src.utils.curve_results import curve_plans, load_revision_scores
 from src.visualizations.experiment_plots import _save, _sweep_colors, ranked_foundation_methods
 
-__all__ = ["curve_plans", "load_revision_scores", "selected_curve_scores", "plot_sampling_design", "plot_performance", "performance_report"]
+__all__ = ["curve_plans", "load_revision_scores", "selected_curve_scores", "plot_sampling_design", "plot_performance", "plot_performance_gaps", "performance_report"]
 
 
 def selected_curve_scores(protocol, task, *, plans, root=None):
@@ -114,7 +114,7 @@ def _normalized_by_dataset(scores):
     return scaled
 
 
-def plot_performance(protocol, task, plans, scores, *, out_dir, view):
+def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=None):
     """Draw only completed settings. Missing measurements interrupt a curve."""
     if view not in ("average", "relative", "datasets", "normalized"):
         raise ValueError(f"Unknown curve view: {view}")
@@ -157,7 +157,7 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view):
         nrow = ncol = 1
         frames, titles = [frame], [""]
     fig, axes = plt.subplots(nrow, ncol, squeeze=False, sharex=panels, sharey=False,
-                             figsize=(2.45*ncol+.55, 2.0*nrow+1.0) if panels else (7.4, 4.3),
+                             figsize=figsize or ((2.45*ncol+.55, 2.0*nrow+1.0) if panels else (7.4, 4.3)),
                              layout="constrained")
     if panels:
         fig.get_layout_engine().set(w_pad=.06, h_pad=.05, wspace=.05)
@@ -211,6 +211,90 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view):
     fig.legend(handles=[legend[m] for m in methods if m in legend], loc="outside lower center",
                ncol=min(5, len(legend)), frameon=False, fontsize=10)
     _save(fig, out_dir, f"{task}_{protocol}_{view}")
+
+
+def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
+    """Plot the performance gap of the leading TFM over CatBoost and the linear baseline.
+
+    Draws two side-by-side panels so the boosting gap and the linear-baseline gap
+    each keep a readable vertical scale even when linear regression degrades
+    severely at very small sample sizes (e.g. LGD at 50 rows).
+    """
+    if scores.empty or not plans:
+        return
+    context = protocol == "fixed_context"
+    metric = "AUC" if task == "pd" else "R²"
+    settings = next(iter(plans.values()))["settings"]
+    datasets = sort_datasets(plans)
+
+    from src.utils.config_reader import get_config_dir
+    import yaml
+
+    config = get_config_dir("Experiment2" if context else "Experiment3")
+    filename = "context.yaml" if context else "training.yaml"
+    design = yaml.safe_load((config / filename).read_text())
+    expected = design[task]["expected_datasets"] if context else design["expected_datasets"]
+    if len(plans) != expected:
+        return
+
+    grouped = scores.groupby(["setting", "method"]).score
+    frame = grouped.mean().where(grouped.count().eq(len(datasets))).unstack().reindex(settings)
+    if frame.dropna(how="all").empty:
+        return
+
+    # Pick the Experiment 1 leading TFM present in the curves (fallback: highest mean score).
+    ranked = [m for m in (ranked_foundation_methods(task) or []) if m in frame.columns]
+    tfms = ranked or [m for m in frame.columns if method_class(m) == FOUNDATION]
+    if not tfms:
+        return
+    leader = tfms[0]
+    linear = "LogReg" if task == "pd" else "LinearRegression"
+    comparators = [m for m in ("catboost", linear) if m in frame.columns]
+    if not comparators:
+        return
+
+    colours = _sweep_colors([leader, *comparators])
+    fig, axes = plt.subplots(
+        1, len(comparators), squeeze=False,
+        figsize=(4.9 * len(comparators) + 0.5, 4.0),
+        layout="constrained",
+    )
+    xlabel = "Labelled training rows (log scale)" if context else "Target default rate in training and testing"
+    for ax, comp in zip(axes.flat, comparators):
+        gap = (frame[leader] - frame[comp]).reindex(settings)
+        ax.axhline(0.0, color="#666666", lw=0.95, ls="--", zorder=1)
+        ax.plot(settings, gap, color=colours[comp], lw=2.0, marker="o", ms=3.5,
+                solid_capstyle="round", zorder=3)
+        ax.fill_between(settings, 0.0, gap, where=gap.ge(0), color=colours[comp], alpha=0.10, zorder=2)
+        ax.fill_between(settings, 0.0, gap, where=gap.lt(0), color="#b2182b", alpha=0.10, zorder=2)
+        _axis(ax, protocol, settings, compact=False)
+        ax.set_xlabel(xlabel, fontsize=10.0)
+        ax.set_ylabel(f"Δ {metric} ({display_name(leader)} − {display_name(comp)})", fontsize=10.0)
+        ax.set_title(f"{display_name(leader)} minus {display_name(comp)}", fontsize=10.8, fontweight="bold", loc="left")
+        ax.tick_params(labelsize=9.5)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(True, which="major", color="#e6e6e6", lw=.6)
+        # Annotate start, peak, and end values so trends are immediately verifiable.
+        valid = gap.dropna()
+        if not valid.empty:
+            key_pts = [valid.index[0], valid.idxmax(), valid.index[-1]]
+            seen = set()
+            for x_val in key_pts:
+                if x_val in seen:
+                    continue
+                seen.add(x_val)
+                y_val = float(valid.loc[x_val])
+                ax.annotate(
+                    f"{y_val:+.3f}", (x_val, y_val),
+                    xytext=(0, 7), textcoords="offset points",
+                    ha="center", va="bottom", fontsize=8.3, fontweight="bold",
+                    color="#222222",
+                    bbox=dict(facecolor="white", edgecolor="none", alpha=0.8, pad=0.8),
+                    zorder=4,
+                )
+    fig.suptitle(f"{task.upper()} · Performance gap of {display_name(leader)} over baselines",
+                 fontweight="bold", fontsize=12.2)
+    return _save(fig, out_dir, f"{task}_{protocol}_gaps")
 
 
 def performance_report(scores, plans):
