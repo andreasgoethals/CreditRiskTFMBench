@@ -129,10 +129,10 @@ def paired_effect_table(matrix: pd.DataFrame, reference: str) -> pd.DataFrame:
     differences = matrix.drop(columns=reference, errors="ignore").sub(baseline, axis=0)
     differences = differences.dropna(axis=1, how="all")
     return pd.DataFrame({
-        "Datasets": differences.count(), "Median gain": differences.median(),
+        "Datasets": differences.count(), "Mean gain": differences.mean(), "Median gain": differences.median(),
         "Wins": differences.gt(0).sum(), "Ties": differences.eq(0).sum(),
         "Losses": differences.lt(0).sum(),
-    }).sort_values("Median gain", ascending=False)
+    }).sort_values("Mean gain", ascending=False)
 
 
 def average_ranks(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> pd.Series:
@@ -406,7 +406,7 @@ def sign_test(a: Sequence[float], b: Sequence[float]) -> dict[str, float]:
 
 
 def paired_portfolio_effect(gains: pd.Series, confidence: float = 0.95) -> pd.Series:
-    """Median paired gain and a distribution-free order-statistic interval across datasets."""
+    """Mean and median paired gains, with a distribution-free interval for the median."""
     values = np.sort(gains.dropna().to_numpy(dtype=float))
     if not len(values) or not np.isfinite(values).all() or not 0 < confidence < 1:
         raise ValueError("Expected finite paired differences and a confidence level between zero and one")
@@ -418,7 +418,7 @@ def paired_portfolio_effect(gains: pd.Series, confidence: float = 0.95) -> pd.Se
     eligible = indices[coverage >= confidence]
     k = int(eligible[-1]) if len(eligible) else 0
     test = sign_test(values, np.zeros(n))
-    return pd.Series({"Datasets": n, "Median difference": np.median(values),
+    return pd.Series({"Datasets": n, "Mean difference": values.mean(), "Median difference": np.median(values),
                       "Median interval, lower": values[k - 1] if k else -np.inf,
                       "Median interval, upper": values[-k] if k else np.inf,
                       "Wins": test["wins"], "Ties": test["ties"], "Losses": test["n"] - test["wins"],
@@ -639,7 +639,7 @@ def percent_of_max(matrix: pd.DataFrame, *, higher_is_better: bool = True,
                    p_threshold: float = 0.95) -> pd.DataFrame:
     """Percentage of maximum performance (NOT PAMA -- see :func:`pama_fold_level`).
 
-    Per dataset, the % of the best method's metric a method achieves, summarized by the median
+    Per dataset, the % of the best method's metric a method achieves, averaged
     over datasets; plus the share of datasets where the method reaches
     ``p_threshold`` (e.g. 95%) of the best ("P95").
     """
@@ -651,7 +651,7 @@ def percent_of_max(matrix: pd.DataFrame, *, higher_is_better: bool = True,
             index=matrix.index, columns=matrix.columns,
         )
     return (pd.DataFrame({
-        "PctOfMax_%": 100 * frac.median(axis=0),
+        "PctOfMax_%": 100 * frac.mean(axis=0),
         f"P{int(p_threshold*100)}_%": 100 * (frac >= p_threshold).mean(axis=0),
     }).sort_values("PctOfMax_%", ascending=False))
 
@@ -1276,7 +1276,8 @@ def _paired_result_line(row, matrix):
     if hasattr(row, "mean_diff"):
         effect = f"mean difference {row.mean_diff:+.4g}"
     else:
-        effect = f"median difference {(matrix[a] - matrix[b]).median():+.4g}"
+        diff = matrix[a] - matrix[b]
+        effect = f"mean difference {diff.mean():+.4g}, median {diff.median():+.4g}"
     return (f"{_display_name(a)} vs {_display_name(b)} "
             f"(first method W/L/T {row.wins}/{row.losses}/{ties}, "
             f"{effect}, Holm p = {row.p_holm:.3g})")

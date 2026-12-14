@@ -115,8 +115,8 @@ def _normalized_by_dataset(scores):
     return scaled
 
 
-def _median_curve(protocol, task, plans, scores):
-    """Take the median of fold means on the complete panel at each setting."""
+def _mean_curve(protocol, task, plans, scores):
+    """Take the mean of fold means on the complete panel at each setting."""
     if scores.empty or not plans:
         return None
     context = protocol == "fixed_context"
@@ -134,19 +134,19 @@ def _median_curve(protocol, task, plans, scores):
 
     panel = scores.pivot(index=["setting", "method"], columns="dataset", values="score")
     panel = panel.reindex(columns=list(plans))
-    return panel.median(axis=1, skipna=False).unstack().reindex(settings)
+    return panel.mean(axis=1, skipna=False).unstack().reindex(settings)
 
 
 def _paired_gap(scores, leader, comparator):
-    """Subtract within each dataset before taking the median across datasets."""
+    """Subtract within each dataset before taking the mean across datasets."""
     values = scores.pivot(index=["setting", "dataset"], columns="method", values="score")
     gaps = values[leader] - values[comparator]
-    return gaps.groupby(level="setting").median()
+    return gaps.groupby(level="setting").mean()
 
 
 def curve_table(protocol, task, plans, scores):
     """Show the absolute curves, including gaps in partial runs."""
-    frame = _median_curve(protocol, task, plans, scores)
+    frame = _mean_curve(protocol, task, plans, scores)
     if frame is None:
         return "The planned dataset panel is incomplete."
     frame = frame.rename(columns=display_name)
@@ -175,7 +175,7 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
         titles = [dataset_name(d) for d in datasets]
     else:
         source = _normalized_by_dataset(scores) if view == "normalized" else scores
-        frame = _median_curve(protocol, task, plans, source)
+        frame = _mean_curve(protocol, task, plans, source)
         if frame is None:
             return
         if view == "relative":
@@ -224,7 +224,7 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
         ax.set_visible(False)
     comparison = {"datasets": f"{metric} on each dataset",
                   "relative": f"{metric} relative to each method’s peak",
-                  "average": f"Median {metric} across datasets",
+                  "average": f"Mean {metric} across datasets",
                   "normalized": f"Normalized {metric} across datasets"}[view]
     fig.suptitle(f"{task.upper()} · {comparison}", fontweight="bold", fontsize=12.5)
     xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and testing"
@@ -234,9 +234,9 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
     bottom = [ax for ax in used if ax.get_subplotspec().is_last_row() or
               ax is used[-1]]
     bottom[len(bottom) // 2].set_xlabel(xlabel, fontsize=10.5)
-    fig.supylabel({"relative": f"Percentage of peak median {metric}",
-                   "normalized": f"Median normalized {metric} (0 = worst, 1 = best per dataset)"}
-                  .get(view, f"Median held-out {metric}" if not panels else f"Held-out {metric}"), fontsize=10.5)
+    fig.supylabel({"relative": f"Percentage of peak mean {metric}",
+                   "normalized": f"Mean normalized {metric} (0 = worst, 1 = best per dataset)"}
+                  .get(view, f"Mean held-out {metric}" if not panels else f"Held-out {metric}"), fontsize=10.5)
     fig.legend(handles=[legend[m] for m in methods if m in legend], loc="outside lower center",
                ncol=min(5, len(legend)), frameon=False, fontsize=10)
     _save(fig, out_dir, f"{task}_{protocol}_{view}")
@@ -254,7 +254,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir, figsize=Non
     context = protocol == "fixed_context"
     metric = "AUC" if task == "pd" else "R²"
     settings = next(iter(plans.values()))["settings"]
-    frame = _median_curve(protocol, task, plans, scores)
+    frame = _mean_curve(protocol, task, plans, scores)
     if frame is None or frame.dropna(how="all").empty:
         return
 
@@ -415,7 +415,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir, figsize=Non
                     ),
                     zorder=6,
                 )
-    fig.suptitle(f"{task.upper()} · Median paired gain of {display_name(leader)} over baselines",
+    fig.suptitle(f"{task.upper()} · Mean paired gain of {display_name(leader)} over baselines",
                  fontweight="bold", fontsize=12.2)
     return _save(fig, out_dir, f"{task}_{protocol}_gaps")
 

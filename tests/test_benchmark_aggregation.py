@@ -46,7 +46,7 @@ def test_total_is_formed_before_reducing_and_missing_times_stay_missing():
     assert pd.isna(timing_summary(panel).loc["catboost", "total"])
 
 
-def test_bars_summary_and_frontier_use_same_dataset_medians(monkeypatch):
+def test_bars_summary_and_frontier_use_mean_scores_and_median_times(monkeypatch):
     panel = _panel()
     recorded = {}
 
@@ -56,12 +56,12 @@ def test_bars_summary_and_frontier_use_same_dataset_medians(monkeypatch):
 
     monkeypatch.setattr(plots, "_save", save)
     plots.metric_bars(panel, "AUC")
-    assert recorded["pd_bar_mean_auc"].axes[0].patches[0].get_height() == pytest.approx(.4)
-    assert "0.4" in plots.pd_summary_text(panel)
+    assert recorded["pd_bar_mean_auc"].axes[0].patches[0].get_height() == pytest.approx(1.4 / 3)
+    assert "0.4667" in plots.pd_summary_text(panel)
     plots.runtime_performance_scatter(panel, "AUC", task_name="PD", include_inference=True)
     fig = recorded["pd_cost_quality_auc"]
     for ax, x in zip(fig.axes, [9., 3.], strict=True):
-        assert any(np.allclose(point, [x, .6]) for c in ax.collections for point in c.get_offsets())
+        assert any(np.allclose(point, [x, 1 - 1.4 / 3]) for c in ax.collections for point in c.get_offsets())
 
 
 def test_calibration_gives_equal_weight_to_unequal_folds(tmp_path):
@@ -75,9 +75,9 @@ def test_calibration_gives_equal_weight_to_unequal_folds(tmp_path):
     assert row.calibration_bias == pytest.approx(.1)
 
 
-def test_paired_curves_subtract_before_median():
+def test_paired_curves_use_mean_of_matched_gains():
     scores = pd.DataFrame({
         "setting": 50, "dataset": list("abcabc"), "method": ["x"] * 3 + ["y"] * 3,
-        "score": [.2, .6, .9, .1, .8, .5],
+        "score": [.2, .6, .9, .1, .8, .2],
     })
-    assert _paired_gap(scores, "x", "y").loc[50] == pytest.approx(.1)
+    assert _paired_gap(scores, "x", "y").loc[50] == pytest.approx(.2)

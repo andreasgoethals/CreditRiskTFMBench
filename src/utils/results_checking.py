@@ -558,7 +558,7 @@ def plot_metric_distributions(audit: Audit, metric: str = "AUC", ax=None):
 
 
 def plot_sweep_curves(audit: Audit, task: str, metric: str = "AUC", ax=None):
-    """Plot each method's median score across available datasets at each sweep value."""
+    """Plot each method's mean score across available datasets at each sweep value."""
     plt, _ = _import_plt()
     df = audit.table
     if df.empty or "sweep_value" not in df.columns or metric not in df.columns:
@@ -569,7 +569,7 @@ def plot_sweep_curves(audit: Audit, task: str, metric: str = "AUC", ax=None):
         return None
     if ax is None:
         _, ax = _p.subplots(figsize=(10, 6))
-    grp = sub.groupby(["base_method", "sweep_value"])[metric].median().reset_index()
+    grp = sub.groupby(["base_method", "sweep_value"])[metric].mean().reset_index()
     for meth, g in grp.groupby("base_method"):
         g = g.sort_values("sweep_value")
         ax.plot(g["sweep_value"], g[metric], marker="o", ms=3, lw=1.8, label=meth)
@@ -577,7 +577,7 @@ def plot_sweep_curves(audit: Audit, task: str, metric: str = "AUC", ax=None):
     ax.set_xlabel(axis)
     ax.set_ylabel(metric)
     ax.set_title(f"{audit.experiment} — {task.upper()} {metric} vs {axis} "
-                 f"(median over datasets)")
+                 f"(mean over datasets)")
     ax.legend(fontsize=9)
     return ax.figure
 

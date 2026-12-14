@@ -257,7 +257,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             f"{METRIC_DISPLAY[g[1]]} for an available dataset and result variant, grouped by method.")),
         (r"^audit_experiment(\d+)_(pd|lgd)_sweep(?:_detail)?$", lambda g: (
             (S_DATA, int(g[0]), 3, g[1]), f"Experiment {g[0]} performance for {TASK_NAME[g[1]]}. "
-            f"Each line shows a method's median {'AUC' if g[1] == 'pd' else '$R^2$'} "
+            f"Each line shows a method's mean {'AUC' if g[1] == 'pd' else '$R^2$'} "
             f"across available datasets at each {'dataset size' if g[0] == '2' else 'minority-class proportion'}.")),
     ])
 
@@ -276,15 +276,15 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
                    "Five-fold means are scaled between the worst (0) and best (1) on each dataset. "
                    + ("Each cell shows one method on one dataset. Blank cells lack five valid folds or a defined score range."
                       if g[1] == "heatmap" else
-                      "Bars show the median across available datasets. Fill indicates model family.")),
+                      "Bars show the mean across available datasets. Fill indicates model family.")),
     ))
     R.append((
         r"^(pd|lgd)_dataset_dots_normalized_(auc|r2)$",
         lambda g: ((S_MATRIX, _metric_rank(g[1]), 4),
                    f"Distribution of normalized {METRIC_DISPLAY[g[1]]} across {TASK_NAME[g[0]]} datasets. "
                    "Each dot is one dataset with five observed fold scores, coloured by model class; zero and one mark the "
-                   "worst and best method on that dataset. The black diamond is the median and the grey band the interquartile "
-                   "range. Rows are sorted by median. Methods missing datasets show the number contributing."),
+                   "worst and best method on that dataset. The black diamond is the mean and the grey band the interquartile "
+                   "range. Rows are sorted by mean. Methods missing datasets show the number contributing."),
     ))
     R.append((
         r"^pd_prevalence_endpoints_auc$",
@@ -295,16 +295,16 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
     R.append((
         r"^(pd|lgd)_sweep_milestones_(auc|r2)$",
         lambda g: ((S_CURVE, 0, _metric_rank(g[1]), 20),
-                   f"Row budget needed to reach 95% of each method's highest observed median {METRIC_DISPLAY[g[1]]}. "
+                   f"Row budget needed to reach 95% of each method's highest observed mean {METRIC_DISPLAY[g[1]]}. "
                    "The open circle marks the first crossing. The filled circle marks the first budget at which the score "
                    "also stays above or at that threshold at every larger measured budget. The line connects the two budgets. "
-                   "Scores are averaged over folds before taking the median across datasets. The row budget applies before splitting."),
+                   "Scores are averaged over folds before taking the mean across datasets. The row budget applies before splitting."),
     ))
     R.append((
         r"^pd_prevalence_precision$",
         lambda g: ((S_CURVE, 1, _metric_rank("ap_adjusted"), -1),
                    "Average precision at each target default rate. Curves average the held-out fold scores within "
-                   "each dataset and take the median across datasets. The dashed line shows the median observed default rate in the "
+                   "each dataset and take the mean across datasets. The dashed line shows the mean observed default rate in the "
                    "test folds, the population reference for a ranking independent of default."),
     ))
     R.extend([
@@ -321,16 +321,16 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             f"{TASK_NAME[g[0]][:1].upper()}{TASK_NAME[g[0]][1:]}. Held-out {'AUC' if g[0] == 'pd' else '$R^2$'} against "
             + ("labelled training rows on a fixed test panel in each fold. " if g[1] == "fixed_context" else
                "target default prevalence in both training and testing, retaining all non-defaults. ")
-            + {"average": "Each point is the median of the planned dataset scores. ",
-               "relative": "Each curve of dataset medians is divided by its own positive peak across the full grid and expressed as a percentage. ",
-               "normalized": "Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the curves show the median scaled score across datasets. ",
+            + {"average": "Each point is the mean of the planned dataset scores. ",
+               "relative": "Each mean curve is divided by its own positive peak across the full grid and expressed as a percentage. ",
+               "normalized": "Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the curves show the mean scaled score across datasets. ",
                "datasets": "Each panel shows the full score range for one dataset. ",
-               "gaps": "Median paired score difference between the leading tabular foundation model (TFM) and CatBoost (left) and the linear baseline (right). Differences are calculated within datasets. Values above zero favour the TFM. "}[g[2]]
+               "gaps": "Mean paired score difference between the leading tabular foundation model (TFM) and CatBoost (left) and the linear baseline (right). Differences are calculated within datasets. Values above zero favour the TFM. "}[g[2]]
             + ("The horizontal axis is logarithmic. " if g[1] == "fixed_context" else "")
             + "Scores are averaged within each fold and then across five folds. Missing settings interrupt the line.")),
     ])
     stat_descriptions = {
-        "effects": "Signed score differences from the named reference. Each coloured point compares the two methods on one dataset. Colour identifies the family in the legend. Diamonds mark median differences. Positive values favour the method on the vertical axis.",
+        "effects": "Signed score differences from the named reference. Each coloured point compares the two methods on one dataset. Colour identifies the family in the legend. Diamonds mark mean differences. Positive values favour the method on the vertical axis.",
         "omnibus": "Omnibus tests on the shared datasets. The primary test uses the Iman–Davenport F approximation to Friedman’s statistic. The chi-square approximation is shown for reference. Aligned ranks and Quade are sensitivity checks. Blue tiles indicate p ≤ 0.05.",
         "holm": "Number of method pairs reaching the 5% threshold before and after Holm adjustment. The primary signed-rank comparison and the paired t-test sensitivity use paired dataset scores. Holm is applied separately to each family of all pairwise tests.",
         "control": "Holm-adjusted p-values for rank comparisons with the selected foundation-model control. Each point represents one competing family representative. The dashed line marks 0.05.",
@@ -399,7 +399,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_MATRIX, _metric_rank(g[1]), _VIEW["heatmap"]),
             _with_foundation_note(
-                f"Five-fold mean {METRIC_DISPLAY[g[1]]} of each method (rows, best median first) on each "
+                f"Five-fold mean {METRIC_DISPLAY[g[1]]} of each method (rows, best mean first) on each "
                 f"{TASK_NAME[g[0]]} dataset (columns). Green indicates better scores and red worse scores. Grey cells have no complete result."
             ),
         ),
@@ -409,7 +409,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_MATRIX, _metric_rank(g[1]), _VIEW["bar_mean"]),
             _with_foundation_note(
-                f"Median {METRIC_DISPLAY[g[1]]} for each method on {TASK_NAME[g[0]]} datasets. "
+                f"Mean {METRIC_DISPLAY[g[1]]} for each method on {TASK_NAME[g[0]]} datasets. "
                 "Each dataset contributes its five-fold mean. Bars run from best to worst and colours identify model families."
             ),
         ),
@@ -462,7 +462,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             (S_HPO, _metric_rank(g[1]), 0),
             _with_foundation_note(
                 f"Change in {METRIC_DISPLAY[g[1]]} after hyperparameter tuning on {TASK_NAME[g[0]]} "
-                "datasets. Bars show median paired improvements across datasets. Positive values favor tuning."
+                "datasets. Bars show mean paired improvements across datasets. Positive values favor tuning."
             ),
         ),
     ))
@@ -524,12 +524,12 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_COSTQ, _metric_rank(g[2]), int(bool(g[1]))),
             (
-                f"1 minus the median normalized {METRIC_DISPLAY[g[2]]}. The gap is zero for the best score "
+                f"1 minus the mean normalized {METRIC_DISPLAY[g[2]]}. The gap is zero for the best score "
                 "and one for the worst score on each dataset. " if g[1] else
-                f"1 minus the median {METRIC_DISPLAY[g[2]]} across datasets. "
+                f"1 minus the mean {METRIC_DISPLAY[g[2]]} across datasets. "
             )
             + f"The comparison uses the {TASK_NAME[g[0]]} datasets shared by all timed methods. "
-            "Scores and times use the median across datasets of fold means. The time axis is logarithmic. "
+            "After averaging folds, we report mean score and median time across datasets. The time axis is logarithmic. "
             + "The total adds the common measured stages within each fold. The inference panel, where shown, "
             "gives the time to score 1,000 test rows. "
             + "Marker shape and colour give the model class. The outlined points and staircase identify the Pareto "
@@ -558,7 +558,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_HEAD, _metric_rank(g[1]), 4),
             f"A dot is one {TASK_NAME[g[0]]} dataset: the tabular foundation model's (TFM's) mean {METRIC_DISPLAY[g[1]]} minus tuned "
-            "CatBoost's over five matched folds; the diamond is the median over datasets and rows are sorted by it. "
+            "CatBoost's over five matched folds; the diamond is the mean over datasets and rows are sorted by it. "
             "Wins count datasets with a strictly positive gain out of those with all five matched folds.",
         ),
     ))
@@ -620,7 +620,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             f"Predictions within each fold are ranked into "
             f"ten equal-count bins; each curve traces one method's mean predicted "
             f"against mean observed "
-            f"{'default rate' if g[0] == 'pd' else 'LGD'} per bin, averaged over folds and summarized by the median across "
+            f"{'default rate' if g[0] == 'pd' else 'LGD'} per bin, averaged over folds and summarized by the mean across "
             f"datasets. The dashed diagonal marks perfect "
             f"calibration: above it the method underpredicts, below it overpredicts.",
         ),
@@ -797,9 +797,9 @@ def _curve_caption(g) -> str:
     learning = g[1] == "learning_curve"
     sweep = "dataset size before splitting" if learning else "target default rate in the sampled dataset"
     notes = [f"{METRIC_DISPLAY[g[2]]} versus {sweep} for {TASK_NAME[g[0]]}. "
-             "Curves average scores over evaluation folds within datasets, then take the median across datasets."]
+             "Curves average scores over evaluation folds within datasets, then take the mean across datasets."]
     if g[3]:
-        notes.append("Each median score is a percentage of that method's largest positive median in the sweep (100%). Negative scores retain their sign.")
+        notes.append("Each mean score is a percentage of that method's largest positive mean in the sweep (100%). Negative scores retain their sign.")
     smooth_variant = _smooth_variant(g[4])
     if smooth_variant:
         notes.append(_SMOOTH_CAPTION.get(smooth_variant, _SMOOTH_CAPTION["standard"]))
@@ -822,7 +822,7 @@ def _curve_combined_caption(g) -> str:
     )
     sweep = "dataset size before splitting" if g[1] == "learning_curve" else "target default rate in the sampled dataset"
     return (f"{METRIC_DISPLAY[g[2]]} versus {sweep} for {TASK_NAME[g[0]]}. "
-            f"Transparent points show pooled score estimates. Each point gives the median of dataset-level fold means. {trend[0].upper() + trend[1:]}")
+            f"Transparent points show pooled score estimates. Each point gives the mean of dataset-level fold means. {trend[0].upper() + trend[1:]}")
 
 
 def _curve_combined_variant_rank(g) -> int:

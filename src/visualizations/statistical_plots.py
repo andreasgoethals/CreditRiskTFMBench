@@ -23,27 +23,27 @@ def paired_differences(scores, reference, metric, task, folder):
     if reference not in scores:
         return
     differences = scores.drop(columns=reference).sub(scores[reference], axis=0).dropna(axis=1, how="all")
-    medians = differences.median().sort_values()
-    if medians.empty:
+    means = differences.mean().sort_values()
+    if means.empty:
         return
-    fig, ax = plt.subplots(figsize=(10, max(4, .31 * len(medians) + 2.2)), layout="constrained")
+    fig, ax = plt.subplots(figsize=(10, max(4, .31 * len(means) + 2.2)), layout="constrained")
     reference_count = scores[reference].count()
-    for y, method in enumerate(medians.index):
+    for y, method in enumerate(means.index):
         values = differences[method].dropna()
         ax.scatter(values, np.full(len(values), y), s=18, alpha=.7, color=method_class_color(method))
-        ax.scatter(medians[method], y, color="#263746", marker="D", s=32)
+        ax.scatter(means[method], y, color="#263746", marker="D", s=32)
         if len(values) < reference_count:
             ax.text(1.01, y, f"n = {len(values)}/{reference_count}", transform=ax.get_yaxis_transform(),
                     va="center", color="0.35", fontsize=9)
     ax.axvline(0, color="0.4", lw=1, ls="--")
-    ax.set_yticks(range(len(medians)), [display_name(m) for m in medians.index])
+    ax.set_yticks(range(len(means)), [display_name(m) for m in means.index])
     ax.set_xlabel(f"Paired difference in {_pretty_metric(metric)} (method minus {display_name(reference)})")
     ax.set_title(f"{task} · Dataset-level differences from {display_name(reference)}")
     ax.grid(axis="y", visible=False)
-    families = {method_class(m) for m in medians.index}
+    families = {method_class(m) for m in means.index}
     handles = [Line2D([], [], linestyle="", marker="o", color=METHOD_CLASS_COLORS[family],
                       label=family) for family in METHOD_CLASS_ORDER if family in families]
-    handles.append(Line2D([], [], linestyle="", marker="D", color="#263746", label="Dataset median"))
+    handles.append(Line2D([], [], linestyle="", marker="D", color="#263746", label="Dataset mean"))
     fig.legend(handles=handles, loc="outside lower center", ncol=min(5, len(handles)),
                frameon=False, fontsize=9)
     return _save(fig, folder, f"{task.lower()}_stat_effects")
