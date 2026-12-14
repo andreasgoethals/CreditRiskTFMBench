@@ -9,8 +9,8 @@ Experiment 0 and 1 store fold metrics alongside predictions, for example::
     output/experiment1/results/pd/0001.gmsc/xgboost__HPO.json
     output/experiment1/results/pd/0001.gmsc/xgboost__HPO.npz
 
-Experiment 2 and 3 pack sweep points inside method JSON files or job-specific
-shards. A point keeps its row-budget or minority-fraction suffix, for example
+The current learning curves use per-fit NPZ files (see src.utils.curve_results).
+The original Experiments 2 and 3 packed points in method JSON files or shards. A point keeps its row-budget or minority-fraction suffix, for example
 ``tabpfn_v3__row20000``. Readers also accept archived result directories
 with the layout ``<base>/<experiment>/<task>/<dataset>/``.
 
@@ -29,7 +29,7 @@ Public API
 * :func:`has_complete_result` -- skip helper for resumable re-runs.
 * :func:`scan_results` -- yield ``(experiment, task, dataset, method, payload)``
   tuples for every result file under a results root.
-* :func:`build_method_name` -- ``(method, sweep_axis, sweep_value)`` -> filename stem.
+* :func:`build_method_name` -- ``(method, sweep)`` -> filename stem.
 * :func:`parse_method_name` -- inverse: split ``"xgboost__row20000"`` into parts.
 """
 
@@ -38,15 +38,16 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Iterator, Mapping
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any
+from zipfile import BadZipFile, ZipFile
+
+import numpy as np
+from filelock import FileLock
 
 from src.utils.paths import experiment_results_dir, writable_results
-from tempfile import TemporaryDirectory
-from zipfile import BadZipFile, ZipFile
-from typing import Any, Dict, Iterator, Mapping, Optional, Tuple
-
-from filelock import FileLock
-import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,7 @@ def _fold_scalars(fold: Mapping[str, Any]) -> dict:
 
 def _result_paths(
     base: Path, experiment: str, task: str, dataset: str, method: str
-) -> Tuple[Path, Path]:
+) -> tuple[Path, Path]:
     out_dir = experiment_results_dir(base, experiment) / task.lower() / dataset
     return out_dir / f"{method}.json", out_dir / f"{method}.npz"
 
@@ -91,7 +92,7 @@ def save_method(
     task: str,
     dataset: str,
     method: str,
-) -> Tuple[Path, Path]:
+) -> tuple[Path, Path]:
     """Persist all folds of one ``(dataset, method)`` in one JSON + one npz.
 
     ``method_results`` is the dict returned by
@@ -107,7 +108,7 @@ def save_method(
     json_path.parent.mkdir(parents=True, exist_ok=True)
 
     # ------ JSON (scalars only) -----------------------------------------
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "experiment": experiment.lower(),
         "task": task.lower(),
         "dataset": dataset,
@@ -120,7 +121,7 @@ def save_method(
     payload["aggregates"] = _aggregate(payload["folds"])
     payload["n_folds"] = len(payload["folds"])
 
-    arrays: Dict[str, np.ndarray] = {}
+    arrays: dict[str, np.ndarray] = {}
     for fold_id, fold in method_results.items():
         for k in _ARRAY_KEYS:
             v = fold.get(k)
@@ -152,19 +153,19 @@ def load_method(
     task: str,
     dataset: str,
     method: str,
-) -> Dict[int, Dict[str, Any]]:
+) -> dict[int, dict[str, Any]]:
     """Inverse of :func:`save_method` -- returns ``{fold_id: fold_dict}``."""
     json_path, npz_path = _result_paths(base, experiment, task, dataset, method)
     if not json_path.exists():
         raise FileNotFoundError(json_path)
 
     payload = json.loads(json_path.read_text())
-    arrays: Dict[str, np.ndarray] = {}
+    arrays: dict[str, np.ndarray] = {}
     if npz_path.exists():
         with np.load(npz_path, allow_pickle=False) as npz:
             arrays = {k: npz[k] for k in npz.files}
 
-    out: Dict[int, Dict[str, Any]] = {}
+    out: dict[int, dict[str, Any]] = {}
     for fold_id_str, fold in payload["folds"].items():
         fold_id = int(fold_id_str)
         fold_dict = _canonical_fold(fold)
@@ -181,7 +182,7 @@ def load_method(
     return out
 
 
-def scan_results(base: Path) -> Iterator[Tuple[str, str, str, str, Dict[str, Any]]]:
+def scan_results(base: Path) -> Iterator[tuple[str, str, str, str, dict[str, Any]]]:
     """Walk every JSON result file and yield ``(experiment, task, dataset, method, payload)``.
 
     Packed files (Experiment 2/3 -- one ``<method>.json`` holding many sweep
@@ -222,13 +223,13 @@ def scan_results(base: Path) -> Iterator[Tuple[str, str, str, str, Dict[str, Any
 #  Helpers
 # ============================================================================
 
-def _aggregate(folds: Mapping[str, Mapping[str, Any]]) -> Dict[str, Dict[str, float]]:
+def _aggregate(folds: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, float]]:
     """Mean / std for every numeric metric across folds."""
     metric_names: set = set()
     for fold in folds.values():
         m = fold.get("metrics") or {}
         metric_names.update(m.keys())
-    out: Dict[str, Dict[str, float]] = {}
+    out: dict[str, dict[str, float]] = {}
     for name in sorted(metric_names):
         values = []
         for fold in folds.values():
@@ -332,7 +333,7 @@ def has_complete_result(
 # generator keeps all of a cell's points in ONE array task, so the
 # read-modify-write below is a safe single writer -- no file lock needed.
 
-def _scalars_payload(method_results: Mapping[int, Mapping[str, Any]]) -> Dict[str, Any]:
+def _scalars_payload(method_results: Mapping[int, Mapping[str, Any]]) -> dict[str, Any]:
     """Build the metrics-only ``{folds, aggregates, n_folds}`` block for a result."""
     folds = {
         str(fid): _fold_scalars(fold)
@@ -341,7 +342,7 @@ def _scalars_payload(method_results: Mapping[int, Mapping[str, Any]]) -> Dict[st
     return {"folds": folds, "aggregates": _aggregate(folds), "n_folds": len(folds)}
 
 
-def _packed_stem(method_base: str, shard: Optional[str]) -> str:
+def _packed_stem(method_base: str, shard: str | None) -> str:
     """Filename stem for a cell's packed file: unsharded, or a per-task shard."""
     return method_base if shard in (None, "") else f"{method_base}__shard_{shard}"
 
@@ -372,7 +373,7 @@ def save_packed_point(
     dataset: str,
     method_base: str,
     point_name: str,
-    shard: Optional[str] = None,
+    shard: str | None = None,
 ) -> Path:
     """Add/overwrite ONE sweep point inside the cell's packed file.
 
@@ -391,7 +392,7 @@ def save_packed_point(
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = out_dir / f"{_packed_stem(method_base, shard)}.json"
 
-    payload: Optional[Dict[str, Any]] = None
+    payload: dict[str, Any] | None = None
     if json_path.exists():
         try:
             payload = json.loads(json_path.read_text())
@@ -507,7 +508,7 @@ def _format_sweep_value(axis: str, value: Any) -> str:
     return f"{axis}{value}"
 
 
-def build_method_name(method: str, sweep: Optional[Mapping[str, Any]] = None) -> str:
+def build_method_name(method: str, sweep: Mapping[str, Any] | None = None) -> str:
     """Compose a filename stem from ``method`` and an optional sweep dict.
 
     Example::
@@ -535,7 +536,7 @@ def build_method_name(method: str, sweep: Optional[Mapping[str, Any]] = None) ->
     return method + _SWEEP_SEPARATOR + _SWEEP_SEPARATOR.join(suffixes)
 
 
-def parse_method_name(filename_stem: str) -> Dict[str, Any]:
+def parse_method_name(filename_stem: str) -> dict[str, Any]:
     """Inverse of :func:`build_method_name`.
 
     Returns ``{"method": <base>, "sweep": {axis: value, ...}}``. Unknown
@@ -543,7 +544,7 @@ def parse_method_name(filename_stem: str) -> Dict[str, Any]:
     """
     parts = filename_stem.split(_SWEEP_SEPARATOR)
     base = parts[0]
-    sweep: Dict[str, Any] = {}
+    sweep: dict[str, Any] = {}
     for piece in parts[1:]:
         if piece == "HPO":
             sweep["HPO"] = True

@@ -1,17 +1,4 @@
-"""Static checks on the notebooks, so a broken cell fails in a second.
-
-A notebook cell that references a name nobody imported only shows up when the
-notebook is actually executed -- four minutes into a 12-notebook run, which then
-cancels everything queued behind it. That happened twice while consolidating the
-notebooks' printed output: once for ``_pd`` and once for ``display_name``, both
-used by a newly added ``preview(...)`` call in notebooks whose setup cell did not
-import them.
-
-pyflakes over the notebook's concatenated cells catches exactly that. Cells run
-in order and share one namespace, so concatenating them is a faithful model of
-the kernel's view -- good enough to spot an undefined name, which is the bug
-class worth guarding.
-"""
+"""Check notebook cells in execution order, including both publication groups."""
 
 from __future__ import annotations
 
@@ -23,10 +10,13 @@ from pathlib import Path
 
 import pytest
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-NOTEBOOKS = sorted((PROJECT_ROOT / "notebooks").glob("*.ipynb"))
+from src.utils.run_notebooks import discover_notebooks
 
-pytestmark = pytest.mark.skipif(not NOTEBOOKS, reason="no notebooks found")
+NOTEBOOKS = discover_notebooks(include_exempt=True)
+
+
+def test_notebook_groups_are_covered():
+    assert {"general", "paper"} <= {path.parent.name for path in NOTEBOOKS}
 
 
 #: Names an IPython kernel injects into the user namespace, so a notebook may
@@ -55,7 +45,7 @@ def _flatten(nb_path: Path) -> str:
     return "\n".join(out) + "\n"
 
 
-@pytest.mark.parametrize("nb_path", NOTEBOOKS, ids=lambda p: p.stem)
+@pytest.mark.parametrize("nb_path", NOTEBOOKS, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_every_code_cell_parses(nb_path: Path):
     """A saved notebook must never contain unparseable Python."""
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
@@ -76,36 +66,18 @@ def _blank_magics(source: str) -> str:
                      for ln in source.splitlines())
 
 
-@pytest.mark.parametrize("nb_path", NOTEBOOKS, ids=lambda p: p.stem)
+@pytest.mark.parametrize("nb_path", NOTEBOOKS, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_no_undefined_names(nb_path: Path, tmp_path: Path):
     """No cell may use a name that no earlier cell imports or defines."""
-    pyflakes = pytest.importorskip("pyflakes", reason="pyflakes not installed")
-    del pyflakes
 
     flat = tmp_path / f"{nb_path.stem}.py"
     flat.write_text(_flatten(nb_path), encoding="utf-8")
     proc = subprocess.run(
-        [sys.executable, "-m", "pyflakes", str(flat)],
+        [sys.executable, "-m", "ruff", "check", "--isolated", "--select", "F821,F823", str(flat)],
         capture_output=True, text=True,
     )
-    undefined = [
-        line for line in (proc.stdout + proc.stderr).splitlines()
-        if "undefined name" in line
-    ]
-    assert not undefined, (
-        f"{nb_path.name} uses names nothing imports or defines:\n  "
-        + "\n  ".join(u.replace(str(flat), nb_path.name) for u in undefined)
-    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
-
-# ---------------------------------------------------------------------------
-#  A report section must deliver what its title promises
-# ---------------------------------------------------------------------------
-#
-# The printed report is what reaches output/All_Results.md, so a section titled
-# "... Bayesian ROPE" that prints no ROPE block makes the paper unauditable. That
-# happened: statistical_report only emitted the block when `focus=` named >= 2
-# methods, and no notebook passed it.
 
 def _report_calls(nb_path: Path) -> str:
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
@@ -113,7 +85,7 @@ def _report_calls(nb_path: Path) -> str:
                      for c in nb.get("cells", []) if c.get("cell_type") == "code")
 
 
-@pytest.mark.parametrize("nb_path", NOTEBOOKS, ids=lambda p: p.stem)
+@pytest.mark.parametrize("nb_path", NOTEBOOKS, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_statistical_sections_pass_what_they_promise(nb_path: Path):
     src = _report_calls(nb_path)
     if "st.bayesian_signed_rank_posterior" in src and "st.statistical_report" not in src:

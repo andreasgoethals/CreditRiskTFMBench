@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import suppress
 
 logger = logging.getLogger(__name__)
 
@@ -115,10 +116,8 @@ def install_sklearn_finite_kwarg_shim() -> bool:
             if module is None or module is skv or module is sku:
                 continue
             if getattr(module, name, None) is fn:
-                try:
+                with suppress(Exception):
                     setattr(module, name, wrapped)
-                except Exception:                # pragma: no cover -- exotic module
-                    pass
         patched = True
 
     if patched:

@@ -1,4 +1,3 @@
-# src/utils/config_reader.py
 """
 Unified YAML configuration loader for CreditRiskTFMBench experiments.
 
@@ -8,20 +7,19 @@ Each experiment under ``config/experimentN/`` defines its settings in YAML:
 * ``methods.yaml``     -- per-task method enable/disable.
 * ``training.yaml`` -- training / HPO parameters.
 
-Experiment 2 (learning curve) and Experiment 3 (class imbalance) additionally
-define their own extra-section schema inside ``training.yaml``. A
-single factory driven by an ``ExperimentSpec`` dataclass loads all of them, so
-adding Experiment 4 is a two-line change.
+The original row sweep remains available for archive readers. The current
+training-size grid lives in experiment2/context.yaml. Experiment 3 inherits
+the PD methods from Experiment 2 and defines its prevalence grid in training.yaml.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 import yaml
-
 
 # --------------------------------------------------------------------------- #
 # Experiment specification
@@ -55,9 +53,9 @@ class ExperimentSpec:
     """
 
     name: str
-    extra_section: Optional[str] = None
-    extra_params: List[str] = field(default_factory=list)
-    validator: Optional[Callable[[Dict[str, Any]], None]] = None
+    extra_section: str | None = None
+    extra_params: list[str] = field(default_factory=list)
+    validator: Callable[[dict[str, Any]], None] | None = None
     datasets_from_row_max: bool = False
     filter_by_minority_max: bool = False
 
@@ -66,7 +64,7 @@ class ExperimentSpec:
 # Per-experiment validators
 # --------------------------------------------------------------------------- #
 
-def _validate_learning_curve(params: Dict[str, Any]) -> None:
+def _validate_learning_curve(params: dict[str, Any]) -> None:
     """Validate the per-task learning_curve block.
 
     Shape::
@@ -118,7 +116,7 @@ def _validate_learning_curve(params: Dict[str, Any]) -> None:
             )
 
 
-def _validate_imbalance(params: Dict[str, Any]) -> None:
+def _validate_imbalance(params: dict[str, Any]) -> None:
     p_min = params["minority_proportion_min"]
     p_max = params["minority_proportion_max"]
     p_step = params["minority_proportion_step"]
@@ -139,7 +137,7 @@ def _validate_imbalance(params: Dict[str, Any]) -> None:
 # Registry of known experiments
 # --------------------------------------------------------------------------- #
 
-_EXPERIMENT_REGISTRY: Dict[str, ExperimentSpec] = {
+_EXPERIMENT_REGISTRY: dict[str, ExperimentSpec] = {
     "Experiment0": ExperimentSpec(name="Experiment0"),
     "Experiment1": ExperimentSpec(name="Experiment1"),
     "Experiment2": ExperimentSpec(
@@ -210,12 +208,12 @@ def get_config_file(experiment_name: str, kind: str) -> Path:
 # Core loader
 # --------------------------------------------------------------------------- #
 
-def _read_yaml(path: Path) -> Dict[str, Any]:
+def _read_yaml(path: Path) -> dict[str, Any]:
     with open(path) as f:
         return yaml.safe_load(f) or {}
 
 
-def _resolve_dataset_block(task: str, block: Any) -> Dict[str, bool]:
+def _resolve_dataset_block(task: str, block: Any) -> dict[str, bool]:
     """Turn a ``dataset_pd`` / ``dataset_lgd`` YAML block into ``{name: True}``.
 
     Two shapes are accepted:
@@ -279,10 +277,10 @@ def _resolve_dataset_block(task: str, block: Any) -> Dict[str, bool]:
 
 
 def _base_config(
-    data_config: Dict[str, Any],
-    method_config: Dict[str, Any],
-    experiment_config: Dict[str, Any],
-) -> Dict[str, Any]:
+    data_config: dict[str, Any],
+    method_config: dict[str, Any],
+    experiment_config: dict[str, Any],
+) -> dict[str, Any]:
     """Shared skeleton for every experiment."""
     return {
         "split": data_config["split"],
@@ -313,7 +311,7 @@ def _base_config(
 
 
 def load_config(experiment_name: str, *, paper_methods: bool = False,
-                revision_preflight: bool | None = None) -> Dict[str, Any]:
+                revision_preflight: bool | None = None) -> dict[str, Any]:
     """
     Load and validate the config for a given experiment.
 

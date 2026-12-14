@@ -6,19 +6,25 @@ from pathlib import Path
 from textwrap import fill
 
 import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
 import numpy as np
 import pandas as pd
 import seaborn as sns
 import yaml
+from matplotlib.colors import LogNorm
 
-from src.data.dataset_names import display_name as dataset_name, sort_key
+from src.data.dataset_names import display_name as dataset_name
+from src.data.dataset_names import sort_key
 from src.methods.method_names import display_name
 from src.utils.paths import PROJECT_ROOT, experiment_results_dir, staging_root
 from src.utils.result_summary import _native_timing
 from src.visualizations.experiment_plots import (
-    VALIDATION_PHASE, _comparison_phases, _duration_axis, _fold_costs, _save,
-    _unmeasured_time_figure, format_duration,
+    VALIDATION_PHASE,
+    _comparison_phases,
+    _duration_axis,
+    _fold_costs,
+    _save,
+    _unmeasured_time_figure,
+    format_duration,
 )
 
 
@@ -105,6 +111,7 @@ def common_cost_panel(panel, metric):
 def inference_cost_heatmap(panel, task_name, out_dir):
     """Median batch prediction time per 1,000 test rows, one cell per method and dataset."""
     from matplotlib.ticker import FixedLocator, FuncFormatter
+
     from src.visualizations.experiment_plots import _color_foundation_ticks
 
     stem = task_name.lower() + "_inference_per_1000"
@@ -211,7 +218,7 @@ def _fmt_seconds(value):
 def cost_phase_bars(panel, task_name, out_dir):
     """Median stage times and median of the within-fold totals."""
     from matplotlib.patches import Patch
-    from matplotlib.ticker import FuncFormatter, LogLocator
+
     from src.visualizations.experiment_plots import _color_foundation_ticks
 
     stem = f"{task_name.lower()}_cost_by_phase"
@@ -240,7 +247,7 @@ def cost_phase_bars(panel, task_name, out_dir):
         end = np.where(np.isfinite(raw) & (raw > 0), raw, floor)
         bars = ax.barh(positions + offset, end - floor, left=floor, height=.57 / (len(phases) - 1),
                        color=PHASE_COLORS[phase], edgecolor="white", linewidth=.3, zorder=2)
-        for y, item, x, method, bar in zip(positions + offset, raw, end, methods, bars):
+        for y, item, x, method, bar in zip(positions + offset, raw, end, methods, bars, strict=False):
             if method in cpu:
                 bar.set_hatch("///")
             label = _fmt_seconds(item) if np.isfinite(item) else "unavailable"
@@ -269,6 +276,7 @@ def cost_phase_bars(panel, task_name, out_dir):
 def cost_composition_bars(panel, task_name, out_dir):
     """Stage shares of pooled wall time, alongside the mean total and fold count."""
     from matplotlib.patches import Patch
+
     from src.visualizations.experiment_plots import _color_foundation_ticks
 
     stem = f"{task_name.lower()}_cost_composition"

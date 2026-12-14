@@ -57,7 +57,7 @@ def test_discover_runs_results_checking_but_not_method_runner(tmp_path):
     assert "Individual_Method_Runner" not in stems
     # ...but Results_Checking is never collected into All_Results.md.
     assert "Results_Checking" in rn.NO_COLLECT and "Individual_Method_Runner" in rn.NO_COLLECT
-    assert rn.RUN_SKIP == {"Individual_Method_Runner"}
+    assert {"Individual_Method_Runner"} == rn.RUN_SKIP
     stems_all = [p.stem for p in rn.discover_notebooks(nbdir, include_exempt=True)]
     assert "Individual_Method_Runner" in stems_all
 

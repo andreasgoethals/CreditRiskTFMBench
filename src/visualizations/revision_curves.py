@@ -5,16 +5,17 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.ticker import FuncFormatter, MaxNLocator, StrMethodFormatter
+from matplotlib.ticker import FuncFormatter, MaxNLocator
 
-from src.data.dataset_names import display_name as dataset_name, sort_datasets
+from src.data.dataset_names import display_name as dataset_name
+from src.data.dataset_names import sort_datasets
 from src.methods.method_names import FOUNDATION, display_name, method_class
 from src.utils.config_reader import load_config
-from src.utils.paths import analysis_results_root, archive_summary_dir
 from src.utils.curve_results import curve_plans, load_revision_scores
+from src.utils.paths import analysis_results_root, archive_summary_dir
 from src.visualizations.experiment_plots import _save, _sweep_colors, ranked_foundation_methods
 
-__all__ = ["curve_plans", "load_revision_scores", "selected_curve_scores", "plot_sampling_design", "plot_performance", "plot_performance_gaps", "performance_report"]
+__all__ = ["curve_plans", "load_revision_scores", "selected_curve_scores", "plot_sampling_design", "plot_performance", "plot_performance_gaps", "performance_report", "curve_table"]
 
 
 def selected_curve_scores(protocol, task, *, plans, root=None):
@@ -61,7 +62,7 @@ def plot_sampling_design(protocol, task, plans, *, out_dir):
         lows, highs = np.array([(c.min(), c.max()) for c in counts]).T
         y = np.arange(len(order))
         ax.barh(y, [c.mean() for c in counts], height=.54, color=blue)
-        for i, (low, high) in enumerate(zip(lows, highs)):
+        for i, (low, high) in enumerate(zip(lows, highs, strict=False)):
             ax.annotate(str(low) if low == high else f"{low}–{high}", (high, i),
                         xytext=(5, 0), textcoords="offset points", va="center", fontsize=10)
         ax.set_yticks(y, [dataset_name(d) for d in order])
@@ -114,6 +115,37 @@ def _normalized_by_dataset(scores):
     return scaled
 
 
+def _mean_curve(protocol, task, plans, scores):
+    """Average over the complete planned dataset panel at each setting."""
+    if scores.empty or not plans:
+        return None
+    context = protocol == "fixed_context"
+    settings = next(iter(plans.values()))["settings"]
+    import yaml
+
+    from src.utils.config_reader import get_config_dir
+
+    config = get_config_dir("Experiment2" if context else "Experiment3")
+    filename = "context.yaml" if context else "training.yaml"
+    design = yaml.safe_load((config / filename).read_text())
+    expected = design[task]["expected_datasets"] if context else design["expected_datasets"]
+    if len(plans) != expected:
+        return None
+
+    grouped = scores.groupby(["setting", "method"]).score
+    return grouped.mean().where(grouped.count().eq(len(plans))).unstack().reindex(settings)
+
+
+def curve_table(protocol, task, plans, scores):
+    """Show the absolute curves, including gaps in partial runs."""
+    frame = _mean_curve(protocol, task, plans, scores)
+    if frame is None:
+        return "The planned dataset panel is incomplete."
+    frame = frame.rename(columns=display_name)
+    frame.index.name = "Training rows" if protocol == "fixed_context" else "Target prevalence"
+    return frame.to_string(float_format="{:.6f}".format, na_rep="—")
+
+
 def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=None):
     """Draw only completed settings. Missing measurements interrupt a curve."""
     if view not in ("average", "relative", "datasets", "normalized"):
@@ -134,19 +166,10 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
                   for d in datasets]
         titles = [dataset_name(d) for d in datasets]
     else:
-        # Compare equally weighted datasets on the same roster at every setting.
-        from src.utils.config_reader import get_config_dir
-        import yaml
-
-        config = get_config_dir("Experiment2" if context else "Experiment3")
-        filename = "context.yaml" if context else "training.yaml"
-        design = yaml.safe_load((config / filename).read_text())
-        expected = design[task]["expected_datasets"] if context else design["expected_datasets"]
-        if len(plans) != expected:
-            return
         source = _normalized_by_dataset(scores) if view == "normalized" else scores
-        grouped = source.groupby(["setting", "method"]).score
-        frame = grouped.mean().where(grouped.count().eq(len(datasets))).unstack().reindex(settings)
+        frame = _mean_curve(protocol, task, plans, source)
+        if frame is None:
+            return
         if view == "relative":
             # A method's own observed maximum is meaningful only on a finished curve.
             frame = frame.dropna(axis=1)
@@ -162,7 +185,7 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
     if panels:
         fig.get_layout_engine().set(w_pad=.06, h_pad=.05, wspace=.05)
     legend = {}
-    for ax, frame, title in zip(axes.flat, frames, titles):
+    for ax, frame, title in zip(axes.flat, frames, titles, strict=False):
         frame = frame.reindex(settings)
         for method in frame.columns:
             if frame[method].notna().any():
@@ -173,16 +196,14 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
             ax.text(.5, .5, "Awaiting fits", ha="center", transform=ax.transAxes, fontsize=9, color=".4")
         _axis(ax, protocol, settings, compact=panels)
         if panels:
-            # Fit each dataset's frame to the full extent of every curve; R² is
-            # floored at zero, so a curve below zero leaves the frame there.
+            # Negative R² is informative for small training samples.
             values = frame.to_numpy(dtype=float)
             if np.isfinite(values).any():
                 low, high = float(np.nanmin(values)), float(np.nanmax(values))
                 pad = .05 * max(high - low, 1e-3)
-                bottom = low - pad
-                if metric == "R²" and bottom < 0:
-                    bottom = 0 if low < 0 else -min(pad, .01)
-                ax.set_ylim(bottom, high + pad)
+                ax.set_ylim(low - pad, high + pad)
+                if low < 0 < high:
+                    ax.axhline(0, color="0.45", lw=.8, ls="--", zorder=1)
             import textwrap
             ax.set_title(textwrap.fill(title, 30), fontsize=9.5, fontweight="bold")
             ax.tick_params(labelsize=8.5)
@@ -225,24 +246,11 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
     context = protocol == "fixed_context"
     metric = "AUC" if task == "pd" else "R²"
     settings = next(iter(plans.values()))["settings"]
-    datasets = sort_datasets(plans)
-
-    from src.utils.config_reader import get_config_dir
-    import yaml
-
-    config = get_config_dir("Experiment2" if context else "Experiment3")
-    filename = "context.yaml" if context else "training.yaml"
-    design = yaml.safe_load((config / filename).read_text())
-    expected = design[task]["expected_datasets"] if context else design["expected_datasets"]
-    if len(plans) != expected:
+    frame = _mean_curve(protocol, task, plans, scores)
+    if frame is None or frame.dropna(how="all").empty:
         return
 
-    grouped = scores.groupby(["setting", "method"]).score
-    frame = grouped.mean().where(grouped.count().eq(len(datasets))).unstack().reindex(settings)
-    if frame.dropna(how="all").empty:
-        return
-
-    # Pick the Experiment 1 leading TFM present in the curves (fallback: highest mean score).
+    # Pick the Experiment 1 leading TFM present in the curves (fallback: first available TFM).
     ranked = [m for m in (ranked_foundation_methods(task) or []) if m in frame.columns]
     tfms = ranked or [m for m in frame.columns if method_class(m) == FOUNDATION]
     if not tfms:
@@ -260,7 +268,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
         layout="constrained",
     )
     xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and testing"
-    for ax, comp in zip(axes.flat, comparators):
+    for ax, comp in zip(axes.flat, comparators, strict=False):
         gap = (frame[leader] - frame[comp]).reindex(settings)
         ax.axhline(0.0, color="#666666", lw=0.95, ls="--", zorder=1)
         ax.plot(settings, gap, color=colours[comp], lw=2.0, marker="o", ms=3.5,
@@ -285,14 +293,14 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
 
             x_first, x_peak, x_last = valid.index[0], valid.idxmax(), valid.index[-1]
 
-            def _x_norm(val):
+            def _x_norm(val, x_first=x_first, x_last=x_last):
                 if context:
                     lo_x, hi_x = math.log10(float(x_first)), math.log10(float(x_last))
                     return (math.log10(float(val)) - lo_x) / max(hi_x - lo_x, 1e-6)
                 lo_x, hi_x = float(x_first), float(x_last)
                 return (float(val) - lo_x) / max(hi_x - lo_x, 1e-6)
 
-            def _y_norm(val):
+            def _y_norm(val, ax=ax):
                 ylo_cur, yhi_cur = ax.get_ylim()
                 return (float(val) - ylo_cur) / max(yhi_cur - ylo_cur, 1e-6)
 

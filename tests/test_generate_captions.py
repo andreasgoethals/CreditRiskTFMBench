@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from src.utils import generate_captions as gc
 from src.utils.generate_captions import (
+    S_FALLBACK,
     caption_for,
     generate_captions,
     latex_caption_block,
-    S_FALLBACK,
 )
 
 # Representative stems from every figure family actually produced.
@@ -211,6 +211,7 @@ def test_saved_figure_refresh_respects_disable_env(tmp_path, monkeypatch):
 
 def test_private_filename_excluded_without_a_public_twin(tmp_path, monkeypatch):
     from types import SimpleNamespace
+
     from src.data import dataset_names
     from src.utils.generate_captions import generate_captions
 

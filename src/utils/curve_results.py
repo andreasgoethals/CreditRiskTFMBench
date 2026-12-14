@@ -14,9 +14,13 @@ from zipfile import BadZipFile
 import numpy as np
 import pandas as pd
 
-from src.utils.paths import PROJECT_ROOT, analysis_results_root, experiment_results_dir, results_root
 from src.utils.file_hash import file_hash
-
+from src.utils.paths import (
+    PROJECT_ROOT,
+    analysis_results_root,
+    experiment_results_dir,
+    results_root,
+)
 
 _PROTOCOLS = {
     "fixed_context": ("experiment2", "context_rows"),
@@ -194,7 +198,7 @@ def curve_observations(protocol, task, *, root=None, methods=None, use_cache=Tru
     if missing:
         with ThreadPoolExecutor(max_workers=_READ_THREADS) as pool:
             parsed = list(pool.map(_parse, missing))
-        for (path, key), row in zip(missing, parsed):
+        for (path, key), row in zip(missing, parsed, strict=False):
             if key is not None:
                 cache[key] = row
             else:
@@ -203,7 +207,7 @@ def curve_observations(protocol, task, *, root=None, methods=None, use_cache=Tru
             _save_cache(cache_path, cache)
 
     rows, unreadable = [], []
-    for path, key in zip(paths, keys):
+    for path, key in zip(paths, keys, strict=False):
         row = cache.get(key if key is not None else ("__unstattable__", path.as_posix()))
         if row is None:
             unreadable.append(path)

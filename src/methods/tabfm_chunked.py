@@ -54,7 +54,7 @@ from __future__ import annotations
 import gc
 import logging
 from dataclasses import replace
-from typing import Any, Dict, Optional
+from typing import Any
 
 import numpy as np
 
@@ -76,7 +76,7 @@ _ANNOUNCED = False
 #: wasted forward attempt that runs until the allocator gives up. Keyed by
 #: feature count because one SLURM slot can run several datasets in one
 #: process; row count only transfers between splits of the same width.
-_OOM_ROWS_BY_WIDTH: Dict[int, int] = {}
+_OOM_ROWS_BY_WIDTH: dict[int, int] = {}
 
 __all__ = [
     "ChunkedTabFMMethod",
@@ -130,7 +130,7 @@ class ChunkedInference:
     ``self.model`` (it calls only ``fit``, ``predict`` and ``predict_proba``).
     """
 
-    def __init__(self, model: Any, chunk_size: Optional[int] = None):
+    def __init__(self, model: Any, chunk_size: int | None = None):
         self._model = model
         self._chunk_size = chunk_size
 
@@ -154,7 +154,7 @@ class ChunkedInference:
     def predict_proba(self, X, *args, **kwargs):
         return self._scored(self._model.predict_proba, X, *args, **kwargs)
 
-    def _in_chunks(self, fn, X, chunk_size: Optional[int], *args, **kwargs):
+    def _in_chunks(self, fn, X, chunk_size: int | None, *args, **kwargs):
         n = len(X)
         if chunk_size is None or chunk_size >= n:
             # Hand the frame over untouched -- no slicing, no copy.

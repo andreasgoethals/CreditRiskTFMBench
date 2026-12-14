@@ -3,7 +3,7 @@
 Every figure is saved with a structured stem such as ``pd_bar_mean_auc`` or
 ``lgd_tabpfn_v3_vs_catboost_scatter_r2``. This tool parses those stems, writes
 short paper-facing captions, and collects them into one
-``output/CAPTIONS.md`` file grouped by notebook. The generated captions are
+``output/figures/CAPTIONS.md`` file grouped by notebook. The generated captions are
 intended to identify the task, observations and comparison even when read
 independently of the corresponding figure.
 
@@ -19,16 +19,16 @@ import logging
 import os
 import re
 import sys
-from functools import lru_cache
+from collections.abc import Callable, Iterable, Sequence
+from functools import cache
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.methods.method_names import display_name  # noqa: E402
 from src.utils.config_reader import get_config_file  # noqa: E402
-from src.utils.paths import figure_root, PROJECT_ROOT  # noqa: E402
+from src.utils.paths import PROJECT_ROOT, figure_root  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -176,8 +176,8 @@ _SINGLE_SPLIT_REWRITES = {
 }
 
 
-@lru_cache(maxsize=None)
-def _cv_splits(experiment_dir: str) -> Optional[int]:
+@cache
+def _cv_splits(experiment_dir: str) -> int | None:
     """``cv_splits`` from the experiment's data configuration.
 
     ``experiment_dir`` is the figure directory's first component (e.g.
@@ -192,7 +192,7 @@ def _cv_splits(experiment_dir: str) -> Optional[int]:
         return None
 
 
-def latex_caption_block(stem: str, label_stem: Optional[str] = None) -> str:
+def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
     """Return a copy-ready LaTeX caption/label block for one figure stem."""
     sort_key, caption = caption_for(stem)
     parts = (label_stem or "").split("/")
@@ -231,9 +231,9 @@ S_DATA, S_MATRIX, S_HPO, S_COMPUTE, S_COSTQ, S_HEAD, S_CAL, S_CURVE, S_PERDS, S_
 _VIEW = {"heatmap": 0, "bar_mean": 1, "box": 2, "rank_matrix": 3, "ranking": 4, "rank_box": 5}
 
 
-def _rules() -> List[Tuple[re.Pattern, Callable]]:
+def _rules() -> list[tuple[re.Pattern, Callable]]:
     M = _METRIC_RE
-    R: List[Tuple[str, Callable]] = []
+    R: list[tuple[str, Callable]] = []
     R.extend([
         (r"^audit_experiment(\d+)_(pd|lgd)_coverage$", lambda g: (
             (S_DATA, int(g[0]), 0, g[1]), f"Experiment {g[0]} result coverage for {TASK_NAME[g[1]]}. "
@@ -316,7 +316,7 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
             + {"average": "Each point gives equal weight to all planned datasets. ",
                "relative": "Each completed curve is divided by its own positive peak across the full grid and expressed as a percentage. ",
                "normalized": "Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the scaled curves are averaged with equal weight. ",
-               "datasets": "Each panel shows one dataset; its vertical axis spans the full range of the curves" + (", truncated at zero. " if g[0] == "lgd" else ". "),
+               "datasets": "Each panel shows the full score range for one dataset. ",
                "gaps": "Signed mean score difference between the leading tabular foundation model (TFM) and CatBoost (left) and the linear baseline (right), with equal weight per dataset; values above zero favour the TFM. "}[g[2]]
             + ("The horizontal axis is logarithmic. " if g[1] == "fixed_context" else "")
             + "Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.")),
@@ -516,8 +516,8 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_COSTQ, _metric_rank(g[2]), int(bool(g[1]))),
             (
-                f"1 minus mean per-dataset normalized {METRIC_DISPLAY[g[2]]}. Each dataset scales from the best "
-                "(0) to the worst (1) timed method. " if g[1] else
+                f"1 minus mean per-dataset normalized {METRIC_DISPLAY[g[2]]}. The gap is zero for the best score "
+                "and one for the worst score on each dataset. " if g[1] else
                 f"1 minus mean {METRIC_DISPLAY[g[2]]} across datasets. "
             )
             + f"The comparison uses the {TASK_NAME[g[0]]} datasets shared by all timed methods. "
@@ -525,8 +525,8 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
             + "The total adds the common measured stages within each fold. The inference panel, where shown, "
             "gives the time to score 1,000 test rows. "
             + "Marker shape and colour give the model class. The outlined points and staircase identify the Pareto "
-            "frontier. The green arrow points towards lower gap (higher normalized score) and shorter time. "
-            "Right-hand panels zoom into the dashed frontier region to separate closely clustered methods.",
+            "frontier. The green arrow indicates higher predictive performance and shorter time. "
+            "Where present, the right panel enlarges the dashed region.",
         ),
     ))
 
@@ -561,7 +561,7 @@ def _rules() -> List[Tuple[re.Pattern, Callable]]:
             f"Available {METRIC_DISPLAY[g[4]]} scores for {TASK_NAME[g[0]]} by "
             + {"size": "dataset size", "imbalance": "minority-class proportion",
                "dataset": "dataset"}[g[1]]
-            + f". Each point is one observed method–dataset score. The comparison of "
+            + ". Each point is one observed method–dataset score. The comparison of "
             + f"{display_name(g[2])} and {display_name(g[3])} awaits matched results.",
         ),
     ))
@@ -777,7 +777,7 @@ _COMBINED_SMOOTH_CAPTION = {
 _SMOOTH_ORDER = {"less": 0, "standard": 1, "more": 2}
 
 
-def _smooth_variant(token: Optional[str]) -> Optional[str]:
+def _smooth_variant(token: str | None) -> str | None:
     if not token:
         return None
     token = token.lstrip("_")
@@ -848,7 +848,7 @@ def _curve_variant_rank(g) -> int:
 _RULES = _rules()
 
 
-def caption_for(stem: str) -> Tuple[Tuple, str]:
+def caption_for(stem: str) -> tuple[tuple, str]:
     """Return ``(sort_key, caption_body)`` for a figure stem (no extension)."""
     for pat, builder in _RULES:
         m = pat.match(stem)
@@ -863,7 +863,7 @@ def caption_for(stem: str) -> Tuple[Tuple, str]:
 # Each chapter mirrors one analysis notebook, in the same order the notebooks
 # appear in notebooks/. The second item is the figure sub-directory that
 # notebook writes to under figures/.
-CHAPTERS: List[Tuple[str, str]] = [
+CHAPTERS: list[tuple[str, str]] = [
     ("Data exploration", "data_exploration"),
     ("Experiment 0 - pilot coverage", "experiment0"),
     ("Experiment 1.1 - PD benchmark", "experiment1/pd"),
@@ -910,7 +910,7 @@ def _contains_private_dataset_name(stem: str) -> bool:
 #: Base stem -> highest page number present on disk, so a paged figure's caption
 #: can say "page 2 of 3" rather than a bare page number. Filled by
 #: :func:`_ordered_stems`, which is the only place that sees the whole directory.
-_PAGE_TOTALS: Dict[str, int] = {}
+_PAGE_TOTALS: dict[str, int] = {}
 
 
 def _register_page_totals(stems: Iterable[str]) -> None:
@@ -922,7 +922,7 @@ def _register_page_totals(stems: Iterable[str]) -> None:
             _PAGE_TOTALS[base] = max(_PAGE_TOTALS.get(base, 0), page)
 
 
-def _page_suffix(base: str, page: Optional[str]) -> str:
+def _page_suffix(base: str, page: str | None) -> str:
     """``", page 2 of 3"`` for a paged figure, ``""`` for a single-page one.
 
     Degrades to ``", page 2"`` if the total is unknown (a caption built before
@@ -934,7 +934,7 @@ def _page_suffix(base: str, page: Optional[str]) -> str:
     return f", page {page} of {total}" if total else f", page {page}"
 
 
-def _ordered_stems(d: Path) -> List[str]:
+def _ordered_stems(d: Path) -> list[str]:
     """The ``.pdf`` stems in directory ``d`` in notebook generation order."""
     pdfs = [f.stem for f in d.glob("*.pdf")]
     _register_page_totals(pdfs)          # so captions can say "page 2 of 3"
@@ -944,9 +944,9 @@ def _ordered_stems(d: Path) -> List[str]:
 
 def generate_captions(
     figures_root: Path,
-    experiments: Optional[Sequence[str]] = None,
+    experiments: Sequence[str] | None = None,
     dry_run: bool = False,
-) -> List[Path]:
+) -> list[Path]:
     """Write a single consolidated ``CAPTIONS.md`` file.
 
     When ``figures_root`` is the ``output`` root and ``output/figures/`` exists,
@@ -966,7 +966,7 @@ def generate_captions(
             if stale.exists() and stale.parent != grouped_root and not dry_run:
                 stale.unlink()
 
-        def _grouped_section(title: str, d: Path) -> List[str]:
+        def _grouped_section(title: str, d: Path) -> list[str]:
             stems = _ordered_stems(d)
             if not stems:
                 return []
@@ -985,7 +985,7 @@ def generate_captions(
                 (d / "_figures.json").write_text(json.dumps(entries, indent=2), encoding="utf8")
             return out
 
-        body: List[str] = []
+        body: list[str] = []
         for group_dir in sorted(p for p in grouped_root.iterdir() if p.is_dir()):
             group_name = group_dir.name
             if exps and group_name.lower() not in exps:
@@ -1023,7 +1023,7 @@ def generate_captions(
             return next((key for key, notebook in _NOTEBOOK_BY_SECTION.items() if notebook == directory.name), "/".join(parts))
         return "/".join(parts)
 
-    def _section(title: str, d: Path) -> List[str]:
+    def _section(title: str, d: Path) -> list[str]:
         stems = _ordered_stems(d)
         if not stems:
             return []
@@ -1042,7 +1042,7 @@ def generate_captions(
             (d / "_figures.json").write_text(json.dumps(entries, indent=2), encoding="utf8")
         return out
 
-    body: List[str] = []
+    body: list[str] = []
     covered = set()
     for title, sub in CHAPTERS:
         if exps and sub.split("/")[0].lower() not in exps:
@@ -1079,8 +1079,8 @@ def generate_captions(
     return [out]
 
 
-def refresh_captions_for_saved_figure(saved_path: Optional[Path]) -> None:
-    """Refresh ``output/CAPTIONS.md`` after a project figure is written.
+def refresh_captions_for_saved_figure(saved_path: Path | None) -> None:
+    """Refresh ``output/figures/CAPTIONS.md`` after a project figure is written.
 
     This is intentionally best-effort: figure saving should never fail because
     the caption sidecar could not be regenerated. ``run_notebooks`` disables
@@ -1100,11 +1100,11 @@ def refresh_captions_for_saved_figure(saved_path: Optional[Path]) -> None:
     try:
         generate_captions(figures_root)
     except Exception as exc:  # noqa: BLE001 -- captions are non-critical sidecars
-        logger.warning("Could not refresh output/CAPTIONS.md after saving %s: %s", saved_path, exc)
+        logger.warning("Could not refresh output/figures/CAPTIONS.md after saving %s: %s", saved_path, exc)
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    from src.utils.paths import figure_root, PROJECT_ROOT
+def main(argv: list[str] | None = None) -> int:
+    from src.utils.paths import PROJECT_ROOT, figure_root
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--figures-root", type=Path, default=figure_root(PROJECT_ROOT))

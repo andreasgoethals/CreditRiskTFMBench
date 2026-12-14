@@ -36,7 +36,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, Optional
 
 from src.methods.method_names import METHOD_VARIANTS
 
@@ -74,7 +73,7 @@ class Profile:
 # Experiment 1 in the original repo. They should be overridden per-experiment
 # if a particular (method, dataset_size) combination needs more time.
 
-_PROFILES: Dict[str, Profile] = {
+_PROFILES: dict[str, Profile] = {
     # ---- Cheap classical baselines ----
     "dummy":           Profile(Tier.FAST, 5,   prefers_gpu=False),
     "LogReg":          Profile(Tier.FAST, 15,  prefers_gpu=False),
@@ -257,7 +256,7 @@ def estimate_point_seconds(
     method: str,
     *,
     n_folds: int = 1,
-    row_limit: Optional[int] = None,
+    row_limit: int | None = None,
     tune: bool = False,
     n_trials: int = 1,
 ) -> int:
@@ -281,7 +280,7 @@ def estimate_point_seconds(
     return max(5, int(base * 1.3) + 30)
 
 
-def methods_by_tier(tier: Tier, *, hardware: Optional[str] = None) -> set:
+def methods_by_tier(tier: Tier, *, hardware: str | None = None) -> set:
     """Return all method names with the given tier (and optional hardware)."""
     names = {m for m, p in _PROFILES.items() if p.tier == tier}
     if hardware == "cpu":

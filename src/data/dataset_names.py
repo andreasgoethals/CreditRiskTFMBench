@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
-from typing import Iterable, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ def is_proprietary(dataset: object) -> bool:
     return False
 
 
-def sort_key(dataset: object) -> Tuple:
+def sort_key(dataset: object) -> tuple:
     """Paper order key: public first (alphabetical), then proprietary."""
     slug = _PUBLIC_PD_ALIASES.get(_alias_key(dataset))
     if slug is not None:
@@ -106,17 +106,17 @@ def sort_key(dataset: object) -> Tuple:
     return (0, str(dataset))          # slug order
 
 
-def sort_datasets(datasets: Iterable[object]) -> List[str]:
+def sort_datasets(datasets: Iterable[object]) -> list[str]:
     """``datasets`` sorted into paper order."""
     return sorted((str(d) for d in datasets), key=sort_key)
 
 
-def display_names(datasets: Sequence[object]) -> List[str]:
+def display_names(datasets: Sequence[object]) -> list[str]:
     """Map a sequence of slugs to display labels (order preserved)."""
     return [display_name(d) for d in datasets]
 
 
-def canonical_slug(dataset: object) -> Optional[str]:
+def canonical_slug(dataset: object) -> str | None:
     """Canonical on-disk slug for any accepted alias, else ``None``."""
     slug = _PUBLIC_PD_ALIASES.get(_alias_key(dataset))
     if slug is not None:
@@ -126,7 +126,7 @@ def canonical_slug(dataset: object) -> Optional[str]:
     return str(dataset)
 
 
-def entries_for_task(task: str) -> List:
+def entries_for_task(task: str) -> list:
     """Registry entries for ``task`` in paper order (empty without the registry)."""
     entries = (entry for entry in registry().values() if entry.task == task.lower())
     return sorted(entries, key=lambda entry: sort_key(entry.slug))
@@ -162,7 +162,7 @@ def format_mapping_table() -> str:
     return "\n".join(lines)
 
 
-def validate_registry(known_slugs: Optional[dict] = None) -> None:
+def validate_registry(known_slugs: dict | None = None) -> None:
     """Validate the registry; a no-op (with a warning) when it is absent."""
     if REGISTRY_AVAILABLE:
         _reg.validate_registry(known_slugs)

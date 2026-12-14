@@ -3,19 +3,20 @@
 import argparse
 import json
 import os
-from pathlib import Path
-
-from src.utils.paths import experiment_results_dir, writable_results
 import shutil
 import tempfile
+from pathlib import Path
 
 import numpy as np
 from filelock import FileLock
+
+from src.utils.paths import experiment_results_dir, writable_results
 
 
 def verify_revision_inputs(root: Path, experiment: str, task: str, dataset: str, config: dict, *, record: bool = True) -> None:
     """Keep resumed revision cells on the same data, split, tuning and runtime."""
     from importlib.metadata import distribution
+
     from src.methods.method_runner import _fold_inputs
     from src.utils.paths import PROJECT_ROOT, find_processed_dir
 

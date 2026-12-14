@@ -10,8 +10,8 @@ from src.visualizations.experiment_plots import (
     _notebook_method_filters,
     bias_comparison_methods,
     champion_methods,
-    ranked_foundation_methods,
     excluded_methods,
+    ranked_foundation_methods,
 )
 
 

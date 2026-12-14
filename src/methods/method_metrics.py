@@ -31,28 +31,28 @@ supersede them.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Mapping, Optional
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
+from scipy import stats
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
     balanced_accuracy_score,
+    explained_variance_score,
     f1_score,
     log_loss,
     matthews_corrcoef,
-    precision_score,
-    recall_score,
-    roc_auc_score,
+    max_error,
     mean_absolute_error,
     mean_squared_error,
     median_absolute_error,
-    max_error,
-    explained_variance_score,
+    precision_score,
     r2_score,
+    recall_score,
+    roc_auc_score,
 )
-from scipy import stats
-
 
 # ============================================================================
 #  Constants
@@ -105,12 +105,12 @@ def ks_statistic(y_true: np.ndarray, y_prob: np.ndarray) -> float:
 
 def calculate_pd_metrics(
     y_true: np.ndarray,
-    y_prob: Optional[np.ndarray],
+    y_prob: np.ndarray | None,
     y_pred: np.ndarray,
     *,
-    threshold: Optional[float] = None,
-    talent_metrics: Optional[Mapping[str, float]] = None,
-) -> Dict[str, float]:
+    threshold: float | None = None,
+    talent_metrics: Mapping[str, float] | None = None,
+) -> dict[str, float]:
     """Compute the full credit-risk PD metric set.
 
     Parameters
@@ -141,7 +141,7 @@ def calculate_pd_metrics(
     y_true = np.asarray(y_true).ravel()
     y_pred = np.asarray(y_pred).ravel()
 
-    pos_proba: Optional[np.ndarray] = None
+    pos_proba: np.ndarray | None = None
     if y_prob is not None:
         y_prob = np.asarray(y_prob)
         if y_prob.ndim == 2 and y_prob.shape[1] == 2:
@@ -149,7 +149,7 @@ def calculate_pd_metrics(
         elif y_prob.ndim == 1:
             pos_proba = y_prob
 
-    metrics: Dict[str, float] = {}
+    metrics: dict[str, float] = {}
 
     # Hard-prediction metrics (already use the tuned threshold from TALENT)
     metrics["Accuracy"] = _safe(accuracy_score, y_true, y_pred)
@@ -214,8 +214,8 @@ def calculate_pd_metrics(
 
 
 def average_precision_deviation(
-    y_true: np.ndarray, pos_proba: Optional[np.ndarray]
-) -> Dict[str, float]:
+    y_true: np.ndarray, pos_proba: np.ndarray | None
+) -> dict[str, float]:
     """Average precision, its random-ranking reference, and the adjusted form.
 
     Returns a dict with ``AP``, ``AP_baseline`` (the positive-class prevalence
@@ -227,7 +227,7 @@ def average_precision_deviation(
     aligns those reference points only; it does not make the metric independent
     of prevalence.
     """
-    out: Dict[str, float] = {
+    out: dict[str, float] = {
         "AP": float("nan"),
         "AP_baseline": float("nan"),
         "AP_minus_baseline": float("nan"),
@@ -259,8 +259,8 @@ def calculate_lgd_metrics(
     y_true: np.ndarray,
     y_pred: np.ndarray,
     *,
-    talent_metrics: Optional[Mapping[str, float]] = None,
-) -> Dict[str, float]:
+    talent_metrics: Mapping[str, float] | None = None,
+) -> dict[str, float]:
     """Compute the full credit-risk LGD metric set.
 
     Predictions are expected to be already clipped to ``[0, 1]``. The
@@ -272,7 +272,7 @@ def calculate_lgd_metrics(
     y_true = np.asarray(y_true).ravel()
     y_pred = np.asarray(y_pred).ravel()
 
-    metrics: Dict[str, float] = {}
+    metrics: dict[str, float] = {}
 
     # Standard regression metrics
     metrics["R2"] = _safe(r2_score, y_true, y_pred)
@@ -315,14 +315,14 @@ def calculate_lgd_metrics(
 #  RunResult bridge -- consume TALENT.run() output directly
 # ============================================================================
 
-def enrich_pd_metrics(run_result: Any, y_true: np.ndarray) -> Dict[str, float]:
+def enrich_pd_metrics(run_result: Any, y_true: np.ndarray) -> dict[str, float]:
     """Build a full PD metric dict from a TALENT ``RunResult`` + ground truth.
 
     Uses ``RunResult.predict_proba`` (already standardized to (N, 2)),
     ``RunResult.predict_labels`` (already produced with the tuned
     threshold), and forwards TALENT's calibration metrics directly.
     """
-    talent_metrics = dict(zip(run_result.metric_names, run_result.metrics))
+    talent_metrics = dict(zip(run_result.metric_names, run_result.metrics, strict=False))
     return calculate_pd_metrics(
         y_true=y_true,
         y_prob=run_result.predict_proba,
@@ -332,7 +332,7 @@ def enrich_pd_metrics(run_result: Any, y_true: np.ndarray) -> Dict[str, float]:
     )
 
 
-def enrich_lgd_metrics(run_result: Any, y_true: np.ndarray) -> Dict[str, float]:
+def enrich_lgd_metrics(run_result: Any, y_true: np.ndarray) -> dict[str, float]:
     """Build a full LGD metric dict from a TALENT ``RunResult`` + ground truth.
 
     Predictions are clipped to ``[0, 1]`` first (LGD targets live in that

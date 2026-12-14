@@ -20,14 +20,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from src.methods import tabfm_chunked
 from src.methods.tabfm_chunked import (
     _MIN_PREDICT_CHUNK,
     ChunkedInference,
     is_cuda_oom,
     is_installed,
 )
-from src.methods import tabfm_chunked
-
 
 # ---------------------------------------------------------------------------
 #  Stubs

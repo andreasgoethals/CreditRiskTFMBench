@@ -45,7 +45,7 @@ def _nested_rows(rows, sizes, labels, rng):
     negatives = rng.choice(rows[~positive], size=neg_counts[-1], replace=False)
     ordered = np.empty(sizes[-1], dtype=rows.dtype)
     start = pos_start = neg_start = 0
-    for stop, pos_stop, neg_stop in zip(sizes, pos_counts, neg_counts):
+    for stop, pos_stop, neg_stop in zip(sizes, pos_counts, neg_counts, strict=False):
         block = ordered[start:stop]
         cut = pos_stop - pos_start
         block[:cut] = positives[pos_start:pos_stop]
@@ -86,7 +86,7 @@ def context_plan(y, task, settings, *, folds, seed, groups=None, sampling_capaci
         test = _nested_rows(held_out, [opts["test_rows"]], labels, test_rng)
         plan[f"test_{fold}"] = np.sort(test)
         for draw in range(1, draws[0] + 1):
-            requested = [size for size, n in zip(sizes, draws) if n >= draw]
+            requested = [size for size, n in zip(sizes, draws, strict=False) if n >= draw]
             rng = np.random.default_rng([seed, fold, draw])
             if task == "lgd" and draw == 1 and sampling_capacity is not None:
                 # A shorter plotted endpoint must preserve every previously drawn prefix.

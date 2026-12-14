@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import List, Optional
 
 # Repo root: <repo>/src/utils/paths.py -> parents[2] == <repo>.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -43,7 +42,7 @@ def project_in_allocation(root: Path) -> Path:
     return current
 
 
-def discover_wice_project() -> Optional[Path]:
+def discover_wice_project() -> Path | None:
     """Find this project's existing directory within the user's wICE allocations."""
     native = os.environ.get("VSC_PROJECT_LUSTRE1")
     if not native:
@@ -103,7 +102,7 @@ def _validate_project_read(path: Path, description: str) -> None:
                          "The selected dataset was not changed; review its storage migration.")
 
 
-def staging_root() -> Optional[Path]:
+def staging_root() -> Path | None:
     """Return the project directory, preserving the exact legacy root override.
 
     Precedence: TABPFN_STAGING_ROOT (exact directory), TABPFN_PROJECT_ROOT
@@ -141,7 +140,7 @@ def staging_root() -> Optional[Path]:
         return None
 
 
-def _ordered_roots(subdir: str) -> List[Path]:
+def _ordered_roots(subdir: str) -> list[Path]:
     """``<repo>/<subdir>`` first, then ``<staging>/<subdir>`` (if it exists)."""
     roots = [PROJECT_ROOT / subdir]
     st = staging_root()
@@ -152,12 +151,12 @@ def _ordered_roots(subdir: str) -> List[Path]:
     return roots
 
 
-def data_roots() -> List[Path]:
+def data_roots() -> list[Path]:
     """All ``data/`` roots in lookup order: repo-local first, then project storage."""
     return _ordered_roots("data")
 
 
-def checkpoint_roots() -> List[Path]:
+def checkpoint_roots() -> list[Path]:
     """All ``checkpoints/`` roots in lookup order: repo-local first, then project storage."""
     return _ordered_roots("checkpoints")
 
@@ -166,7 +165,7 @@ def checkpoint_roots() -> List[Path]:
 #  Dataset resolution (datasets: repo first, then project storage)
 # ============================================================================
 
-def find_processed_dir(task: str, dataset: str) -> Optional[Path]:
+def find_processed_dir(task: str, dataset: str) -> Path | None:
     """Return the processed-dataset directory, repo first then project storage.
 
     A directory counts as "processed" once its ``y.npy`` exists (written last
@@ -201,7 +200,7 @@ def raw_file_for(stem: Path, ext: str) -> Path:
     return stem.parent / (stem.name + ext)
 
 
-def find_raw_path(task: str, dataset: str) -> Optional[Path]:
+def find_raw_path(task: str, dataset: str) -> Path | None:
     """Return the raw dataset path *stem* (no extension) that exists, else ``None``.
 
     Checks repo-local ``data/raw`` first, then project storage, for
@@ -240,12 +239,12 @@ def processed_write_dir(task: str, dataset: str) -> Path:
     return destination
 
 
-def raw_task_dirs(task: str) -> List[Path]:
+def raw_task_dirs(task: str) -> list[Path]:
     """All existing ``data/raw/<task>`` dirs (repo first, then project storage)."""
     return [r / "raw" / task.lower() for r in data_roots()]
 
 
-def processed_task_dirs(task: str) -> List[Path]:
+def processed_task_dirs(task: str) -> list[Path]:
     """All existing ``data/processed/<task>`` dirs (repo first, then project storage)."""
     return [r / "processed" / task.lower() for r in data_roots()]
 
@@ -308,7 +307,7 @@ def analysis_results_root() -> Path:
     return results_root()
 
 
-def _view_output_root(project_root: Optional[Path] = None) -> Path:
+def _view_output_root(project_root: Path | None = None) -> Path:
     """Derived-data root that belongs to the selected result view."""
     selected = os.environ.get("TABPFN_ANALYSIS_ROOT") or os.environ.get("TABPFN_RESULTS_ROOT")
     if selected and (Path(selected) / "revision_sources.json").is_file():
@@ -316,7 +315,7 @@ def _view_output_root(project_root: Optional[Path] = None) -> Path:
     return (project_root or PROJECT_ROOT) / "output"
 
 
-def figure_root(project_root: Optional[Path] = None) -> Path:
+def figure_root(project_root: Path | None = None) -> Path:
     """Root for generated figures, tables and reports.
 
     ``TABPFN_OUTPUT_ROOT`` sends them to an explicit folder (for example the
@@ -329,7 +328,7 @@ def figure_root(project_root: Optional[Path] = None) -> Path:
     return _view_output_root(project_root)
 
 
-def archive_summary_dir(results: Path) -> Optional[Path]:
+def archive_summary_dir(results: Path) -> Path | None:
     """Keep regenerated archive tables separate from the submitted summaries."""
     source = results.resolve()
     if source.name == "results" and source.parent.name == "archive":

@@ -1,4 +1,3 @@
-# src/data/preprocessing.py
 """
 Preprocess and cache TALENT-compatible datasets.
 
@@ -21,13 +20,15 @@ after splitting in data_feeder.py to prevent data leakage.
 """
 
 from __future__ import annotations
+
 import json
 import logging
 import os
 from pathlib import Path
-from typing import Tuple, Optional
+
 import numpy as np
 import pandas as pd
+
 from src.utils.paths import find_processed_dir, processed_write_dir
 
 try:
@@ -50,7 +51,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PROC_DIR = PROJECT_ROOT / "data" / "processed"
 
 
-def _load_or_preprocess(task: str, dataset: str) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], np.ndarray, dict]:
+def _load_or_preprocess(task: str, dataset: str) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray, dict]:
     """
     Load cached dataset if available; otherwise preprocess raw data and cache it.
 

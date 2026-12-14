@@ -43,7 +43,7 @@ def test_nested_and_monotone():
         assert abs(achieved - t) < 0.01
 
     # each lower target keeps a STRICT SUBSET of the next-higher target
-    for hi, lo in zip(kept_sets, kept_sets[1:]):
+    for hi, lo in zip(kept_sets, kept_sets[1:], strict=False):
         assert lo.issubset(hi)
         assert len(lo) < len(hi)
 
@@ -96,7 +96,7 @@ def test_rowlimit_nested_and_stratified_pd():
         # class ratio preserved and minority present
         assert (y[idx] == 1).sum() > 0
         assert abs((y[idx] == 1).mean() - 0.20) < 0.02
-    for hi, lo in zip(sets, sets[1:]):
+    for hi, lo in zip(sets, sets[1:], strict=False):
         assert lo.issubset(hi)
         assert len(lo) < len(hi)
 
@@ -107,7 +107,7 @@ def test_rowlimit_nested_regression_and_determinism():
     for c in [800, 500, 100, 20]:
         idx = DataFeeder._nested_subsample_indices(y, c, seed=7, stratify=False)
         sets.append(set(idx.tolist()))
-    for hi, lo in zip(sets, sets[1:]):
+    for hi, lo in zip(sets, sets[1:], strict=False):
         assert lo.issubset(hi)
     a = DataFeeder._nested_subsample_indices(y, 500, seed=7, stratify=False)
     b = DataFeeder._nested_subsample_indices(y, 500, seed=7, stratify=False)

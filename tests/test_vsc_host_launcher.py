@@ -1,8 +1,8 @@
 """Planning occurs in the image; scheduler RPCs and receipts stay on the host."""
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import pytest
 

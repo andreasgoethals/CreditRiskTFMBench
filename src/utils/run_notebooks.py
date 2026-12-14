@@ -7,22 +7,9 @@ are collected in notebook order in ``output/All_Results.md``. Partial reruns
 replace only the corresponding report sections. The results audit runs without
 contributing a report, and the interactive method runner is opt-in.
 
-CLI
----
-    # everything: clear -> restart+run -> rebuild All_Results.md
-    python -m src.utils.run_notebooks
-
-    # just one/some notebooks (their All_Results.md sections are rewritten)
-    python -m src.utils.run_notebooks Experiment1.2-PD-Stat Experiment2.1-PD
-
-    python -m src.utils.run_notebooks --list           # show run order, do nothing
-    python -m src.utils.run_notebooks -j 6             # more parallel kernels
-    python -m src.utils.run_notebooks -j 1             # strictly sequential
-    python -m src.utils.run_notebooks --md-only        # only (re)collect output -> md
-    python -m src.utils.run_notebooks --clear-only     # only clear outputs
-    python -m src.utils.run_notebooks --no-md          # run but don't touch the md
-    python -m src.utils.run_notebooks --venv D:/envs/x # different venv
-    python -m src.utils.run_notebooks --timeout 1800   # per-cell timeout (default: none)
+Use --list to inspect discovery, a group or group/name for a partial run,
+--update-notebooks to refresh tracked copies, and --md-only to collect
+existing outputs. See --help for kernel and concurrency options.
 """
 
 from __future__ import annotations
@@ -37,10 +24,11 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Sequence
 from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.utils.paths import (  # noqa: E402
@@ -70,7 +58,7 @@ _SEED_SECONDS = {"Experiment2.1-PD": 900, "Results_Checking": 800, "Experiment3"
                  "Experiment2.2-LGD": 300, "Experiment1.1-PD": 200, "Experiment1.4-LGD": 170}
 
 
-def _load_durations() -> Dict[str, float]:
+def _load_durations() -> dict[str, float]:
     try:
         data = json.loads(DURATIONS_FILE.read_text(encoding="utf-8"))
         return {str(k): float(v) for k, v in data.items()}
@@ -78,7 +66,7 @@ def _load_durations() -> Dict[str, float]:
         return {}
 
 
-def _save_durations(update: Dict[str, float]) -> None:
+def _save_durations(update: dict[str, float]) -> None:
     if not update:
         return
     try:
@@ -89,10 +77,10 @@ def _save_durations(update: Dict[str, float]) -> None:
         pass
 
 
-def longest_first(targets: Sequence[Path]) -> List[Path]:
+def longest_first(targets: Sequence[Path]) -> list[Path]:
     """Order for parallel submission: expected duration descending, folder order on ties."""
     known = {**_SEED_SECONDS, **_load_durations()}
-    return sorted(targets, key=lambda p: -known.get(p.stem, 60.0))
+    return sorted(targets, key=lambda p: -known.get(_notebook_key(p), known.get(p.stem, 60.0)))
 
 
 # ============================================================================
@@ -115,7 +103,7 @@ def _notebook_key(path: Path, notebooks_dir: Path = NOTEBOOKS_DIR) -> str:
 
 
 def discover_notebooks(notebooks_dir: Path = NOTEBOOKS_DIR,
-                       *, include_exempt: bool = False) -> List[Path]:
+                       *, include_exempt: bool = False) -> list[Path]:
     """All runnable ``.ipynb`` in folder (natural-sort) order. ``Results_Checking``
     IS included (it gets re-run); only the per-method tool is dropped, unless
     ``include_exempt``. Hidden/checkpoint notebooks are ignored."""
@@ -126,7 +114,7 @@ def discover_notebooks(notebooks_dir: Path = NOTEBOOKS_DIR,
     return sorted(nbs, key=lambda p: _natural_key(_notebook_key(p, notebooks_dir)))
 
 
-def resolve_targets(names: Sequence[str], notebooks_dir: Path = NOTEBOOKS_DIR) -> List[Path]:
+def resolve_targets(names: Sequence[str], notebooks_dir: Path = NOTEBOOKS_DIR) -> list[Path]:
     """Map user-supplied names/stems/groups/paths to notebook paths, preserving folder
     order. Accepts ``Experiment2.1-PD``, ``general/Experiment2.1-PD``, ``paper``,
     ``Experiment2.1-PD.ipynb`` or a path."""
@@ -134,10 +122,10 @@ def resolve_targets(names: Sequence[str], notebooks_dir: Path = NOTEBOOKS_DIR) -
         return discover_notebooks(notebooks_dir)
     all_nbs = [p for p in notebooks_dir.rglob("*.ipynb") if ".ipynb_checkpoints" not in p.parts]
     by_key = {_notebook_key(p, notebooks_dir): p for p in all_nbs}
-    by_stem: Dict[str, List[Path]] = {}
+    by_stem: dict[str, list[Path]] = {}
     for p in all_nbs:
         by_stem.setdefault(p.stem, []).append(p)
-    chosen: List[Path] = []
+    chosen: list[Path] = []
     for n in names:
         cand = Path(n)
         if cand.exists() and cand.suffix == ".ipynb":
@@ -164,39 +152,15 @@ def resolve_targets(names: Sequence[str], notebooks_dir: Path = NOTEBOOKS_DIR) -
 
 
 # ============================================================================
-#  Notebook clearing (stdlib only -- no nbformat dependency on the controller)
+#  Notebook file I/O
 # ============================================================================
 
-# ============================================================================
-#  Notebook file I/O that survives a cloud-sync client / AV scanner
-# ============================================================================
-#
-# This repo is often checked out inside a synced folder (OneDrive, Google Drive).
-# Those clients open a file for a few tens of milliseconds after it changes, and
-# so do AV scanners. With ``-j N`` several kernels rewrite their own notebook at
-# the same moment (nbconvert ``--inplace``), so a read or write that lands in
-# that window fails -- on Windows with ``OSError: [Errno 22] Invalid argument``
-# naming the .ipynb. Serial runs almost never see it; parallel runs did, seven
-# notebooks into a 12-notebook batch.
-#
-# Retrying is the right response: the condition is transient by construction.
-# Losing a 100-second notebook (and cancelling the queue behind it) is not.
-#
-# How long "transient" is depends on the sync client, not on us. A 5 MB notebook
-# replaced while Google Drive is uploading it can stay locked for tens of
-# seconds -- the earlier 5 attempts from 0.2 s (3 s of total patience) gave up
-# well inside that window and failed two notebooks with WinError 5.
-
-#: Attempts, and the base for the exponential backoff between them. Doubling
-#: from 0.4 s over 8 attempts waits ~51 s in total before giving up.
+# Sync clients and scanners can briefly lock an executed notebook on Windows.
+# Eight attempts with exponential backoff allow about 51 seconds for release.
 _IO_ATTEMPTS = 8
 _IO_BACKOFF_S = 0.4
 
-#: Serialises the single synced-file write each notebook makes. The workers are
-#: threads in one process, so one lock removes the whole contention spike: with
-#: -j 4, four multi-megabyte replaces used to land on the sync client at once.
-#: The write itself takes ~50 ms, so holding this costs nothing measurable while
-#: execution -- the part that actually takes minutes -- stays fully parallel.
+# Serialize atomic replacements, while kernels continue in parallel.
 _WRITE_LOCK = threading.Lock()
 
 
@@ -210,10 +174,8 @@ def _retry_io(action, path: Path, what: str):
             if attempt == _IO_ATTEMPTS:
                 # Do not leave the sibling temp file behind as debris.
                 tmp = path.with_name(path.name + ".tmp")
-                try:
+                with suppress(OSError):
                     tmp.unlink(missing_ok=True)
-                except OSError:                  # pragma: no cover -- best effort
-                    pass
                 raise OSError(
                     f"could not {what} {path.name} after {_IO_ATTEMPTS} attempts "
                     f"over ~{_IO_BACKOFF_S * (2 ** _IO_ATTEMPTS - 2):.0f}s "
@@ -277,7 +239,7 @@ def harvest_stdout(nb: dict, *, include_results: bool = False,
     ``include_errors`` appends a one-line marker for any cell that raised, so a
     failed run is never silently blank.
     """
-    chunks: List[str] = []
+    chunks: list[str] = []
     for cell in nb.get("cells", []):
         if cell.get("cell_type") != "code":
             continue
@@ -314,7 +276,7 @@ def _fence_for(body: str) -> str:
 
 def render_block(stem: str, title: str, rel_path: str, body: str, stamp: str) -> str:
     """One self-delimited All_Results.md section, fenced as monospace text."""
-    body = body.strip("\n") or "(no printed output)"
+    body = "\n".join(line.rstrip() for line in body.splitlines()).strip("\n") or "(no printed output)"
     fence = _fence_for(body)
     return (
         f"<!-- nb:START {stem} -->\n"
@@ -329,13 +291,13 @@ _BLOCK_RE = re.compile(r"<!-- nb:START (?P<stem>\S+) -->.*?<!-- nb:END (?P=stem)
                        re.DOTALL)
 
 
-def parse_existing_blocks(md_text: str) -> Dict[str, str]:
+def parse_existing_blocks(md_text: str) -> dict[str, str]:
     """Map ``stem -> full block text`` (markers included) from an All_Results.md."""
     return {m.group("stem"): m.group(0) for m in _BLOCK_RE.finditer(md_text)}
 
 
-def update_all_results_md(md_path: Path, fresh_blocks: Dict[str, str],
-                          ordered_stems: List[str], *, stamp: str) -> None:
+def update_all_results_md(md_path: Path, fresh_blocks: dict[str, str],
+                          ordered_stems: list[str], *, stamp: str) -> None:
     """Rewrite ``All_Results.md`` so each notebook keeps one section in folder
     order: freshly-run notebooks get a new block, the rest are preserved verbatim,
     and sections whose stem is no longer in ``ordered_stems`` (a renamed or removed
@@ -359,18 +321,11 @@ def update_all_results_md(md_path: Path, fresh_blocks: Dict[str, str],
     header = (
         "# CreditRiskTFMBench — All Results\n\n"
         f"*Auto-generated by `src/utils/run_notebooks.py` — last updated {stamp}.*\n\n"
-        "Each section contains the final printed report from a research notebook. "
-        "Tables and figures follow the experiments in notebook order.\n\n"
-        "For the embedded figures, open the executed notebooks under "
-        "`output/<experiment>/notebooks/`. PDF figures are under "
-        "`output/<experiment>/figures/`, with captions in `output/CAPTIONS.md`.\n"
+        "The general notebooks report the benchmark and coverage of the learning curves. "
+        "The paper notebooks produce the manuscript figures.\n\n"
+        "Executed notebooks are grouped under notebooks/general and notebooks/paper. "
+        "For figure descriptions see [the captions](figures/CAPTIONS.md).\n"
     )
-    audit = Path("results_checking/notebooks/Results_Checking.ipynb")
-    if (md_path.parent / audit).is_file():
-        header += (
-            f"\nThe [coverage audit]({audit.as_posix()}) lists missing model–dataset "
-            "combinations and incomplete folds for this snapshot.\n"
-        )
     md_path.parent.mkdir(parents=True, exist_ok=True)
     md_path.write_text(header + "\n" + "\n\n".join(blocks) + "\n", encoding="utf-8")
 
@@ -379,7 +334,7 @@ def update_all_results_md(md_path: Path, fresh_blocks: Dict[str, str],
 #  Execution (shell out to the venv interpreter so the kernel is the venv)
 # ============================================================================
 
-def venv_python(venv_dir: Path) -> Optional[Path]:
+def venv_python(venv_dir: Path) -> Path | None:
     """The interpreter inside ``venv_dir`` (Windows ``Scripts`` or POSIX ``bin``)."""
     for cand in (venv_dir / "Scripts" / "python.exe", venv_dir / "bin" / "python"):
         if cand.exists():
@@ -405,7 +360,7 @@ def _check_nbconvert(py: Path) -> None:
 
 def execute_notebook(path: Path, py: Path, *, timeout: int, allow_errors: bool,
                      kernel_name: str, out_dir: Path, verbose: bool = False,
-                     extra_env: Optional[Dict[str, str]] = None) -> Path:
+                     extra_env: dict[str, str] | None = None) -> Path:
     """Restart-and-run ``path`` with a fresh venv kernel; return the executed copy.
 
     The executed notebook is written into ``out_dir`` (keep that OFF a synced
@@ -415,17 +370,8 @@ def execute_notebook(path: Path, py: Path, *, timeout: int, allow_errors: bool,
     ``zmq`` ``add_reader`` RuntimeWarning are captured (shown only on failure).
     ``verbose=True`` streams everything live for debugging. ``extra_env`` adds
     variables to the kernel's environment (e.g. the skip-auto-summarize flag)."""
-    # NOT --inplace. nbconvert would truncate + refill the .ipynb in place, and
-    # this repo commonly lives in a synced folder (OneDrive / Google Drive) whose
-    # client opens every changed file: with -j N that window is where reads and
-    # writes fail with EINVAL. Writing the executed copy to `out_dir` (a temp
-    # directory off the synced tree) means the synced notebook is replaced once,
-    # atomically, by the caller after execution -- never mid-run.
-    #
-    # The INPUT path stays the real notebook, so nbconvert still runs the kernel
-    # with cwd = notebooks/. That is required: the notebooks derive PROJECT_ROOT
-    # from Path.cwd(), so executing a copy elsewhere would break every relative
-    # path in them.
+    # Execute from the original directory for project discovery. Keep the
+    # temporary output off the synced tree until the kernel has finished.
     cmd = [str(py), "-m", "nbconvert", "--to", "notebook", "--execute",
            "--output-dir", str(out_dir), "--output", path.name,
            "--log-level", "WARN",
@@ -468,7 +414,7 @@ def execute_notebook(path: Path, py: Path, *, timeout: int, allow_errors: bool,
 _EXP_STEM_RE = re.compile(r"^Experiment(\d+)", re.IGNORECASE)
 
 
-def _experiments_of(targets: Sequence[Path]) -> List[str]:
+def _experiments_of(targets: Sequence[Path]) -> list[str]:
     """The ``experimentN`` result folders the target notebooks read from."""
     return sorted({f"experiment{m.group(1)}"
                    for p in targets if (m := _EXP_STEM_RE.match(p.stem))})
@@ -502,7 +448,7 @@ def presummarize_experiments(py: Path, targets: Sequence[Path], *,
                        capture_output=not verbose, text=True)
 
     t0 = time.perf_counter()
-    failures: List[str] = []
+    failures: list[str] = []
     with ThreadPoolExecutor(max_workers=max(1, min(jobs, len(todo)))) as pool:
         futs = {pool.submit(_one, exp): exp for exp in todo}
         for fut in as_completed(futs):
@@ -533,12 +479,12 @@ def _print_error_tail(exc: subprocess.CalledProcessError, n: int = 18) -> None:
 #  Orchestration
 # ============================================================================
 
-def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
+def _process_notebook(nb_path: Path, *, py: Path | None, do_clear: bool,
                       do_execute: bool, do_md: bool, is_collected: bool,
                       timeout: int, allow_errors: bool, kernel_name: str,
                       verbose: bool, include_results: bool, stamp: str,
-                      extra_env: Optional[Dict[str, str]],
-                      update_notebooks: bool = False) -> Tuple[List[str], Optional[str], float]:
+                      extra_env: dict[str, str] | None,
+                      update_notebooks: bool = False) -> tuple[list[str], str | None, float]:
     """Clear + execute + harvest ONE notebook (the unit of parallel work).
 
     Everything here touches only this notebook's own files (its .ipynb, its
@@ -546,8 +492,8 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
     Returns ``(step descriptions, md block or None, seconds)``; raises on failure.
     """
     t0 = time.perf_counter()
-    steps: List[str] = []
-    block: Optional[str] = None
+    steps: list[str] = []
+    block: str | None = None
     # Clearing on disk is only worth a synced-file write when we are NOT about to
     # execute: --execute re-runs every cell and replaces every output, and the
     # result is copied back below, so a pre-clear would be a second write for no
@@ -578,7 +524,7 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
         clear_notebook(destination)
         steps.append("cleared")
     source = destination if destination.exists() else nb_path
-    tmp_dir: Optional[tempfile.TemporaryDirectory] = None
+    tmp_dir: tempfile.TemporaryDirectory | None = None
     try:
         if do_execute:
             # tempfile uses %TEMP% / $TMPDIR -- local disk, never synced.
@@ -592,7 +538,7 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
             nb = json.loads(read_notebook_text(source))
             final_cell = next((cell for cell in reversed(nb["cells"])
                                if cell.get("cell_type") == "code"), None)
-            # Paper notebooks print their complete report in the last cell.
+            # General notebooks print their complete report in the last cell.
             report = ({"cells": [final_cell]} if final_cell and
                       "notebook_report(" in "".join(final_cell.get("source", ())) else nb)
             body = harvest_stdout(report, include_results=include_results)
@@ -628,7 +574,7 @@ def _process_notebook(nb_path: Path, *, py: Optional[Path], do_clear: bool,
     return steps, block, time.perf_counter() - t0
 
 
-def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: bool,
+def run(targets: list[Path], *, py: Path | None, do_clear: bool, do_execute: bool,
         do_md: bool, md_path: Path, timeout: int, allow_errors: bool,
         kernel_name: str, continue_on_error: bool, include_results: bool,
         verbose: bool = False, do_captions: bool = True, jobs: int = 1,
@@ -646,7 +592,7 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
     # Folder-order list of the notebooks that DO get an All_Results.md section
     # (Results_Checking is run but excluded here, so it isn't collected).
     included_order = [_notebook_key(p) for p in discover_notebooks() if p.stem not in NO_COLLECT]
-    fresh: Dict[str, str] = {}
+    fresh: dict[str, str] = {}
     ok, failed, cancelled = [], [], []
     n = len(targets)
     width = max((len(_notebook_key(p)) for p in targets), default=10)
@@ -657,10 +603,11 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
 
     # Build each target experiment's summary CSVs once, up front, and tell the
     # kernels to skip their own per-session refresh (see presummarize_experiments).
-    extra_env: Dict[str, str] = {}
-    if do_execute and py is not None:
-        if presummarize_experiments(py, targets, jobs=max(1, jobs), verbose=verbose):
-            extra_env["CREDITRISKTFMBENCH_SKIP_AUTO_SUMMARIZE"] = "1"
+    extra_env: dict[str, str] = {}
+    if do_execute and py is not None and presummarize_experiments(
+        py, targets, jobs=max(1, jobs), verbose=verbose
+    ):
+        extra_env["CREDITRISKTFMBENCH_SKIP_AUTO_SUMMARIZE"] = "1"
 
     def _kwargs(nb_path: Path) -> dict:
         key = _notebook_key(nb_path)
@@ -674,7 +621,7 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
         return "" if _notebook_key(nb_path) in included_order else " (run-only)"
 
     t_all = time.perf_counter()
-    durations: Dict[str, float] = {}
+    durations: dict[str, float] = {}
     if jobs <= 1:
         for i, nb_path in enumerate(targets, 1):
             stem = _notebook_key(nb_path)
@@ -770,21 +717,19 @@ def run(targets: List[Path], *, py: Optional[Path], do_clear: bool, do_execute: 
     return 1 if failed else 0
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     # Print UTF-8 regardless of the console code page (Windows cp1252 would
     # otherwise crash on a tick/arrow). errors="replace" keeps it crash-proof.
     for _stream in (sys.stdout, sys.stderr):
-        try:
+        with suppress(Exception):
             _stream.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:  # pragma: no cover -- not all streams support it
-            pass
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("notebooks", nargs="*",
                     help="specific notebooks (name/stem/path); default: all included, in folder order")
     ap.add_argument("--list", action="store_true", help="print the run order and exit")
     ap.add_argument("--update-notebooks", action="store_true",
-                    help="write each executed notebook back into notebooks/ (default: <output>/<experiment>/notebooks/)")
+                    help="write each executed notebook back into notebooks/ (default: <output>/notebooks/<group>/)")
     ap.add_argument("--md-only", action="store_true",
                     help="don't clear/run; only (re)collect current outputs into All_Results.md")
     ap.add_argument("--clear-only", action="store_true", help="only clear outputs; don't run or collect")
@@ -810,7 +755,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--kernel-name", default="python3", help="ipykernel spec name (default: python3)")
     ap.add_argument("--timeout", type=int, default=-1, help="per-cell timeout in s (default: -1 = none)")
     ap.add_argument("--results-md", type=Path, default=None,
-                    help=f"All_Results.md location (default: <results_root>/{RESULTS_MD_NAME})")
+                    help=f"All_Results.md location (default: <output>/{RESULTS_MD_NAME})")
     args = ap.parse_args(argv)
 
     targets = resolve_targets(args.notebooks)
@@ -827,7 +772,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     do_md = not (args.no_md or args.clear_only)
     md_path = args.results_md or (figure_root(PROJECT_ROOT) / RESULTS_MD_NAME)
 
-    py: Optional[Path] = None
+    py: Path | None = None
     if do_execute:
         py = args.python or venv_python(args.venv)
         if py is None or not Path(py).exists():
@@ -848,10 +793,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         jobs = 1
 
     steps = "+".join(s for s, on in (("clear", do_clear), ("run", do_execute), ("collect", do_md)) if on)
-    # Report the interpreter and the KERNELSPEC separately. This line used to
-    # print ``py.name`` under the label "kernel:", i.e. "kernel: python.exe",
-    # which is the interpreter filename and not a kernelspec at all -- copying
-    # it into --kernel-name fails with NoSuchKernel.
     print(f"{len(targets)} notebook(s) | {steps} | python: {py.name if py else '(none)'} "
           f"| kernel: {args.kernel_name} "
           f"| jobs: {jobs} | md: {md_path.name if do_md else 'skipped'}")

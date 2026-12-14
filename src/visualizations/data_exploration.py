@@ -30,9 +30,9 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 import matplotlib
+
 # Pin the non-interactive Agg backend so the module is safe to import
 # under SLURM (no ``$DISPLAY``), CI (no Tk), and Jupyter alike. We then
 # render figures inline by manually encoding a PNG with ``fig.savefig``
@@ -50,8 +50,12 @@ import seaborn as sns
 # dataset label or sort datasets by slug here -- use these helpers.
 from src.data.dataset_names import (  # noqa: E402
     canonical_slug,
-    display_name as _ds_name,
     registry,
+)
+from src.data.dataset_names import (
+    display_name as _ds_name,
+)
+from src.data.dataset_names import (
     sort_key as _ds_sort_key,
 )
 
@@ -66,7 +70,7 @@ _PROC_DIR = _PROJECT_ROOT / "data" / "processed"
 #  Discovery
 # ============================================================================
 
-def list_raw_datasets(task: str) -> List[Path]:
+def list_raw_datasets(task: str) -> list[Path]:
     """Return sorted list of raw CSV paths under ``data/raw/<task>/``."""
     out_dir = _RAW_DIR / task.lower()
     if not out_dir.exists():
@@ -74,7 +78,7 @@ def list_raw_datasets(task: str) -> List[Path]:
     return sorted(out_dir.glob("*.csv"))
 
 
-def list_processed_datasets(task: str) -> List[Path]:
+def list_processed_datasets(task: str) -> list[Path]:
     """Return sorted list of processed dataset directories under ``data/processed/<task>/``.
 
     Only directories that actually contain a ``y.npy`` (i.e. a successful
@@ -91,7 +95,7 @@ def list_processed_datasets(task: str) -> List[Path]:
     )
 
 
-def load_raw_csv(path: Path, *, nrows: Optional[int] = None) -> pd.DataFrame:
+def load_raw_csv(path: Path, *, nrows: int | None = None) -> pd.DataFrame:
     """Robust CSV loader that handles BOMs, mixed delimiters, and stray quoting.
 
     Tries the C engine first (fast; supports ``low_memory``); falls back
@@ -118,7 +122,7 @@ def load_raw_csv(path: Path, *, nrows: Optional[int] = None) -> pd.DataFrame:
     raise RuntimeError(f"Could not read {path}: {last_exc}")
 
 
-def load_processed_dataset(task: str, dataset: str) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], np.ndarray, dict]:
+def load_processed_dataset(task: str, dataset: str) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray, dict]:
     """Load (N, C, y, info) from the cached TALENT-format dataset."""
     from src.data.preprocessing import preprocess_dataset
     return preprocess_dataset(task, dataset)
@@ -304,10 +308,10 @@ def numeric_feature_stats(task: str, dataset: str) -> pd.DataFrame:
 
 def save_or_show(
     fig: plt.Figure,
-    out_path: Optional[Path],
+    out_path: Path | None,
     *,
-    bbox_inches: Optional[str] = "tight",
-) -> Optional[Path]:
+    bbox_inches: str | None = "tight",
+) -> Path | None:
     """Save ``fig`` to ``<out_path>.pdf`` (PDF only) AND display it inline.
 
     Behaviour
@@ -327,7 +331,7 @@ def save_or_show(
       ``for`` loop over N datasets doesn't accumulate N open figures in
       memory.
     """
-    pdf_path: Optional[Path] = None
+    pdf_path: Path | None = None
     if out_path is not None:
         pdf_path = Path(out_path).with_suffix(".pdf")
         pdf_path.parent.mkdir(parents=True, exist_ok=True)
@@ -413,9 +417,9 @@ def _clean_axis(ax, grid_axis="x"):
 def plot_dataset_size_bar(
     task: str,
     *,
-    out_path: Optional[Path] = None,
-    figsize: Tuple[float, float] = (7.4, 4.6),
-) -> Optional[Path]:
+    out_path: Path | None = None,
+    figsize: tuple[float, float] = (7.4, 4.6),
+) -> Path | None:
     """Compare labelled observation counts on a logarithmic horizontal axis."""
     df = processed_dataset_summary_table(task)
     if df.empty or "rows" not in df.columns:
@@ -435,9 +439,9 @@ def plot_dataset_size_bar(
 
 def plot_target_balance(
     *,
-    out_path: Optional[Path] = None,
-    figsize: Tuple[float, float] = (7.4, 4.6),
-) -> Optional[Path]:
+    out_path: Path | None = None,
+    figsize: tuple[float, float] = (7.4, 4.6),
+) -> Path | None:
     """PD class-balance bar chart (positive rate per dataset)."""
     df = pd_target_balance_table()
     if df.empty:
@@ -471,9 +475,9 @@ def _lgd_means() -> dict:
 
 def plot_processed_dataset_overview_slide(
     *,
-    out_path: Optional[Path] = None,
-    figsize: Tuple[float, float] = (10.0, 7.0),
-) -> Optional[Path]:
+    out_path: Path | None = None,
+    figsize: tuple[float, float] = (10.0, 7.0),
+) -> Path | None:
     """Compare dimensions and default prevalence on one shared dataset axis."""
     from matplotlib.patches import Patch
 
@@ -494,7 +498,7 @@ def plot_processed_dataset_overview_slide(
     for ax, col, title, xlabel in zip(
         axes, ("rows", "n_total_features", "cells", "positive_rate"),
         ("Observations", "Predictors", "Predictor cells", "Default rate · mean LGD"),
-        ("Rows (log scale)", "Columns (log scale)", "Rows × columns (log scale)", "Percent"),
+        ("Rows (log scale)", "Columns (log scale)", "Rows × columns (log scale)", "Percent"), strict=False,
     ):
         if col == "positive_rate":
             # PD rows: share of defaults. LGD rows: mean realised loss.
@@ -528,11 +532,11 @@ def plot_processed_dataset_overview_slide(
 
 def plot_lgd_target_hists(
     *,
-    out_path: Optional[Path] = None,
+    out_path: Path | None = None,
     ncols: int = 2,
-    figsize_per_panel: Tuple[float, float] = (3.75, 2.05),
+    figsize_per_panel: tuple[float, float] = (3.75, 2.05),
     bins: int = 40,
-) -> Optional[Path]:
+) -> Path | None:
     """Grid of realised-LGD histograms, one panel per dataset.
 
     Bars give the share of loans in each 0.025-wide interval, so panels with
@@ -549,7 +553,7 @@ def plot_lgd_target_hists(
     candidates = sorted((p.name for p in list_processed_datasets("lgd")), key=_ds_sort_key)
     if not candidates:
         return None
-    pairs: List[Tuple[str, np.ndarray]] = []
+    pairs: list[tuple[str, np.ndarray]] = []
     for dataset in candidates:
         try:
             _, _, y, _ = load_processed_dataset("lgd", dataset)
@@ -564,7 +568,7 @@ def plot_lgd_target_hists(
         figsize=(figsize_per_panel[0] * ncols, figsize_per_panel[1] * nrows + .5),
     )
     edges = np.linspace(0, 1, bins + 1)
-    for idx, (ax, (dataset, y)) in enumerate(zip(axes.ravel(), pairs)):
+    for idx, (ax, (dataset, y)) in enumerate(zip(axes.ravel(), pairs, strict=False)):
         y = y[np.isfinite(y)]
         mean, median = float(np.mean(y)), float(np.median(y))
         ax.hist(np.clip(y, 0, 1), bins=edges, weights=np.full(len(y), 100 / len(y)),
@@ -622,9 +626,9 @@ def plot_correlation_heatmap(
     task: str,
     dataset: str,
     *,
-    out_path: Optional[Path] = None,
-    figsize: Tuple[int, int] = (10, 9),
-) -> Optional[Path]:
+    out_path: Path | None = None,
+    figsize: tuple[int, int] = (10, 9),
+) -> Path | None:
     """Feature-correlation heatmap for one processed dataset's numerical block.
 
     Silently returns ``None`` if the dataset can't be loaded.
@@ -654,10 +658,10 @@ def plot_pca_2d(
     task: str,
     dataset: str,
     *,
-    out_path: Optional[Path] = None,
-    figsize: Tuple[int, int] = (7, 6),
-    sample: Optional[int] = 5000,
-) -> Optional[Path]:
+    out_path: Path | None = None,
+    figsize: tuple[int, int] = (7, 6),
+    sample: int | None = 5000,
+) -> Path | None:
     """2D PCA scatter, coloured by target. Silently skips on load error."""
     from sklearn.decomposition import PCA
     from sklearn.preprocessing import StandardScaler

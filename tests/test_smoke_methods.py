@@ -1,8 +1,5 @@
 """Smoke tests: minimal end-to-end runs on synthetic data.
 
-Replaces the old ``method_debugger.py`` script -- pytest infrastructure
-gives us collection / filtering / parallelism for free.
-
 Invoke just the smoke tests with::
 
     pytest -m smoke
@@ -13,14 +10,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-
 pytestmark = [pytest.mark.smoke]
 
 
-# Only the cheapest CPU methods -- the GPU / foundation ones need real
-# packages installed (tabpfn, tabicl, ...). CI runs this list on a
-# matrix of methods to verify that ``TALENT.run()`` integration still
-# works end-to-end through the wrapper.
+# CPU methods exercise the TALENT adapter without downloading weights.
 _SMOKE_METHODS_PD = ["LogReg", "RandomForest", "knn", "xgboost"]
 _SMOKE_METHODS_LGD = ["LinearRegression", "RandomForest", "knn", "xgboost"]
 

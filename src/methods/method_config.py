@@ -29,23 +29,33 @@ unchanged.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace as _dataclass_replace
-from typing import Any, Optional, Set
+from dataclasses import dataclass
+from dataclasses import replace as _dataclass_replace
+from typing import Any
+
+from TALENT.model.method_registry import (
+    METHOD_REGISTRY as TALENT_METHOD_REGISTRY,
+)
 
 # Re-export TALENT's enums so legacy `from src.methods.method_config import
 # OutputType` keeps working.
 from TALENT.model.method_registry import (
     Architecture,
     Hardware,
-    METHOD_REGISTRY as TALENT_METHOD_REGISTRY,
     OutputType,
 )
 
 # Canonical figure labels (TALENT-free module). Re-exported here so the standard
 # display name for a registry key is discoverable next to the registry itself.
-from src.methods.method_names import FOUNDATION, METHOD_DISPLAY_NAMES, METHOD_VARIANTS, display_name, method_class
+from src.methods.method_names import (
+    FOUNDATION,
+    METHOD_DISPLAY_NAMES,
+    METHOD_VARIANTS,
+    display_name,
+    method_class,
+)
 
-MethodSet = Set[str]
+MethodSet = set[str]
 
 
 # ============================================================================
@@ -220,25 +230,8 @@ METHOD_ROW_LIMITS: dict = {
     if spec.train_row_limit is not None
 }
 
-# Inference-OOM escape hatch ONLY -- NOT a fairness/normalisation device.
-#
-# The val/test cap exists solely to prevent inference OOM (cross-attention is
-# O(N_train * N_test) on a *non-batching* path; see _apply_val_test_caps in
-# method_runner.py). It is decoupled from the per-method TRAIN cap, which is a
-# separate data-regime concern (METHOD_ROW_LIMITS / TALENT `general.sample_size`).
-#
-# DEFAULT POLICY: empty -> every method is scored on the FULL test/val fold, so
-# all methods are evaluated on the identical test set (required for cross-method
-# comparability in the benchmark). Add an entry HERE *only* for a method that is
-# actually observed to OOM at inference on the largest folds (~60k rows), and set
-# the value to a generous safe cap (the most the GPU reliably handles, e.g. the
-# in-context family on an 80GB H100). Any method that ends up capped is scored on
-# fewer test points than the rest on that dataset and MUST be disclosed in the
-# paper's methods section.
-#
-# Do NOT re-derive this from METHOD_ROW_LIMITS: that aliased the inference-OOM
-# cap to whichever methods happened to carry a registry train_row_limit (only
-# the TabPFN family), which is an accident of mechanism, not a design choice.
+# Training caps come from the registry. Keep evaluation caps independent so
+# comparisons use identical held-out rows. Prefer batched inference for memory limits.
 METHOD_TEST_VAL_LIMITS: dict[str, int] = {}
 
 
@@ -257,7 +250,7 @@ def _is_missing(value: Any) -> bool:
         return False
 
 
-def apply_preprocessing_policies(args: Any, method: str, user_specified: Optional[dict] = None) -> None:
+def apply_preprocessing_policies(args: Any, method: str, user_specified: dict | None = None) -> None:
     """Fill in CreditRiskTFMBench's preferred defaults on ``args`` before calling TALENT.
 
     TALENT validates and enforces method preprocessing constraints itself
@@ -299,7 +292,7 @@ def apply_preprocessing_policies(args: Any, method: str, user_specified: Optiona
     _set_if_missing("cat_nan_policy", DEFAULTS.cat_nan_policy_default)
 
 
-def apply_method_row_limit(args: Any, method: str) -> Optional[int]:
+def apply_method_row_limit(args: Any, method: str) -> int | None:
     """Return the training-set row limit for ``method`` (or None)."""
     return METHOD_ROW_LIMITS.get(method)
 

@@ -14,7 +14,6 @@ from src.utils.config_reader import load_config
 from src.utils.file_hash import file_hash
 from src.utils.paths import writable_results
 
-
 PROTOCOLS = {"Experiment2": ("fixed_context", "context"), "Experiment3": ("fixed_prevalence", "prevalence")}
 
 
@@ -85,9 +84,9 @@ def write_campaign(plan, root):
     try:
         try:
             os.link(tmp, target)
-        except FileExistsError:
+        except FileExistsError as exc:
             if target.read_bytes() != data:
-                raise ValueError(f"Conflicting campaign file at {target}")
+                raise ValueError(f"Conflicting campaign file at {target}") from exc
     finally:
         tmp.unlink(missing_ok=True)
     return target

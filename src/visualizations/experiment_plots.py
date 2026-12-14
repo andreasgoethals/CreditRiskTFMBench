@@ -24,39 +24,28 @@ import math
 import os
 import re
 import textwrap
+from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
 
-from src.utils.paths import analysis_results_root, experiment_results_dir, summary_dir as notebook_summary_dir
-from typing import Dict, List, Optional, Sequence, Tuple
-
+import matplotlib
 import yaml
 
-import matplotlib
+from src.utils.paths import analysis_results_root, experiment_results_dir
+from src.utils.paths import summary_dir as notebook_summary_dir
+
 # Pin the non-interactive Agg backend so the module imports cleanly
 # under SLURM (no ``$DISPLAY``), CI (no Tk), and Jupyter alike. Figures
 # are rendered inline by encoding a PNG into memory and pushing it
 # through ``IPython.display.Image`` -- see ``_save`` below.
 matplotlib.use("Agg", force=False)
+import contextlib
+
 import matplotlib.pyplot as plt
-from matplotlib.colors import LinearSegmentedColormap
 import numpy as np
 import pandas as pd
 import seaborn as sns
-
-# Standard, consistent figure labels (TALENT-free import: safe everywhere).
-from src.methods.method_names import (
-    display_name as _display_name,
-    method_class as _method_class,
-    method_class_color as _method_class_color,
-    BOOSTING,
-    DEEP,
-    FOUNDATION,
-    N_SELECTED_TFMS,
-    METHOD_DISPLAY_NAMES,
-    METHOD_CLASS_COLORS,
-    METHOD_CLASS_ORDER,
-)
+from matplotlib.colors import LinearSegmentedColormap
 
 # Dataset naming + ordering: the single source of truth (see the module docstring
 # of src/data/dataset_registry.py). Proprietary datasets are anonymised here,
@@ -65,9 +54,35 @@ from src.methods.method_names import (
 # reproduce the OLD paper numbering.
 from src.data.dataset_names import (
     display_name as _ds_name,
+)
+from src.data.dataset_names import (
     is_proprietary as _ds_proprietary,
+)
+from src.data.dataset_names import (
     sort_datasets as _ds_sorted,
+)
+from src.data.dataset_names import (
     sort_key as _ds_sort_key,
+)
+from src.methods.method_names import (
+    BOOSTING,
+    DEEP,
+    FOUNDATION,
+    METHOD_CLASS_COLORS,
+    METHOD_CLASS_ORDER,
+    METHOD_DISPLAY_NAMES,
+    N_SELECTED_TFMS,
+)
+
+# Standard, consistent figure labels (TALENT-free import: safe everywhere).
+from src.methods.method_names import (
+    display_name as _display_name,
+)
+from src.methods.method_names import (
+    method_class as _method_class,
+)
+from src.methods.method_names import (
+    method_class_color as _method_class_color,
 )
 
 logger = logging.getLogger(__name__)
@@ -106,7 +121,7 @@ FIG_SQUARE = (7.5, 7.5)   # head-to-head scatter (equal x/y aspect)
 FIG_WIDE   = (9.5, 6.0)   # single-panel landscape: curves, cost/quality, trend
 
 
-def _vbar_figsize(n: int) -> Tuple[float, float]:
+def _vbar_figsize(n: int) -> tuple[float, float]:
     """Size for every VERTICAL methods-on-x chart (bar / box / rank box /
     compute bar / compute box). Width grows with the method count so the slanted
     labels never collide; height is fixed, so all such charts of the same method
@@ -114,7 +129,7 @@ def _vbar_figsize(n: int) -> Tuple[float, float]:
     return (round(min(0.27 * n + 2.4, 13.0), 2), 4.9)
 
 
-def _hbar_figsize(n: int) -> Tuple[float, float]:
+def _hbar_figsize(n: int) -> tuple[float, float]:
     """Size for every HORIZONTAL methods-on-y chart (HPO effect / PAMA /
     %-of-max). Fixed width; height grows with the method count up to the A4 cap.
 
@@ -190,7 +205,7 @@ def _sweep_colors(methods) -> dict:
     methods = list(dict.fromkeys(methods))
     rank = {m: i for i, m in enumerate(_SHADE_PREFERENCE)}
     ordered = sorted(methods, key=lambda m: (rank.get(m, len(rank)), str(m)))
-    used: Dict[str, int] = {}
+    used: dict[str, int] = {}
     out = {}
     for m in ordered:
         cls = _method_class(m)
@@ -200,7 +215,7 @@ def _sweep_colors(methods) -> dict:
     return {m: out[m] for m in methods}
 
 
-def apply_style(rc: Optional[dict] = None, sns_style: str = "whitegrid") -> None:
+def apply_style(rc: dict | None = None, sns_style: str = "whitegrid") -> None:
     """Apply project-default rcParams + seaborn style. Idempotent."""
     plt.rcParams.update(DEFAULT_RC)
     if rc:
@@ -234,8 +249,8 @@ def method_class_colors(methods) -> list:
 CLASS_LEGEND_TITLE_PAD = 26
 
 
-def method_class_legend(ax, methods, *, loc: Optional[str] = None,
-                        ncol: Optional[int] = None, above: bool = True,
+def method_class_legend(ax, methods, *, loc: str | None = None,
+                        ncol: int | None = None, above: bool = True,
                         **legend_kw):
     """Add a model-class legend covering exactly the classes present in
     ``methods``, in the canonical class order. Returns the legend (or None).
@@ -292,7 +307,7 @@ def _strip_size(n_per_method: int) -> float:
 _METRIC_BASELINE = {"AUC": 0.5, "R2": 0.0}
 
 
-def _metric_floor(metric: str, values) -> Optional[float]:
+def _metric_floor(metric: str, values) -> float | None:
     """Lower y-limit for a bar/box of ``metric``, or ``None`` if the metric has
     no meaningful floor. AUC starts at ``min(0.5, lowest value shown)`` -- 0.5
     (random) unless something dips below it, in which case the lowest value is
@@ -434,7 +449,7 @@ _LABEL_PITCH_PER_PT = 1.9
 _MIN_LABEL_PT = 7.5
 
 
-def _matrix_geometry(k: int, *, n_chars: int = 4, n_rows: Optional[int] = None,
+def _matrix_geometry(k: int, *, n_chars: int = 4, n_rows: int | None = None,
                      cbar: bool = False, label_chars: int = 14) -> dict:
     """Size a PAIRWISE ``k`` x ``k`` method matrix for A4, in TRUE PRINTED units.
 
@@ -525,7 +540,7 @@ def _matrix_geometry(k: int, *, n_chars: int = 4, n_rows: Optional[int] = None,
 MATRIX_CBAR_KW = {"pad": 0.012, "fraction": 0.028, "aspect": 34}
 
 
-def _heatmap_figsize(n_rows: int, n_cols: int) -> Tuple[float, float]:
+def _heatmap_figsize(n_rows: int, n_cols: int) -> tuple[float, float]:
     """Paper-friendly matrix size: scales with the shape but caps the width so
     a wide pilot matrix doesn't become a giant image that the notebook then
     shrinks to an unreadable thumbnail."""
@@ -571,7 +586,7 @@ def _color_foundation_ticks(ax, axis: str = "x") -> None:
     fnd = _foundation_methods()
     fnd_disp = {_display_name(m) for m in fnd}
     new = setlab([_display_name(r) for r in raws], rotation=rot, ha=ha)
-    for lbl, raw in zip(new, raws):
+    for lbl, raw in zip(new, raws, strict=False):
         if raw in fnd or raw in fnd_disp:
             lbl.set_color("crimson")
             lbl.set_fontweight("bold")
@@ -630,11 +645,11 @@ def _method_bar(
     title: str,
     ylabel: str,
     stem: str,
-    out_dir: Optional[Path],
-    value_fmt: Optional[str] = None,
-    figsize: Optional[Tuple[float, float]] = None,
-    y_floor: Optional[float] = None,
-) -> Optional[Path]:
+    out_dir: Path | None,
+    value_fmt: str | None = None,
+    figsize: tuple[float, float] | None = None,
+    y_floor: float | None = None,
+) -> Path | None:
     """Draw method estimates with the same colours and labels as the score matrices."""
     names = list(series.index)
     n = len(names)
@@ -717,10 +732,8 @@ def reset_figure_dir(figures_dir: Path) -> Path:
         # transient lock on a directory right after its files are deleted).
         for sub in sorted(figures_dir.rglob("*"), reverse=True):
             if sub.is_dir() and not any(sub.iterdir()):
-                try:
+                with contextlib.suppress(OSError):
                     sub.rmdir()
-                except OSError:
-                    pass
     figures_dir.mkdir(parents=True, exist_ok=True)
     return figures_dir
 
@@ -756,7 +769,7 @@ def _notebook_method_filters() -> dict:
         return {}
 
 
-def excluded_methods(task: str) -> List[str]:
+def excluded_methods(task: str) -> list[str]:
     """Methods the analysis notebooks hide for ``task`` (``exclude.<task>``)."""
     block = _notebook_method_filters().get("exclude") or {}
     return [str(m) for m in (block.get(task.lower()) or [])]
@@ -816,7 +829,7 @@ def load_summary(
     experiment: str,
     task: str,
     aggregated: bool = True,
-    hpo_mode: Optional[str] = "default",
+    hpo_mode: str | None = "default",
     auto_summarize: bool = True,
     keep_methods: Sequence[str] = (),
 ) -> pd.DataFrame:
@@ -938,12 +951,12 @@ def _result_npz_path(
     )
 
 
-def _load_oof_prediction_pair(path: Path, task: str) -> Tuple[np.ndarray, np.ndarray, int]:
+def _load_oof_prediction_pair(path: Path, task: str) -> tuple[np.ndarray, np.ndarray, int]:
     """Return pooled test-fold targets and predictions from one result archive."""
     task = task.lower()
     pred_key = "y_prob" if task == "pd" else "y_pred"
-    y_parts: List[np.ndarray] = []
-    pred_parts: List[np.ndarray] = []
+    y_parts: list[np.ndarray] = []
+    pred_parts: list[np.ndarray] = []
     with np.load(path, allow_pickle=False) as archive:
         fold_ids = sorted(
             int(match.group(1))
@@ -985,7 +998,7 @@ def calibration_bias_table(
     task: str,
     experiment: str = "experiment1",
     hpo_mode: str = "HPO",
-    methods: Optional[Sequence[str]] = None,
+    methods: Sequence[str] | None = None,
     shared_datasets: bool = False,
 ) -> pd.DataFrame:
     """Dataset-level OOF observed means, predicted means, and signed differences."""
@@ -994,7 +1007,7 @@ def calibration_bias_table(
         requested = set(methods)
         available_methods = [method for method in available_methods if method in requested]
     datasets = _ds_sorted(df["dataset"].astype(str).unique())   # paper order
-    rows: List[Dict[str, object]] = []
+    rows: list[dict[str, object]] = []
     for method in available_methods:
         for dataset in datasets:
             path = _result_npz_path(
@@ -1078,12 +1091,12 @@ def selected_method_calibration_summary(
     calibration_df: pd.DataFrame,
     *,
     task: str,
-    methods: Optional[Sequence[str]] = None,
-    task_name: Optional[str] = None,
-    figsize: Optional[Tuple[float, float]] = None,
+    methods: Sequence[str] | None = None,
+    task_name: str | None = None,
+    figsize: tuple[float, float] | None = None,
     paper: bool = False,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    out_dir: Path | None = None,
+) -> Path | None:
     """Two-panel calibration DISTRIBUTION summary for the compared methods.
 
     Left: the dataset-level observed and predicted means, one point per
@@ -1256,7 +1269,7 @@ def selected_method_calibration_summary(
         distributions, positions=positions, widths=0.28, patch_artist=True,
         showfliers=False, medianprops={"color": "black", "linewidth": 1.4},
     )
-    for patch, (color, is_pred) in zip(box["boxes"], specs):
+    for patch, (color, is_pred) in zip(box["boxes"], specs, strict=False):
         if is_pred:
             # Hatch takes the EDGE colour in matplotlib, so an edge in the
             # method colour keeps "one colour = one method" true here too.
@@ -1268,7 +1281,7 @@ def selected_method_calibration_summary(
             patch.set_facecolor(color)
             patch.set_alpha(0.45)
             patch.set_edgecolor("black")
-    for position, values, (color, is_pred) in zip(positions, distributions, specs):
+    for position, values, (color, is_pred) in zip(positions, distributions, specs, strict=False):
         offsets = (np.linspace(-0.045, 0.045, len(values))
                    if len(values) > 1 else np.zeros(len(values)))
         ax.scatter(
@@ -1295,11 +1308,11 @@ def selected_method_calibration_summary(
         bias_distributions, positions=x, widths=0.5, patch_artist=True,
         showfliers=False, medianprops={"color": "black", "linewidth": 1.4},
     )
-    for patch, method in zip(box["boxes"], present):
+    for patch, method in zip(box["boxes"], present, strict=False):
         patch.set_facecolor(method_colors[method])
         patch.set_alpha(0.45)
         patch.set_edgecolor("black")
-    for position, values, method in zip(x, bias_distributions, present):
+    for position, values, method in zip(x, bias_distributions, present, strict=False):
         offsets = (np.linspace(-0.09, 0.09, len(values))
                    if len(values) > 1 else np.zeros(len(values)))
         ax.scatter(
@@ -1330,7 +1343,7 @@ def selected_method_calibration_summary(
     return _save(fig, out_dir, f"{task}_selected_calibration_summary")
 
 def _decile_curve_points(y_true: np.ndarray, prediction: np.ndarray,
-                         n_bins: int) -> Tuple[np.ndarray, np.ndarray]:
+                         n_bins: int) -> tuple[np.ndarray, np.ndarray]:
     """Rank the predictions into ``n_bins`` equal-count bins; return the
     per-bin (mean predicted, mean observed) pair. Rank-based splitting always
     yields exactly ``n_bins`` bins, tie-safe."""
@@ -1349,11 +1362,11 @@ def calibration_decile_curve(
     task: str,
     experiment: str = "experiment1",
     hpo_mode: str = "HPO",
-    methods: Optional[Sequence[str]] = None,
+    methods: Sequence[str] | None = None,
     n_bins: int = 10,
-    task_name: Optional[str] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    task_name: str | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Decile calibration curve, the credit-risk standard reliability view.
 
     Within EVERY dataset the pooled out-of-fold predictions are ranked into
@@ -1370,7 +1383,7 @@ def calibration_decile_curve(
     datasets = _ds_sorted(df["dataset"].astype(str).unique())   # paper order
     present = [m for m in methods if m in set(df["method"].astype(str))]
 
-    curves: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
+    curves: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for method in present:
         preds, obs = [], []
         for dataset in datasets:
@@ -1516,7 +1529,7 @@ _DENSITY_ROWS_PER_PAGE = 4
 _DENSITY_PD_PANEL_SIZE = (1.42, 1.94)
 
 
-def _page_sizes(n_items: int, per_page: int) -> List[int]:
+def _page_sizes(n_items: int, per_page: int) -> list[int]:
     """Rows per page: fill to ``per_page``, but never leave an orphan last page.
 
     ``per_page`` is the A4-filling maximum (see
@@ -1538,7 +1551,7 @@ def _page_sizes(n_items: int, per_page: int) -> List[int]:
     return [min(per_page, n_items - i * per_page) for i in range(n_pages)]
 
 
-def _paged(items: Sequence[str], per_page: Optional[int] = None):
+def _paged(items: Sequence[str], per_page: int | None = None):
     """Yield ``(page_index, n_pages, chunk)`` for a per-dataset figure.
 
     ``per_page`` defaults to :data:`_PER_DATASET_ROWS_PER_PAGE` at CALL time (a
@@ -1562,9 +1575,9 @@ def _oof_pairs_by_dataset(
     hpo_mode: str,
     present: Sequence[str],
     datasets: Sequence[str],
-) -> Dict[Tuple[str, str], Tuple[np.ndarray, np.ndarray]]:
+) -> dict[tuple[str, str], tuple[np.ndarray, np.ndarray]]:
     """``{(dataset, method): (prediction, actual)}`` from the stored npz files."""
-    out: Dict[Tuple[str, str], Tuple[np.ndarray, np.ndarray]] = {}
+    out: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
     for dataset in datasets:
         for method in present:
             path = _result_npz_path(results_root, experiment=experiment, task=task,
@@ -1588,13 +1601,13 @@ def per_dataset_calibration_grid(
     task: str,
     experiment: str = "experiment1",
     hpo_mode: str = "HPO",
-    methods: Optional[Sequence[str]] = None,
-    task_name: Optional[str] = None,
+    methods: Sequence[str] | None = None,
+    task_name: str | None = None,
     n_bins: int = 20,
-    panel_size: Optional[Tuple[float, float]] = None,
-    rows_per_page: Optional[int] = None,
-    out_dir: Optional[Path] = None,
-) -> List[Path]:
+    panel_size: tuple[float, float] | None = None,
+    rows_per_page: int | None = None,
+    out_dir: Path | None = None,
+) -> list[Path]:
     """Binned predicted (x) versus actual (y) per DATASET and per METHOD.
 
     WHAT EACH PANEL SHOWS. One row = one dataset, one column = one method.
@@ -1644,7 +1657,7 @@ def per_dataset_calibration_grid(
     # Bigger axis numbers: these panels are read at page scale, where the
     # shared TICK_FS was too small to make out.
     tick_fs = TICK_FS + 1
-    paths: List[Path] = []
+    paths: list[Path] = []
 
     for page, n_pages, rows in _paged(rows_all, rows_per_page):
         n_rows, n_cols = len(rows), len(present)
@@ -1721,12 +1734,12 @@ def per_dataset_prediction_density(
     task: str,
     experiment: str = "experiment1",
     hpo_mode: str = "HPO",
-    methods: Optional[Sequence[str]] = None,
-    task_name: Optional[str] = None,
-    panel_size: Optional[Tuple[float, float]] = None,
-    rows_per_page: Optional[int] = None,
-    out_dir: Optional[Path] = None,
-) -> List[Path]:
+    methods: Sequence[str] | None = None,
+    task_name: str | None = None,
+    panel_size: tuple[float, float] | None = None,
+    rows_per_page: int | None = None,
+    out_dir: Path | None = None,
+) -> list[Path]:
     """Actual versus predicted as a smooth DENSITY, per dataset and method.
 
     The companion to :func:`per_dataset_calibration_grid`: instead of 20
@@ -1775,7 +1788,7 @@ def per_dataset_prediction_density(
     task_name = task_name or task.upper()
     is_binary = task == "pd"
     method_colors = _sweep_colors(present)
-    paths: List[Path] = []
+    paths: list[Path] = []
     rng = np.random.default_rng(0)          # deterministic subsample for the KDE
 
     def _kde_1d(values: np.ndarray, grid: np.ndarray, *, bounded: bool = False):
@@ -2051,14 +2064,14 @@ def _method_matrix(
     title: str,
     cbar_label: str,
     stem: str,
-    out_dir: Optional[Path],
+    out_dir: Path | None,
     cmap,
     norm=None,
     vmin=None,
     vmax=None,
     cbar_ticks=None,
-    figsize: Optional[Tuple[float, float]] = None,
-) -> Optional[Path]:
+    figsize: tuple[float, float] | None = None,
+) -> Path | None:
     """Methods x datasets matrix, one row per method, sized for an A4 page.
 
     ``pivot`` arrives as datasets x methods with the methods already in their
@@ -2102,11 +2115,11 @@ def performance_heatmap(
     *,
     task_name: str = "PD",
     higher_is_better: bool = True,
-    cmap: Optional[str] = None,
-    fmt: Optional[str] = None,
-    figsize: Optional[Tuple[float, float]] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    cmap: str | None = None,
+    fmt: str | None = None,
+    figsize: tuple[float, float] | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Methods x datasets matrix of ``metric`` (mean across folds).
 
     Rows are sorted best -> worst by the method's mean over its datasets; the
@@ -2155,9 +2168,9 @@ def method_ranking_bars(
     *,
     task_name: str = "PD",
     higher_is_better: bool = True,
-    figsize: Optional[Tuple[int, int]] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[int, int] | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Mean of the per-dataset ranks, ordered from the best observed rank."""
     by_dataset = _rank_pivot(df, metric, higher_is_better)
     ranks = by_dataset.mean().dropna().sort_values(kind="stable")
@@ -2269,10 +2282,10 @@ def per_dataset_bars(
     metric: str,
     *,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = (24, 10),
-    methods: Optional[Sequence[str]] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[int, int] = (24, 10),
+    methods: Sequence[str] | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Grouped bar chart with one bar per (dataset, method)."""
     mean_col = _resolve_mean_column(df, metric)
     sub = df[["dataset", "method", mean_col]].copy()
@@ -2402,17 +2415,17 @@ def _sweep_curve(
     metric: str,
     title: str,
     xlabel: str,
-    figsize: Tuple[int, int],
-    out_dir: Optional[Path],
+    figsize: tuple[int, int],
+    out_dir: Path | None,
     plot_name: str,
     relative: bool = False,
     smooth: bool = False,
     zoom: bool = False,
-    zoom_limit: Optional[float] = None,
-    zoom_title: Optional[str] = None,
+    zoom_limit: float | None = None,
+    zoom_title: str | None = None,
     logx: bool = False,
     smooth_window: str = "standard",
-) -> Optional[Path]:
+) -> Path | None:
     """ONE line per METHOD: the metric averaged over all datasets at each
     sweep value. With ``relative=True`` each method's curve is divided by its
     OWN positive maximum, showing performance as a percentage (100 =
@@ -2513,11 +2526,11 @@ def _sweep_curve_combined(
     metric: str,
     title: str,
     xlabel: str,
-    figsize: Tuple[int, int],
-    out_dir: Optional[Path],
+    figsize: tuple[int, int],
+    out_dir: Path | None,
     plot_name: str,
     smooth_window: str = "standard",
-) -> Optional[Path]:
+) -> Path | None:
     """Pooled sweep curve overlaying EVERY raw point with its moving average.
 
     One colour per method: small transparent dots are the raw pooled sweep
@@ -2590,15 +2603,15 @@ def learning_curve(
     metric: str,
     *,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = FIG_WIDE,
+    figsize: tuple[int, int] = FIG_WIDE,
     relative: bool = False,
     smooth: bool = False,
     zoom: bool = False,
     zoom_limit: float = 1000.0,
     logx: bool = False,
     smooth_window: str = "standard",
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    out_dir: Path | None = None,
+) -> Path | None:
     """Experiment 2: ``metric`` vs DATASET SIZE -- one line per method,
     averaged over every included dataset. The swept ``row_limit`` caps the
     dataset BEFORE the cross-validation split (train and test shrink
@@ -2622,10 +2635,10 @@ def learning_curve_moving_average_with_dots(
     metric: str,
     *,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = FIG_WIDE,
+    figsize: tuple[int, int] = FIG_WIDE,
     smooth_window: str = "standard",
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    out_dir: Path | None = None,
+) -> Path | None:
     """Experiment 2 combined view: transparent raw pooled points plus a
     centred moving-average line. The zoomed inset belongs to
     :func:`learning_curve` with ``zoom=True``."""
@@ -2643,15 +2656,15 @@ def imbalance_curve(
     metric: str,
     *,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = FIG_WIDE,
+    figsize: tuple[int, int] = FIG_WIDE,
     relative: bool = False,
     smooth: bool = False,
     zoom: bool = False,
     zoom_limit: float = 0.025,
     logx: bool = False,
     smooth_window: str = "standard",
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    out_dir: Path | None = None,
+) -> Path | None:
     """Experiment 3: ``metric`` vs minority proportion -- one line per method,
     averaged over every included dataset. ``relative=True`` divides each
     method's curve by its own best value; ``smooth=True`` plots the moving
@@ -2673,10 +2686,10 @@ def imbalance_curve_moving_average_with_dots(
     metric: str,
     *,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = FIG_WIDE,
+    figsize: tuple[int, int] = FIG_WIDE,
     smooth_window: str = "standard",
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    out_dir: Path | None = None,
+) -> Path | None:
     """Experiment 3 combined view: transparent raw pooled points plus a
     centred moving-average line. The zoomed inset belongs to
     :func:`imbalance_curve` with ``zoom=True``."""
@@ -2802,7 +2815,7 @@ def sweep_dataset_grid(df, metric, *, sweep_axis, task_name, out_dir):
     fig, grid = plt.subplots(nrows, ncols, figsize=(4.2*ncols + .8, 2.45*nrows + 1.5),
                              sharex=True, sharey=False, squeeze=False, layout="constrained")
     handles = {}
-    for ax, dataset in zip(grid.flat, datasets):
+    for ax, dataset in zip(grid.flat, datasets, strict=False):
         scores = sub.loc[sub.dataset.eq(dataset)].groupby(["method", "sweep_value"])[col].mean()
         for method in methods:
             if method in scores.index.get_level_values("method"):
@@ -2851,7 +2864,7 @@ def prevalence_endpoint_changes(df, metric, *, task_name, out_dir):
     ordered = _ds_sorted(gain.index)
     methods = sorted(gain.columns, key=_display_name)
     colours = _sweep_colors(methods)
-    for offset, method in zip(np.linspace(-.19, .19, len(methods)), methods):
+    for offset, method in zip(np.linspace(-.19, .19, len(methods)), methods, strict=False):
         ax.scatter(gain.loc[ordered, method], np.arange(len(ordered)) + offset, s=28,
                    marker="o", color=colours[method], label=_display_name(method), zorder=3)
     ax.axvline(0, color=".45", lw=.9, ls="--")
@@ -2874,10 +2887,10 @@ def per_dataset_sweep_curves(
     sweep_axis: str,
     xlabel: str,
     task_name: str = "PD",
-    figsize: Tuple[int, int] = FIG_WIDE,
+    figsize: tuple[int, int] = FIG_WIDE,
     ms: float = 1.7,
-    out_dir: Optional[Path] = None,
-) -> List[Path]:
+    out_dir: Path | None = None,
+) -> list[Path]:
     """One RAW-points plot PER dataset: the metric vs the sweep value, one
     dotted line per method (NO smoothing / no cross-dataset averaging). Lets you
     see how each individual dataset behaves, not only the pooled mean. Returns
@@ -2891,7 +2904,7 @@ def per_dataset_sweep_curves(
         return []
     pm = _pretty_metric(metric)
     colors = _sweep_colors(sorted(sub["method"].unique()))
-    paths: List[Path] = []
+    paths: list[Path] = []
     curve_kind = {
         "row_limit": "learning curve",
         "minority_proportion": "imbalance-robustness curve",
@@ -3003,9 +3016,9 @@ def metric_boxplots(
     *,
     task_name: str = "PD",
     higher_is_better: bool = True,
-    figsize: Optional[Tuple[int, int]] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[int, int] | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Per-method box of the metric, one dot per dataset. The **box** spans the
     full set of per-fold scores -- so a method whose individual folds drop below
     the AUC = 0.5 baseline is visible in the whiskers -- while the **dots** are
@@ -3054,9 +3067,9 @@ def metric_bars(
     task_name: str = "PD",
     higher_is_better: bool = True,
     agg: str = "mean",
-    figsize: Optional[Tuple[int, int]] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[int, int] | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Plot the mean or median metric per method, ordered best to worst."""
     col = _resolve_mean_column(df, metric)
     dataset_scores = df.groupby(["method", "dataset"])[col].mean()
@@ -3080,11 +3093,11 @@ def compute_time_bars(
     df: pd.DataFrame,
     *,
     task_name: str = "PD",
-    figsize: Optional[Tuple[float, float]] = None,
-    out_dir: Optional[Path] = None,
-    hpo_methods: Optional[Sequence[str]] = None,
+    figsize: tuple[float, float] | None = None,
+    out_dir: Path | None = None,
+    hpo_methods: Sequence[str] | None = None,
     n_trials: int = 1,
-) -> Optional[Path]:
+) -> Path | None:
     """Compare median recorded fit, prediction and search time per fold."""
     phases = _timing_phases(df, [key for key in ("fit_time", "predict_time", "hpo_time") if key in df])
     phases = phases.reindex(columns=["fit_time", "predict_time", "hpo_time"])
@@ -3125,9 +3138,9 @@ def compute_time_boxplot(
     df: pd.DataFrame,
     *,
     task_name: str = "PD",
-    figsize: Optional[Tuple[int, int]] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[int, int] | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Distribution of measured fit/setup plus held-out prediction time per fold."""
     total = _timing_phases(df)[["fit_time", "predict_time"]].sum(axis=1, min_count=2)
     work = pd.DataFrame({"method": df["method"], "t": total}).dropna()
@@ -3170,9 +3183,9 @@ def rank_heatmap(
     *,
     task_name: str = "PD",
     higher_is_better: bool = True,
-    figsize: Optional[Tuple[float, float]] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[float, float] | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Methods x datasets matrix of within-dataset ranks (1 = best; ties share
     the average rank). Rows follow the mean rank, best first."""
     ranks = _rank_pivot(df, metric, higher_is_better)
@@ -3194,9 +3207,9 @@ def rank_boxplots(
     *,
     task_name: str = "PD",
     higher_is_better: bool = True,
-    figsize: Optional[Tuple[int, int]] = None,
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[int, int] | None = None,
+    out_dir: Path | None = None,
+) -> Path | None:
     """Box + strip of each method's per-dataset ranks by ``metric``."""
     ranks = _rank_pivot(df, metric, higher_is_better)
     long = ranks.melt(var_name="method", value_name="rank")
@@ -3236,7 +3249,7 @@ def format_duration(seconds: float, *, space: bool = False) -> str:
 
 def _duration_axis(ax, axis="x", *, dense: bool = False):
     """Log time axis labelled in plain seconds and minutes."""
-    from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter, LogLocator
+    from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, NullFormatter
 
     target = ax.xaxis if axis == "x" else ax.yaxis
     lo, hi = (ax.get_xlim() if axis == "x" else ax.get_ylim())
@@ -3349,21 +3362,21 @@ def runtime_performance_scatter(
     *,
     task_name: str = "PD",
     higher_is_better: bool = True,
-    figsize: Optional[Tuple[float, float]] = None,
-    out_dir: Optional[Path] = None,
-    hpo_methods: Optional[Sequence[str]] = None,
+    figsize: tuple[float, float] | None = None,
+    out_dir: Path | None = None,
+    hpo_methods: Sequence[str] | None = None,
     n_trials: int = 1,
-    normalized_scores: Optional[pd.DataFrame] = None,
+    normalized_scores: pd.DataFrame | None = None,
     include_total: bool = True,
     include_inference: bool = True,
-) -> Optional[Path]:
+) -> Path | None:
     """Predictive quality against compute on matched datasets, with the Pareto frontier.
 
     The panels show total time per fold and prediction time per 1,000 test rows
     when available. Times are medians across folds within each dataset, then
     across datasets. When ``normalized_scores`` is supplied, the vertical axis
-    shows the mean per-dataset normalized score (0 = worst, 1 = best); otherwise
-    it shows the mean raw metric. The staircase joins the methods on the Pareto
+    shows one minus the mean normalized score. For AUC and R² the default
+    is one minus the mean raw score. The staircase joins the methods on the Pareto
     frontier. When a dense near-optimal cluster exists near the frontier, a
     paired zoomed panel on the right magnifies that region so every model name
     remains legible without crossing leader lines.
@@ -3663,7 +3676,7 @@ def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
         else:
             occupied.append(artist.get_window_extent(renderer).expanded(1.02, 1.05))
     sizes = []
-    for t, w in zip(texts, weights):
+    for t, w in zip(texts, weights, strict=False):
         prop = FontProperties(size=fontsize, weight=w)
         lines = t.split("\n")
         width = max(renderer.get_text_width_height_descent(line, prop, ismath=False)[0] for line in lines)
@@ -3720,7 +3733,7 @@ def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
             # Nothing free nearby: take the least-crowded spot in the axes.
             grid = [np.array([x, y]) for x in np.linspace(bounds.x0 + half[0], bounds.x1 - half[0], 30)
                     for y in np.linspace(bounds.y0 + half[1], bounds.y1 - half[1], 24)]
-            def cost(c):
+            def cost(c, half=half, point=point):
                 b = Bbox.from_extents(*(c - half), *(c + half))
                 return (sum(b.overlaps(o) for o in occupied), np.linalg.norm(c - point))
             centre = min(grid, key=cost)
@@ -3831,9 +3844,9 @@ def foundation_vs_baseline_size_trend(
     relative: bool = True,
     higher_is_better: bool = True,
     task_name: str = "PD",
-    figsize: Tuple[float, float] = (7.4, 4.7),
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[float, float] = (7.4, 4.7),
+    out_dir: Path | None = None,
+) -> Path | None:
     """Per-dataset gain of ``fnd_method`` over ``base_method`` vs **dataset size**,
     with an OLS trend line — does the foundation model's edge grow on SMALL data?
 
@@ -3883,8 +3896,8 @@ def foundation_vs_baseline_size_trend(
                          label=f"Least-squares trend ({coef[0]:+.2f} points per tenfold size)")
     _gain_axes(ax, "Dataset size (rows, log scale)", ylabel,
                f"{task_name} · {fnd_disp} versus {base_disp} by dataset size")
-    _declutter_labels(ax, [(xi, yi) for xi, yi in zip(x, y) if np.isfinite(yi)],
-                      [_ds_name(d) for d, yi in zip(piv.index, y) if np.isfinite(yi)],
+    _declutter_labels(ax, [(xi, yi) for xi, yi in zip(x, y, strict=False) if np.isfinite(yi)],
+                      [_ds_name(d) for d, yi in zip(piv.index, y, strict=False) if np.isfinite(yi)],
                       fontsize=8.5, avoid=[trend])
     fig.tight_layout()
     return _save(fig, out_dir,
@@ -3900,9 +3913,9 @@ def foundation_vs_baseline_imbalance_trend(
     relative: bool = True,
     higher_is_better: bool = True,
     task_name: str = "PD",
-    figsize: Tuple[float, float] = (7.4, 4.7),
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[float, float] = (7.4, 4.7),
+    out_dir: Path | None = None,
+) -> Path | None:
     """Per-dataset method gain versus the processed PD minority proportion.
 
     A smaller minority proportion means stronger class imbalance. The y-axis
@@ -3956,8 +3969,8 @@ def foundation_vs_baseline_imbalance_trend(
                f"{task_name} · {fnd_disp} versus {base_disp} by default prevalence")
     _declutter_labels(
         ax,
-        [(x_value, y_value) for x_value, y_value in zip(x, y) if np.isfinite(y_value)],
-        [_ds_name(dataset) for dataset, y_value in zip(pivot.index, y) if np.isfinite(y_value)],
+        [(x_value, y_value) for x_value, y_value in zip(x, y, strict=False) if np.isfinite(y_value)],
+        [_ds_name(dataset) for dataset, y_value in zip(pivot.index, y, strict=False) if np.isfinite(y_value)],
         fontsize=8.5, avoid=[trend],
     )
     fig.tight_layout()
@@ -4010,7 +4023,7 @@ def plot_paired_foundation_gains(gains: pd.DataFrame, metric: str, *, task: str,
     ax.axvspan(0, 1, color="#f0f7f1", zorder=0, lw=0)
     ax.axvline(0, color="#4a4a4a", lw=1.0, ls="--", zorder=1)
     colour = METHOD_CLASS_COLORS[FOUNDATION]
-    for y, (method, scores) in enumerate(ordered.items()):
+    for y, (_, scores) in enumerate(ordered.items()):
         values = scores.dropna().sort_values()
         if values.empty:
             continue
@@ -4065,9 +4078,9 @@ def foundation_vs_baseline_scatter(
     base_method: str = "catboost",
     higher_is_better: bool = True,
     task_name: str = "PD",
-    figsize: Tuple[float, float] = (6.0, 6.0),
-    out_dir: Optional[Path] = None,
-) -> Optional[Path]:
+    figsize: tuple[float, float] = (6.0, 6.0),
+    out_dir: Path | None = None,
+) -> Path | None:
     """Per-dataset head-to-head: y = ``fnd_method``'s metric, x = ``base_method``'s,
     with the **y = x diagonal** (equal performance). One point per dataset, green
     above the line (foundation model wins) and red below; labelled. Shows at a
@@ -4110,7 +4123,7 @@ def foundation_vs_baseline_scatter(
     ax.tick_params(labelsize=9.5)
     ax.grid(True, color="#e6e6e6", lw=.6)
     ax.spines[["top", "right"]].set_visible(False)
-    _declutter_labels(ax, list(zip(xb, yf)), [_ds_name(d) for d in piv.index], fontsize=8.5,
+    _declutter_labels(ax, list(zip(xb, yf, strict=False)), [_ds_name(d) for d in piv.index], fontsize=8.5,
                       avoid=[diagonal])
     fig.tight_layout()
     return _save(fig, out_dir,
@@ -4132,7 +4145,7 @@ def _summary_text(df: pd.DataFrame, *, task_name: str, metric_order, sort_by, hi
     fold×dataset observations), plus medians for measured fold times. All-NaN columns
     (a metric the task never emits) are dropped, so PD tables carry no orphan
     regression columns and vice versa."""
-    present: Dict[str, str] = {}
+    present: dict[str, str] = {}
     for c in df.columns:
         if not c.startswith("metric.") or c.endswith("_std"):
             continue
@@ -4167,7 +4180,7 @@ def _summary_text(df: pd.DataFrame, *, task_name: str, metric_order, sort_by, hi
 
 
 def pd_summary_text(df: pd.DataFrame, *, task_name: str = "PD",
-                    sort_by: Optional[str] = "AUC", higher_is_better: bool = True) -> str:
+                    sort_by: str | None = "AUC", higher_is_better: bool = True) -> str:
     """Copy-pasteable table of the mean of every **PD (classification)** metric
     per method, plus median fold times. Not a leaderboard (full list); pass
     ``sort_by=None`` for alphabetical order."""
@@ -4176,7 +4189,7 @@ def pd_summary_text(df: pd.DataFrame, *, task_name: str = "PD",
 
 
 def lgd_summary_text(df: pd.DataFrame, *, task_name: str = "LGD",
-                     sort_by: Optional[str] = "R2", higher_is_better: bool = True) -> str:
+                     sort_by: str | None = "R2", higher_is_better: bool = True) -> str:
     """Copy-pasteable table of the mean of every **LGD (regression)** metric
     per method, plus median fold times. Not a leaderboard (full list); pass
     ``sort_by=None`` for alphabetical order."""
@@ -4232,7 +4245,7 @@ def head_to_head_text(
     pivot = _order_datasets_index(
         df.pivot_table(index="dataset", columns="method", values=col, aggfunc="mean")
     )
-    parts: List[str] = []
+    parts: list[str] = []
     pm = _pretty_metric(metric)
     if fnd_method not in pivot.columns:
         text = f"{task_name} - head-to-head: {fnd_method} absent from the summary."
@@ -4269,12 +4282,12 @@ def calibration_summary_text(
     bias_table: pd.DataFrame,
     *,
     task_name: str = "PD",
-    df: Optional[pd.DataFrame] = None,
-    results_root: Optional[Path] = None,
-    task: Optional[str] = None,
+    df: pd.DataFrame | None = None,
+    results_root: Path | None = None,
+    task: str | None = None,
     experiment: str = "experiment1",
     hpo_mode: str = "HPO",
-    methods: Optional[Sequence[str]] = None,
+    methods: Sequence[str] | None = None,
     n_bins: int = 10,
 ) -> str:
     """Printed counterpart of the WHOLE calibration analysis.
@@ -4485,7 +4498,7 @@ def style_method_labels(fig: plt.Figure) -> None:
             label.set_fontweight("bold")
 
 
-def _save(fig: plt.Figure, out_dir: Optional[Path], stem: str) -> Optional[Path]:
+def _save(fig: plt.Figure, out_dir: Path | None, stem: str) -> Path | None:
     """Save ``fig`` to ``{out_dir}/{stem}.pdf`` AND display inline in Jupyter.
 
     Behaviour
@@ -4501,7 +4514,7 @@ def _save(fig: plt.Figure, out_dir: Optional[Path], stem: str) -> Optional[Path]
     Returns the saved path, or ``None`` if ``out_dir`` is ``None``.
     """
     style_method_labels(fig)
-    saved: Optional[Path] = None
+    saved: Path | None = None
     if out_dir is not None:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)

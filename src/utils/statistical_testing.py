@@ -30,27 +30,39 @@ from __future__ import annotations
 
 import itertools
 import math
-from functools import lru_cache
+from collections.abc import Sequence
+from functools import cache
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
 
+import matplotlib
 import numpy as np
 import pandas as pd
 from scipy import stats as ss
 
-import matplotlib
 matplotlib.use("Agg", force=False)
 import matplotlib.pyplot as plt
+
+from src.methods.method_names import display_name as _display_name  # noqa: E402
 
 # Shared styling so the stats figures match the experiment notebooks exactly
 # (same fonts, the crimson foundation-model highlight, R2 -> R²).
 from src.visualizations.experiment_plots import (  # noqa: E402
-    TICK_FS, LABEL_FS, TITLE_FS, VALUE_FS, NOTE_FS, EDGE_LW,
-    _pretty_metric, _color_foundation_ticks, _foundation_methods, style_method_labels,
-    _hbar_figsize, _matrix_geometry, MATRIX_CBAR_KW,
-    method_class_colors, method_class_legend,
+    EDGE_LW,
+    LABEL_FS,
+    MATRIX_CBAR_KW,
+    NOTE_FS,
+    TICK_FS,
+    TITLE_FS,
+    VALUE_FS,
+    _color_foundation_ticks,
+    _foundation_methods,
+    _hbar_figsize,
+    _matrix_geometry,
+    _pretty_metric,
+    method_class_colors,
+    method_class_legend,
+    style_method_labels,
 )
-from src.methods.method_names import display_name as _display_name  # noqa: E402
 
 
 def _longest_label(methods) -> int:
@@ -67,10 +79,10 @@ def metric_matrix(
     df: pd.DataFrame,
     metric: str,
     *,
-    hpo_mode: Optional[str] = None,
+    hpo_mode: str | None = None,
     min_datasets: int = 1,
-    expected_folds: Optional[int] = None,
-    datasets: Optional[Sequence[str]] = None,
+    expected_folds: int | None = None,
+    datasets: Sequence[str] | None = None,
     report_missing: bool = True,
 ) -> pd.DataFrame:
     """datasets x methods matrix of ``metric`` means from a summary DataFrame.
@@ -132,7 +144,7 @@ def average_ranks(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> pd.
 #  Demšar (2006): omnibus tests
 # ============================================================================
 
-def friedman_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> Dict[str, float]:
+def friedman_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> dict[str, float]:
     """Friedman test + Iman-Davenport correction (Demšar 2006, §3.2.2).
 
     chi2_F = 12N / (k(k+1)) * [sum_j R_j^2 - k(k+1)^2 / 4]
@@ -160,7 +172,7 @@ def friedman_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> Dic
     }
 
 
-def friedman_aligned_ranks_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> Dict[str, float]:
+def friedman_aligned_ranks_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> dict[str, float]:
     """Friedman Aligned Ranks test (Hodges & Lehmann 1962; García, Fernández,
     Luengo & Herrera 2010, *Information Sciences*).
 
@@ -188,7 +200,7 @@ def friedman_aligned_ranks_test(matrix: pd.DataFrame, *, higher_is_better: bool 
             "p": float(ss.chi2.sf(T, k - 1))}
 
 
-def quade_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> Dict[str, float]:
+def quade_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> dict[str, float]:
     """Quade test (Quade 1979; Conover 1999; Demšar 2006).
 
     Weights each dataset by its performance *range* (datasets that discriminate
@@ -235,7 +247,7 @@ def bonferroni_dunn_cd(k: int, N: int, alpha: float = 0.05) -> float:
 #  Demšar (2006): two-classifier tests
 # ============================================================================
 
-def wilcoxon_signed_rank(a: Sequence[float], b: Sequence[float]) -> Dict[str, float]:
+def wilcoxon_signed_rank(a: Sequence[float], b: Sequence[float]) -> dict[str, float]:
     """Wilcoxon signed-ranks test over datasets (Demšar §3.1.3).
 
     SciPy's ``zsplit`` convention divides zero ranks evenly between both signs.
@@ -266,7 +278,7 @@ def bayesian_sign_test(
     prior_strength: float = 1.0,
     n_samples: int = 50_000,
     seed: int = 0,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Bayesian sign test with a region of practical equivalence (ROPE)
     (Benavoli, Corani, Demšar & Zaffalon 2017, *JMLR* 18 — "Time for a change").
 
@@ -304,7 +316,7 @@ def bayesian_signed_rank_test(
     s: float = 0.5,
     n_samples: int = 50_000,
     seed: int = 0,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Bayesian signed-rank test with a ROPE (Benavoli, Mangili, Corani,
     Zaffalon & Ruggeri 2014; Benavoli, Corani, Demšar & Zaffalon 2017).
 
@@ -325,7 +337,7 @@ def bayesian_signed_rank_test(
 def bayesian_signed_rank_posterior(
     a: Sequence[float], b: Sequence[float], *, rope: float = 0.01,
     s: float = 0.5, n_samples: int = 50_000, seed: int = 0,
-) -> tuple[Dict[str, float], np.ndarray]:
+) -> tuple[dict[str, float], np.ndarray]:
     """Return the usual summary and its draws (first method higher, ROPE, second higher)."""
     z = _rope_differences(a, b, rope, s, n_samples)
     n = z.size
@@ -366,7 +378,7 @@ def format_apv_table(tab: pd.DataFrame, decimals: int = 4) -> pd.DataFrame:
     return out
 
 
-def sign_test(a: Sequence[float], b: Sequence[float]) -> Dict[str, float]:
+def sign_test(a: Sequence[float], b: Sequence[float]) -> dict[str, float]:
     """Exact two-sided sign test conditional on the number of non-tied pairs."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     wins = int((a > b).sum())
@@ -438,7 +450,7 @@ def _control_pvalues(matrix, control, *, higher_is_better=True) -> pd.DataFrame:
 
 def control_apv_table(
     matrix: pd.DataFrame,
-    control: Optional[str] = None,
+    control: str | None = None,
     *,
     higher_is_better: bool = True,
 ) -> pd.DataFrame:
@@ -488,7 +500,7 @@ def _hommel_apv(p: np.ndarray) -> np.ndarray:
 #  García & Herrera (2008): all-pairwise APVs
 # ============================================================================
 
-@lru_cache(maxsize=None)
+@cache
 def _shaffer_true_counts(k: int) -> frozenset:
     """S(k): possible numbers of simultaneously-true hypotheses among k(k-1)/2
     pairwise hypotheses (García & Herrera 2008, after Shaffer 1986):
@@ -504,13 +516,13 @@ def _shaffer_true_counts(k: int) -> frozenset:
     return frozenset(out)
 
 
-def _exhaustive_sets(methods: Tuple[str, ...]) -> List[frozenset]:
+def _exhaustive_sets(methods: tuple[str, ...]) -> list[frozenset]:
     """All exhaustive sets of pairwise hypotheses over ``methods``
     (García & Herrera 2008, Appendix: a set of hypotheses is exhaustive iff it
     is exactly the within-group pairs of some partition of the methods).
     """
-    @lru_cache(maxsize=None)
-    def parts(items: Tuple[str, ...]) -> Tuple[frozenset, ...]:
+    @cache
+    def parts(items: tuple[str, ...]) -> tuple[frozenset, ...]:
         if len(items) <= 1:
             return (frozenset(),)
         first, rest = items[0], items[1:]
@@ -566,11 +578,11 @@ def pairwise_apv_table(
         hyp_p = {tuple(sorted((r.method_1, r.method_2))): r.p_unadjusted
                  for r in tab.itertuples()}
         exhaustive = _exhaustive_sets(tuple(matrix.columns))
-        ex_stats = [(I, len(I) * min(hyp_p[h] for h in I)) for I in exhaustive]
+        ex_stats = [(group, len(group) * min(hyp_p[h] for h in group)) for group in exhaustive]
         bh = []
         for r in tab.itertuples():
             h = tuple(sorted((r.method_1, r.method_2)))
-            v = max((val for I, val in ex_stats if h in I), default=r.p_unadjusted)
+            v = max((val for group, val in ex_stats if h in group), default=r.p_unadjusted)
             bh.append(min(v, 1.0))
         tab["bergmann_hommel"] = bh
     else:
@@ -631,7 +643,7 @@ def pama_fold_level(
     metric: str,
     *,
     higher_is_better: bool = True,
-    panel: Optional[pd.DataFrame] = None,
+    panel: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Share of matched dataset–fold cells on which each method ranks first.
 
@@ -786,7 +798,7 @@ def plot_cd_diagram(
     cd: float,
     *,
     title: str = "Critical difference diagram",
-    out_path: Optional[Path] = None,
+    out_path: Path | None = None,
     compact: bool = False,
 ):
     """Demšar-style critical difference diagram.
@@ -897,9 +909,9 @@ def plot_significance_matrix(
     *,
     procedure: str = "shaffer",
     alpha: float = 0.05,
-    order: Optional[Sequence[str]] = None,
-    title: Optional[str] = None,
-    out_path: Optional[Path] = None,
+    order: Sequence[str] | None = None,
+    title: str | None = None,
+    out_path: Path | None = None,
 ):
     """Plot all adjusted mean-rank p-values in the requested method order."""
     methods = list(order) if order is not None else list(methods)
@@ -981,7 +993,7 @@ def plot_win_loss_matrix(
     *,
     higher_is_better: bool = True,
     title: str = "Pairwise wins (row beats column)",
-    out_path: Optional[Path] = None,
+    out_path: Path | None = None,
 ):
     import seaborn as sns
     W = win_loss_tie(matrix, higher_is_better=higher_is_better)
@@ -998,7 +1010,8 @@ def plot_win_loss_matrix(
     ax.set_title(title, fontweight="bold", fontsize=geo["title_fs"])
     ax.tick_params(labelsize=geo["tick_fs"])
     for lbl in ax.get_xticklabels():
-        lbl.set_rotation(45); lbl.set_horizontalalignment("right")
+        lbl.set_rotation(45)
+        lbl.set_horizontalalignment("right")
     _color_foundation_ticks(ax, axis="x")
     _color_foundation_ticks(ax, axis="y")
     fig.tight_layout()
@@ -1010,7 +1023,7 @@ def plot_percent_of_max_bars(
     *,
     higher_is_better: bool = True,
     metric_name: str = "",
-    out_path: Optional[Path] = None,
+    out_path: Path | None = None,
 ):
     """Bars of the percentage-of-maximum-performance summary (NOT PAMA)."""
     t = percent_of_max(matrix, higher_is_better=higher_is_better)
@@ -1047,11 +1060,11 @@ def plot_pama_bars(
     *,
     higher_is_better: bool = True,
     metric_name: str = "",
-    foundation_methods: Optional[Sequence[str]] = None,
+    foundation_methods: Sequence[str] | None = None,
     min_wins: int = 1,
-    panel: Optional[pd.DataFrame] = None,
-    figsize: Optional[Tuple[float, float]] = None,
-    out_path: Optional[Path] = None,
+    panel: pd.DataFrame | None = None,
+    figsize: tuple[float, float] | None = None,
+    out_path: Path | None = None,
 ):
     """Fold-level win shares: proportion of matched dataset–fold
     observations where each method achieves the top score. ``min_wins`` keeps
@@ -1084,7 +1097,7 @@ def plot_pama_bars(
     ax.set_title(f"Fold-level win share for {nm} ({len(full)} methods, {n_datasets} datasets, {n_folds} folds{thresh})",
                  fontweight="bold", fontsize=TITLE_FS)
     ax.set_xlim(0, 100)
-    for y, (v, w) in enumerate(zip(t["PAMA_%"][::-1], t["wins"][::-1])):
+    for y, (v, w) in enumerate(zip(t["PAMA_%"][::-1], t["wins"][::-1], strict=False)):
         inside = v > 82
         ax.text(v - 1 if inside else v + 1, y, f"{v:.1f}%  ({w})", va="center",
                 ha="right" if inside else "left", fontsize=VALUE_FS, fontweight="bold",
@@ -1151,7 +1164,7 @@ def plot_wilcoxon_wl_matrix(
     higher_is_better: bool = True,
     alpha: float = 0.05,
     metric_name: str = "",
-    out_path: Optional[Path] = None,
+    out_path: Path | None = None,
 ):
     """Draw the descriptive dataset win matrix using the original plotting interface."""
     return plot_win_percentage_matrix(matrix, higher_is_better=higher_is_better,
@@ -1188,7 +1201,8 @@ def _style_matrix_ticks(ax, tick_fs: int) -> None:
         lbl.set_rotation(0)
         lbl.set_horizontalalignment("right")
         lbl.set_verticalalignment("center")
-    ax.set_xlabel(""); ax.set_ylabel("")
+    ax.set_xlabel("")
+    ax.set_ylabel("")
 
 
 def plot_significance_matrix_compact(
@@ -1197,9 +1211,9 @@ def plot_significance_matrix_compact(
     *,
     procedure: str = "shaffer",
     alpha: float = 0.05,
-    order: Optional[Sequence[str]] = None,
-    title: Optional[str] = None,
-    out_path: Optional[Path] = None,
+    order: Sequence[str] | None = None,
+    title: str | None = None,
+    out_path: Path | None = None,
 ):
     """Plot adjusted mean-rank p-values for a small panel using square cells."""
     methods = list(order) if order is not None else list(methods)
@@ -1216,7 +1230,7 @@ def plot_wilcoxon_wl_matrix_compact(
     higher_is_better: bool = True,
     alpha: float = 0.05,
     metric_name: str = "",
-    out_path: Optional[Path] = None,
+    out_path: Path | None = None,
 ):
     """Draw the family win matrix using the original compact plotting interface."""
     return plot_win_percentage_matrix(matrix, higher_is_better=higher_is_better,
@@ -1276,17 +1290,17 @@ def statistical_report(
     metric: str,
     task_name: str = "",
     higher_is_better: bool = True,
-    focus: Optional[Sequence[str]] = None,
-    control: Optional[str] = None,
+    focus: Sequence[str] | None = None,
+    control: str | None = None,
     alpha: float = 0.05,
-    datasets: Optional[Sequence[str]] = None,
+    datasets: Sequence[str] | None = None,
 ) -> str:
     """Summarize ranks, omnibus tests and pairwise comparisons across datasets."""
     matrix = metric_matrix(df, metric, datasets=datasets)
     k, N = matrix.shape[1], matrix.shape[0]
     pm = _pretty_metric(metric)
     direction = "higher is better" if higher_is_better else "lower is better"
-    out: List[str] = []
+    out: list[str] = []
     rule = "=" * 78
     out += [rule,
             f"STATISTICAL SUMMARY — {task_name} {pm}  "
@@ -1389,7 +1403,7 @@ def statistical_report(
     return text
 
 
-def _finish(fig, out_path: Optional[Path]):
+def _finish(fig, out_path: Path | None):
     style_method_labels(fig)
     saved = None
     if out_path is not None:

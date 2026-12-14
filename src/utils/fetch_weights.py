@@ -38,8 +38,9 @@ import argparse
 import os
 import sys
 import urllib.request
+from contextlib import suppress
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional
+from typing import NamedTuple
 
 # ----------------------------------------------------------------------------
 # Paths + cache env. We set the HF / Torch / XDG / TabPFN cache env vars to
@@ -100,8 +101,8 @@ class ModelSpec(NamedTuple):
     method_names: tuple
     dest: str                  # "hub" | "tabpfn" | "asset:<relpath>"
     hf_files: tuple            # tuple[HFFile, ...]
-    url: Optional[str] = None  # for non-HF direct downloads (HyperFast)
-    url_filename: Optional[str] = None
+    url: str | None = None  # for non-HF direct downloads (HyperFast)
+    url_filename: str | None = None
     note: str = ""
     opt_in: bool = False       # fetched ONLY when named via --only (models that
                                # are toggled off in every methods.yaml)
@@ -126,12 +127,12 @@ _TABPFN_FALLBACK = {
 }
 
 
-def _resolve_tabpfn_files() -> Dict[str, List[HFFile]]:
+def _resolve_tabpfn_files() -> dict[str, list[HFFile]]:
     """Read the *current* default ckpt filenames from the installed tabpfn
     package so we stay correct across upstream renames; fall back to the
     hard-coded table if the package or its internals are unavailable.
     """
-    out: Dict[str, List[HFFile]] = {k: list(v) for k, v in _TABPFN_FALLBACK.items()}
+    out: dict[str, list[HFFile]] = {k: list(v) for k, v in _TABPFN_FALLBACK.items()}
     try:
         from tabpfn.constants import ModelVersion  # type: ignore
         from tabpfn.model_loading import ModelType, _get_model_source  # type: ignore
@@ -142,7 +143,7 @@ def _resolve_tabpfn_files() -> Dict[str, List[HFFile]]:
             "tabpfn_v3": ModelVersion.V3,
         }
         for key, version in mapping.items():
-            files: List[HFFile] = []
+            files: list[HFFile] = []
             for mtype in (ModelType.CLASSIFIER, ModelType.REGRESSOR):
                 src = _get_model_source(version, mtype)
                 files.append(HFFile(src.repo_id, src.default_filename))
@@ -153,7 +154,7 @@ def _resolve_tabpfn_files() -> Dict[str, List[HFFile]]:
     return out
 
 
-def _build_specs() -> List[ModelSpec]:
+def _build_specs() -> list[ModelSpec]:
     tabpfn_files = _resolve_tabpfn_files()
     return [
         # ---- TabPFN family (-> checkpoints/tabpfn, via TABPFN_MODEL_CACHE_DIR) ----
@@ -222,7 +223,7 @@ def _build_specs() -> List[ModelSpec]:
 # Downloaders
 # ----------------------------------------------------------------------------
 
-def _hf_download(file: HFFile, *, dest: str, checkpoints: Path, token: Optional[str]) -> Path:
+def _hf_download(file: HFFile, *, dest: str, checkpoints: Path, token: str | None) -> Path:
     from huggingface_hub import hf_hub_download
 
     if dest == "hub":
@@ -339,7 +340,7 @@ def _dir_size(path: Path) -> int:
 # Main
 # ----------------------------------------------------------------------------
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Download foundation-model weights into ./checkpoints for offline VSC use.",
     )
@@ -373,9 +374,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         # Opt-in models (toggled off in every methods.yaml) are fetched
         # only when explicitly named via --only, so the default download set
         # -- and thus the staged checkpoints/ folder -- never silently grows.
-        if honor_opt_in and spec.opt_in and not args.only:
-            return False
-        return True
+        return not (honor_opt_in and spec.opt_in and not args.only)
 
     # --list shows opt-in specs too (tagged), so the plan is discoverable.
     specs = [s for s in _build_specs() if _selected(s, honor_opt_in=not args.list)]
@@ -410,8 +409,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     # Point the HF / TabPFN caches into checkpoints/ before any download.
     _configure_cache_env(checkpoints)
 
-    ok: List[str] = []
-    failed: List[str] = []
+    ok: list[str] = []
+    failed: list[str] = []
     for spec in specs:
         print(f"\n--- {spec.key}: {spec.note} ---")
         try:
@@ -435,10 +434,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"Done. ok={len(ok)}  failed={len(failed)}")
     if failed:
         print(f"  FAILED: {', '.join(failed)} -- re-run (downloads resume) or check the error above.")
-    try:
+    with suppress(Exception):
         print(f"  checkpoints/ total size: {_human(_dir_size(checkpoints))}")
-    except Exception:  # noqa: BLE001
-        pass
     print("=" * 74)
     print(dedent_next_steps())
     return 1 if failed else 0

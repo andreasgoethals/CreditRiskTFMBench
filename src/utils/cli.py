@@ -1,44 +1,9 @@
-"""CreditRiskTFMBench command-line interface.
+"""Command-line entry points for local experiments and VSC launches.
 
-One entry point for everything that matters:
-
-::
-
-    creditrisktfmbench experiment Experiment1 [--task pd|lgd]
-                                        [--dataset 0001.gmsc]
-                                        [--method tabpfn_v3]
-                                        [--no-submit]
-                                        [--after <SLURM_JOB_ID>]
-
-What `experiment` does
-----------------------
-1. Load the experiment's three YAML configs.
-2. Filter the (dataset, method, task) cells by the optional
-   ``--task`` / ``--dataset`` / ``--method`` flags.
-3. Auto-preprocess missing data for execution. Explicit ``--no-submit`` only
-   generates Slurm plans; it does not preprocess, train or submit work.
-4. **Locally** (no ``$VSC_INSTITUTE_CLUSTER``): run each cell in-process,
-   then summarize. No SLURM, no scratch directories.
-5. **On the VSC** (``$VSC_INSTITUTE_CLUSTER`` set): write run-specific
-   SLURM scripts under ``scripts/<Experiment>/_generated/`` and ``sbatch``
-   them (unless ``--no-submit``). Summaries
-   are NOT produced automatically: build the CSVs by opening the notebooks
-   (they refresh on run) or with ``creditrisktfmbench summarize --experiment <name>``.
-
-Helper commands
----------------
-* ``resubmit`` -- scan results and submit ONLY the not-yet-done points
-* ``summarize`` -- aggregate fold results into per-fold / per-method CSVs
-* ``context-plan`` / ``prevalence-plan`` -- save the revised learning-curve panels
-* ``curve-point`` -- evaluate a single saved learning-curve setting
-* ``curve-worker`` -- run or resume a partition of a frozen curve campaign
-* ``list``   -- enumerate registered methods + their runtime profile
-* ``doctor`` -- environment / VSC sanity check
-
-Internal command (you should rarely type this by hand; it is called by the
-generated SLURM scripts):
-
-* ``slurm-task`` -- workhorse for one array slot
+Experiments 0 and 1 use the configured dataset and method filters.
+Experiments 2 and 3 use immutable context or prevalence plans. Run
+creditrisktfmbench --help for available commands and see VSC_RUN.md for
+deployment profiles. Explicit --no-submit generates plans without fitting.
 """
 
 from __future__ import annotations
@@ -50,10 +15,8 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
-
-from src.utils.paths import experiment_results_dir
-from typing import List, Optional, Sequence
 
 import typer
 from rich.console import Console
@@ -72,16 +35,12 @@ from src.methods.method_config import (  # noqa: E402
 )
 from src.methods.method_runner import run_talent_method  # noqa: E402
 from src.methods.runtime_profile import get_profile  # noqa: E402
-from src.utils.slurm_generator import (  # noqa: E402
-    MAX_ARRAY_SLOTS,
-    PARTITIONS,
-    generate_scripts_for_experiment,
-    load_plan,
-    partition_for_method,
-)
 from src.utils.config_reader import load_config  # noqa: E402
 from src.utils.paths import (  # noqa: E402
     describe as _describe_paths,
+)
+from src.utils.paths import experiment_results_dir  # noqa: E402
+from src.utils.paths import (  # noqa: E402
     results_root as _paths_results_root,
 )
 from src.utils.result_io import (  # noqa: E402
@@ -93,6 +52,13 @@ from src.utils.result_io import (  # noqa: E402
     save_packed_point,
 )
 from src.utils.runtime_quiet import configure_quiet_runtime  # noqa: E402
+from src.utils.slurm_generator import (  # noqa: E402
+    MAX_ARRAY_SLOTS,
+    PARTITIONS,
+    generate_scripts_for_experiment,
+    load_plan,
+    partition_for_method,
+)
 
 app = typer.Typer(
     add_completion=False,
@@ -104,7 +70,7 @@ logger = logging.getLogger("creditrisktfmbench")
 
 @app.command("curve-selection")
 def cmd_curve_selection(
-    summary_dir: Optional[Path] = typer.Option(None, help="Directory holding the Experiment 1 per-fold summary."),
+    summary_dir: Path | None = typer.Option(None, help="Directory holding the Experiment 1 per-fold summary."),
 ):
     """Compare the current Experiment 1 top three with the frozen learning-curve roster."""
     from src.utils.config_reader import load_config
@@ -127,8 +93,8 @@ def cmd_curve_selection(
 
 @app.command("context-plan")
 def cmd_context_plan(
-    task: Optional[str] = typer.Option(None, help="Limit planning to pd or lgd."),
-    out_dir: Optional[Path] = typer.Option(None, help="Directory for the per-dataset row plans."),
+    task: str | None = typer.Option(None, help="Limit planning to pd or lgd."),
+    out_dir: Path | None = typer.Option(None, help="Directory for the per-dataset row plans."),
 ) -> None:
     """Prepare the labelled-context Experiment 2 samples without fitting any models."""
     from src.data.context_plan import write_context_plans
@@ -139,7 +105,7 @@ def cmd_context_plan(
 
 @app.command("prevalence-plan")
 def cmd_prevalence_plan(
-    out_dir: Optional[Path] = typer.Option(None, help="Directory for the Experiment 3 row plans."),
+    out_dir: Path | None = typer.Option(None, help="Directory for the Experiment 3 row plans."),
 ) -> None:
     """Prepare nested default-prevalence panels in fixed outer folds."""
     from src.data.prevalence_plan import write_prevalence_plans
@@ -154,8 +120,8 @@ def cmd_curve_point(
     method: str = typer.Argument(..., help="TALENT method identifier."),
     fold: int = typer.Option(..., min=1),
     draw: int = typer.Option(1, min=1),
-    context: Optional[int] = typer.Option(None, min=1, help="Experiment 2 training rows."),
-    prevalence_bps: Optional[int] = typer.Option(None, min=1, help="Experiment 3 basis points (25 = 0.25%)."),
+    context: int | None = typer.Option(None, min=1, help="Experiment 2 training rows."),
+    prevalence_bps: int | None = typer.Option(None, min=1, help="Experiment 3 basis points (25 = 0.25%)."),
 ) -> None:
     """Fit one revised learning-curve point without a validation set."""
     from src.methods.curve_runner import run_curve_point
@@ -239,24 +205,24 @@ def _have_sbatch() -> bool:
 #  Cell list helpers
 # ============================================================================
 
-def _enabled_methods_for_task(config: dict, task: str) -> List[str]:
+def _enabled_methods_for_task(config: dict, task: str) -> list[str]:
     return sorted(config.get("methods", {}).get(task, {}).keys())
 
 
-def _enabled_datasets_for_task(config: dict, task: str) -> List[str]:
+def _enabled_datasets_for_task(config: dict, task: str) -> list[str]:
     return list(config.get("datasets", {}).get(task, {}).keys())
 
 
 def _build_task_list(
     config: dict,
     *,
-    task_filter: Optional[str] = None,
-    dataset_filter: Optional[str] = None,
-    method_filter: Optional[str] = None,
-) -> List[dict]:
+    task_filter: str | None = None,
+    dataset_filter: str | None = None,
+    method_filter: str | None = None,
+) -> list[dict]:
     """All ``(dataset, method, task)`` cells in ``config``, optionally filtered."""
     tasks = ("pd", "lgd") if task_filter is None else (task_filter,)
-    cells: List[dict] = []
+    cells: list[dict] = []
     for task in tasks:
         for dataset in _enabled_datasets_for_task(config, task):
             if dataset_filter and dataset != dataset_filter:
@@ -344,9 +310,9 @@ def _preprocess_if_needed(cells: Sequence[dict]) -> set:
 # Experiment 1 yields one point per method and dataset. Experiments 2 and 3
 # vary the dataset size and the minority-class proportion, respectively.
 
-def _frange_desc(hi: float, lo: float, step: float) -> List[float]:
+def _frange_desc(hi: float, lo: float, step: float) -> list[float]:
     """Inclusive descending range ``hi, hi-step, ..., >= lo`` (float-safe)."""
-    out: List[float] = []
+    out: list[float] = []
     v = float(hi)
     while v >= lo - 1e-9:
         out.append(round(v, 6))
@@ -354,7 +320,7 @@ def _frange_desc(hi: float, lo: float, step: float) -> List[float]:
     return out
 
 
-def _sweep_points(experiment: str, config: dict, cell: dict, *, archived: bool = False) -> List[dict]:
+def _sweep_points(experiment: str, config: dict, cell: dict, *, archived: bool = False) -> list[dict]:
     """Expand a cell into its sweep points.
 
     Each point is a dict with:
@@ -420,7 +386,7 @@ def _sweep_points(experiment: str, config: dict, cell: dict, *, archived: bool =
 
 
 def _fit_point(config: dict, cell: dict, point: dict, *, verbose: bool = False,
-               only_fold: Optional[int] = None) -> dict:
+               only_fold: int | None = None) -> dict:
     """Fit the selected outer folds using the frozen settings of a planned point."""
     return run_talent_method(
         task=cell["task"], dataset=cell["dataset"], method=cell["method"],
@@ -446,7 +412,7 @@ def _fit_point(config: dict, cell: dict, point: dict, *, verbose: bool = False,
 
 def _run_one_point(
     experiment: str, config: dict, cell: dict, point: dict, results_root: Path,
-    *, verbose: bool = False, shard: Optional[str] = None,
+    *, verbose: bool = False, shard: str | None = None,
 ) -> str:
     """Run + save ONE sweep point. Returns 'skip' / 'done' / 'fail'.
 
@@ -568,9 +534,9 @@ def _run_cells_locally(experiment: str, cells: Sequence[dict], config: dict) -> 
 #  VSC runner (auto-sbatch)
 # ============================================================================
 
-def _sbatch(script: Path, *, dependency: Optional[str] = None) -> str:
+def _sbatch(script: Path, *, dependency: str | None = None) -> str:
     """Submit a wICE script and return its numeric ID for afterok dependencies."""
-    cmd: List[str] = ["sbatch", "--clusters=wice", "--parsable"]
+    cmd: list[str] = ["sbatch", "--clusters=wice", "--parsable"]
     if dependency:
         cmd.append(f"--dependency={dependency}")
     cmd.append(str(script))
@@ -608,8 +574,8 @@ def _run_experiment_vsc(
     config: dict,
     *,
     submit: bool,
-    after_job_id: Optional[str],
-) -> Optional[str]:
+    after_job_id: str | None,
+) -> str | None:
     """Generate scripts under ``scripts/<exp>/_generated/`` and (optionally) submit.
 
     Returns a colon-separated dependency string of submitted primary array job
@@ -689,14 +655,14 @@ def _run_experiment_vsc(
 @app.command("experiment")
 def cmd_experiment(
     name: str = typer.Argument(..., help="e.g. 'Experiment0' .. 'Experiment3'."),
-    task: Optional[str] = typer.Option(None, help="Run only 'pd' or 'lgd' cells."),
-    dataset: Optional[str] = typer.Option(None, help="Run only cells for this dataset name."),
-    method: Optional[str] = typer.Option(None, help="Run only cells for this method name."),
-    submit: Optional[bool] = typer.Option(
+    task: str | None = typer.Option(None, help="Run only 'pd' or 'lgd' cells."),
+    dataset: str | None = typer.Option(None, help="Run only cells for this dataset name."),
+    method: str | None = typer.Option(None, help="Run only cells for this method name."),
+    submit: bool | None = typer.Option(
         None,
         help="--no-submit generates Slurm plans only; --submit submits them. Default: VSC submission or local execution.",
     ),
-    after: Optional[str] = typer.Option(
+    after: str | None = typer.Option(
         None,
         help="SLURM job id to chain this experiment after (via --dependency=afterok:JOBID).",
     ),
@@ -793,13 +759,13 @@ def _summarize_now(experiment: str) -> None:
 
 @app.command("resubmit")
 def cmd_resubmit(
-    names: Optional[List[str]] = typer.Argument(
+    names: list[str] | None = typer.Argument(
         None, help="Experiment names (e.g. Experiment1 Experiment2). Omit with --all."
     ),
     all_experiments: bool = typer.Option(
         False, "--all", help="Scan and resubmit every experiment (0-3) at once."
     ),
-    submit: Optional[bool] = typer.Option(
+    submit: bool | None = typer.Option(
         None, help="Force on/off the auto-sbatch step. Default: on when on VSC, off locally.",
     ),
     verbose: bool = typer.Option(False, help="DEBUG-level logs."),
@@ -903,12 +869,12 @@ def cmd_resubmit(
 @app.command("summarize")
 def cmd_summarize(
     experiment: str = typer.Option(..., help="e.g. 'Experiment1'."),
-    out_dir: Optional[Path] = typer.Option(None, help="Where to write the CSVs."),
-    results_root: Optional[Path] = typer.Option(
+    out_dir: Path | None = typer.Option(None, help="Where to write the CSVs."),
+    results_root: Path | None = typer.Option(
         None,
         help="Results root to read (e.g. a locally downloaded copy). "
              "Default: the auto-resolved root ($TABPFN_RESULTS_ROOT / project "
-             "storage / ./results).",
+             "storage / ./output).",
     ),
 ) -> None:
     """Aggregate every fold result into per-fold and per-method CSVs.
@@ -978,7 +944,7 @@ def cmd_slurm_task(
     experiment: str = typer.Option(...),
     partition: str = typer.Option(..., help="Partition key, e.g. cpu / gpu_a100 / gpu_h100 (any key in slurm_generator.PARTITIONS)."),
     array_id: int = typer.Option(..., help="SLURM_ARRAY_TASK_ID."),
-    plan_path: Optional[Path] = typer.Option(
+    plan_path: Path | None = typer.Option(
         None,
         help="Path to the JSON plan file. Defaults to "
              "scripts/<exp>/_generated/<exp>_<partition>_plan.json",
@@ -1054,8 +1020,8 @@ def cmd_slurm_task(
 
 @app.command("list")
 def cmd_list(
-    architecture: Optional[str] = typer.Option(None, help="'deep' or 'classical'."),
-    hardware: Optional[str] = typer.Option(None, help="'cpu' or 'gpu'."),
+    architecture: str | None = typer.Option(None, help="'deep' or 'classical'."),
+    hardware: str | None = typer.Option(None, help="'cpu' or 'gpu'."),
     show_profile: bool = typer.Option(False, help="Also show runtime tier + partition."),
 ) -> None:
     """List registered methods (optionally with runtime profile)."""

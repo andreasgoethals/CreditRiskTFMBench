@@ -28,10 +28,8 @@ produces.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
 
 import numpy as np
-
 
 # ============================================================================
 #  Default cost matrix
@@ -118,9 +116,9 @@ def profit_curve(
     y_true: np.ndarray,
     y_proba: np.ndarray,
     *,
-    costs: Optional[CostMatrix] = None,
+    costs: CostMatrix | None = None,
     n_points: int = 101,
-) -> Tuple[np.ndarray, np.ndarray, float, float]:
+) -> tuple[np.ndarray, np.ndarray, float, float]:
     """Profit as a function of decision threshold.
 
     Returns
@@ -184,8 +182,8 @@ def cost_sensitive_summary(
     y_proba: np.ndarray,
     *,
     cost_ratio: float = 5.0,
-    costs: Optional[CostMatrix] = None,
-) -> Dict[str, float]:
+    costs: CostMatrix | None = None,
+) -> dict[str, float]:
     """One-shot cost-sensitive metric dict for a (PD) fold.
 
     Returns

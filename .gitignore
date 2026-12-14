@@ -7,21 +7,25 @@
 
 # Generated experiments, notebook analysis and deployment artifacts
 /output/*
-!/output/CAPTIONS.md
+!/output/All_Results.md
+!/output/figures/
+/output/figures/*
+!/output/figures/CAPTIONS.md
 /analysis/
 /archive/*
 !/archive/results/
 /archive/results/*
 !/archive/results/All_Results.md
-scripts/*/_generated/
+/scripts/*/_generated/
 /checkpoints/
 /runtimes/
 /model/
 /.cache/
+/cache/
 
 # Historical output locations used by older checkouts
-/results/*
-!/results/All_Results.md
+/results/
+/outputs/
 /figures/
 /logs/
 
@@ -34,16 +38,16 @@ env/
 ENV/
 .env.*
 !.env.example
-*.env.local
 credentials.json
 secrets.json
+*.pfx
+*.p12
 *.key
 *.pem
 
 # Python, Jupyter and test artifacts
 __pycache__/
 *.py[cod]
-*.pyd
 *.egg
 *.egg-info/
 dist/

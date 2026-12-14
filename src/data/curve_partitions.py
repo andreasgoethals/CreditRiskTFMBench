@@ -57,12 +57,12 @@ def save_row_plan(target: Path, rows, metadata):
             np.savez_compressed(stream, **arrays)
         try:
             os.link(path, target)
-        except FileExistsError:
+        except FileExistsError as exc:
             with np.load(target, allow_pickle=False) as existing:
                 if set(existing.files) != arrays.keys() or any(
                     not np.array_equal(existing[key], value) for key, value in arrays.items()
                 ):
-                    raise FileExistsError(f"Different row plan exists at {target}. Choose a new output directory.")
+                    raise FileExistsError(f"Different row plan exists at {target}. Choose a new output directory.") from exc
     finally:
         path.unlink(missing_ok=True)
     return target

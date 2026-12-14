@@ -9,10 +9,10 @@ Walks the JSON+npz layout produced by
 
 Reads ``output/<experiment>/results/<task>/<dataset>/`` and the historical
 ``<base>/<experiment>/<task>/<dataset>/`` layout. Experiment 1 may append
-``__HPO`` to a method name. Experiments 2 and 3 may store several sweep points
+``__HPO`` to a method name. The historical Experiments 2 and 3 store several sweep points
 inside one packed JSON file or shard. The resulting table includes a method,
 sweep axis and sweep value so readers can select the intended comparison.
-Prediction arrays are kept separately and are not needed for these summaries.
+Current train-only curves use src.utils.curve_results to read per-fit NPZ files.
 
 Falls back to pandas if ``polars`` is not installed (warns once).
 """
@@ -22,12 +22,13 @@ from __future__ import annotations
 import json
 import logging
 import math
-from statistics import mean
 import warnings
+from collections.abc import Iterable
 from pathlib import Path
+from statistics import mean
+from typing import Any
 
 from src.utils.paths import experiment_results_dir
-from typing import Any, Dict, Iterable, List
 
 logger = logging.getLogger(__name__)
 
@@ -142,8 +143,8 @@ def _fold_identity(fold):
     return identity
 
 
-def _rows_from_point(method_stem: str, point: Dict[str, Any], task: str, dataset: str
-                     ) -> Iterable[Dict[str, Any]]:
+def _rows_from_point(method_stem: str, point: dict[str, Any], task: str, dataset: str
+                     ) -> Iterable[dict[str, Any]]:
     """Yield one row per fold for a single logical result (``method_stem`` + folds)."""
     bare_method, hpo_mode, sweep_axis, sweep_value = _split_sweep_suffix(method_stem)
     folds = point.get("folds") or {}
@@ -152,7 +153,7 @@ def _rows_from_point(method_stem: str, point: Dict[str, Any], task: str, dataset
             fold_id = int(fold_id_str)
         except ValueError:
             continue
-        row: Dict[str, Any] = {
+        row: dict[str, Any] = {
             "task": task,
             "dataset": dataset,
             "method": bare_method,
@@ -174,7 +175,7 @@ def _rows_from_point(method_stem: str, point: Dict[str, Any], task: str, dataset
         yield row
 
 
-def _rows_from_method_file(path: Path, base: Path) -> Iterable[Dict[str, Any]]:
+def _rows_from_method_file(path: Path, base: Path) -> Iterable[dict[str, Any]]:
     """Yield one row per fold inside ``<method>.json``.
 
     Handles both layouts: a plain single result (top-level ``folds``) and a
@@ -199,7 +200,7 @@ def _rows_from_method_file(path: Path, base: Path) -> Iterable[Dict[str, Any]]:
 
 def collect_fold_results(base: Path, experiment: str):
     """Scan disk and return a polars (or pandas) DataFrame, one row per fold."""
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     protocol = None
     if experiment.lower() in ("experiment2", "experiment3"):
         from src.utils.curve_results import curve_fold_scores, selected_curve_protocol
@@ -229,7 +230,7 @@ def collect_fold_results(base: Path, experiment: str):
     # counts or skew the per-method aggregates.
     if rows:
         seen: set = set()
-        deduped: List[Dict[str, Any]] = []
+        deduped: list[dict[str, Any]] = []
         for r in rows:
             key = (r.get("task"), r.get("dataset"), r.get("method_full"), r.get("fold_id"))
             if key in seen:
@@ -245,7 +246,7 @@ def collect_fold_results(base: Path, experiment: str):
         # sometimes do not get silently dropped.
         return pl.DataFrame(rows, infer_schema_length=None)
     import pandas as pd
-    warnings.warn("polars not installed; falling back to pandas DataFrame.")
+    warnings.warn("polars not installed; falling back to pandas DataFrame.", stacklevel=2)
     return pd.DataFrame(rows)
 
 
@@ -319,7 +320,7 @@ def summarize_to_csv(
     base: Path,
     experiment: str,
     out_dir: Path,
-) -> List[Path]:
+) -> list[Path]:
     """End-to-end: scan + aggregate + write two CSVs (per-fold, per-method).
 
     Returns the paths of the two written CSVs.

@@ -3,11 +3,16 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
 from matplotlib.lines import Line2D
+
 from src.methods.method_names import (
-    FOUNDATION, METHOD_CLASS_COLORS, METHOD_CLASS_ORDER, METHOD_DISPLAY_NAMES,
-    display_name, method_class, method_class_color,
+    FOUNDATION,
+    METHOD_CLASS_COLORS,
+    METHOD_CLASS_ORDER,
+    METHOD_DISPLAY_NAMES,
+    display_name,
+    method_class,
+    method_class_color,
 )
 from src.visualizations.experiment_plots import _pretty_metric, _save
 
@@ -119,7 +124,7 @@ def probability_regions(rows, task, metric, folder, *, samples=None):
     samples = samples or {}
     foundation_names = {name for method, name in METHOD_DISPLAY_NAMES.items()
                         if method_class(method) == FOUNDATION}
-    for ax, (pair, result) in zip(axes.flat, rows.items()):
+    for ax, (pair, result) in zip(axes.flat, rows.items(), strict=False):
         first, second = pair.split(" vs ", 1)
         for j, fill in enumerate(("#edf3f7", "#f7f4e9", "#eff5f0")):
             ax.add_patch(Polygon([vertices[j], mid[j], centre, mid[j-1]],

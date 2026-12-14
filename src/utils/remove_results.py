@@ -43,8 +43,8 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Set
 
 # Make ``src`` importable when run as a plain script from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -54,7 +54,7 @@ from src.utils.result_io import _aggregate  # noqa: E402  (canonical aggregate b
 _ARRAY_PREFIXES = ("y_true", "y_prob", "y_pred", "val_y_true", "val_y_prob")
 
 
-def _norm(values: Optional[Iterable[str]]) -> Optional[Set[str]]:
+def _norm(values: Iterable[str] | None) -> set[str] | None:
     """Lower-cased set of filter values, or ``None`` to mean 'match all'."""
     if not values:
         return None
@@ -70,7 +70,7 @@ def _parse_stem(stem: str):
     return parts[0], ("HPO" in parts[1:])
 
 
-def _drop_folds_in_place(json_path: Path, fold_set: Set[int], dry_run: bool) -> bool:
+def _drop_folds_in_place(json_path: Path, fold_set: set[int], dry_run: bool) -> bool:
     """Remove ``fold_set`` from one result file (packed or plain). Returns True
     if anything changed. Rewrites the JSON (+ trims the npz) atomically."""
     try:
@@ -126,17 +126,17 @@ def _drop_folds_in_place(json_path: Path, fold_set: Set[int], dry_run: bool) -> 
 
 def remove_results(
     *,
-    results_root: Optional[Path | str] = None,
-    experiments: Optional[Sequence[str]] = None,
-    tasks: Optional[Sequence[str]] = None,
-    datasets: Optional[Sequence[str]] = None,
-    methods: Optional[Sequence[str]] = None,
-    hpo: Optional[bool] = None,
-    folds: Optional[Sequence[int]] = None,
+    results_root: Path | str | None = None,
+    experiments: Sequence[str] | None = None,
+    tasks: Sequence[str] | None = None,
+    datasets: Sequence[str] | None = None,
+    methods: Sequence[str] | None = None,
+    hpo: bool | None = None,
+    folds: Sequence[int] | None = None,
     dry_run: bool = False,
     drop_summaries: bool = True,
     resummarize: bool = False,
-) -> Dict[str, list]:
+) -> dict[str, list]:
     """Delete (or fold-trim) every result matching the filters.
 
     Returns a report dict with the lists of touched files. See the module
@@ -148,8 +148,8 @@ def remove_results(
                                    _norm(datasets), _norm(methods))
     fold_set = {int(x) for x in folds} if folds else None
 
-    report: Dict[str, list] = {"removed": [], "fold_trimmed": [], "summaries": []}
-    affected_exps: Set[str] = set()
+    report: dict[str, list] = {"removed": [], "fold_trimmed": [], "summaries": []}
+    affected_exps: set[str] = set()
 
     if root.exists():
         for json_path in sorted(root.rglob("*.json")):
@@ -161,12 +161,18 @@ def remove_results(
             exp, task, dataset, fname = parts
             stem = fname[:-5]
             base, is_hpo = _parse_stem(stem)
-            if f_exp and exp.lower() not in f_exp:       continue
-            if f_task and task.lower() not in f_task:    continue
-            if f_ds and dataset.lower() not in f_ds:     continue
-            if f_meth and base.lower() not in f_meth:    continue
-            if hpo is True and not is_hpo:               continue
-            if hpo is False and is_hpo:                  continue
+            if f_exp and exp.lower() not in f_exp:
+                continue
+            if f_task and task.lower() not in f_task:
+                continue
+            if f_ds and dataset.lower() not in f_ds:
+                continue
+            if f_meth and base.lower() not in f_meth:
+                continue
+            if hpo is True and not is_hpo:
+                continue
+            if hpo is False and is_hpo:
+                continue
 
             rel = "/".join(parts)
             if fold_set is None:
@@ -201,7 +207,7 @@ def remove_results(
     return report
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--experiment", nargs="*", help="e.g. experiment1 experiment2 (default: all)")
     ap.add_argument("--task", nargs="*", help="pd / lgd (default: both)")

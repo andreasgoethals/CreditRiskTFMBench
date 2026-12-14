@@ -18,7 +18,8 @@ class TestSaveMethod:
 
     def test_save_method_round_trip(self, tmp_path: Path):
         import numpy as np
-        from src.utils.result_io import save_method, load_method
+
+        from src.utils.result_io import load_method, save_method
 
         fold_results = {
             0: {

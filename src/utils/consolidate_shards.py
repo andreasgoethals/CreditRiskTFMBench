@@ -27,18 +27,18 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.utils.paths import results_root as _default_results_root  # noqa: E402
 
 
 def consolidate_shards(
-    results_root: Optional[Path | str] = None,
-    experiments: Optional[Sequence[str]] = None,
+    results_root: Path | str | None = None,
+    experiments: Sequence[str] | None = None,
     dry_run: bool = False,
-) -> Dict[str, int]:
+) -> dict[str, int]:
     """Merge ``<method>__shard_*.json`` into ``<method>.json`` per cell, deleting
     the shards. Returns ``{cells, shards_merged, shards_deleted}``."""
     from src.utils.paths import writable_results
@@ -48,7 +48,7 @@ def consolidate_shards(
     if not root.exists():
         return report
 
-    cells: Dict[tuple, List[Path]] = {}
+    cells: dict[tuple, list[Path]] = {}
     for sp in root.rglob("*__shard_*.json"):
         parts = sp.relative_to(root).parts
         if len(parts) == 5 and parts[1] == "results":
@@ -62,7 +62,7 @@ def consolidate_shards(
 
     for (cell_dir, base, exp, task, dataset), shards in sorted(cells.items(), key=lambda kv: str(kv[0])):
         canon = cell_dir / f"{base}.json"
-        merged: Optional[dict] = None
+        merged: dict | None = None
         if canon.exists():
             try:
                 merged = json.loads(canon.read_text())
@@ -93,7 +93,7 @@ def consolidate_shards(
     return report
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--experiment", nargs="*", help="limit to these experiments (default: all)")
     ap.add_argument("--results-root", type=Path, default=None,

@@ -1,27 +1,8 @@
-"""Results auditing for CreditRiskTFMBench — completeness, integrity & sanity checks.
+"""Audit expected combinations, fold coverage and metric anomalies.
 
-This is the backing module for the **Results_Checking** notebook: all logic
-lives here, the notebook is a thin viewer (``from src.utils.results_checking
-import *``).
-
-For one experiment it answers:
-
-* **Coverage** — which ``(task, dataset, method[, sweep point])`` does the
-  *config* say should exist, and which of those are present on disk?
-* **Completeness** — which result files have fewer folds than ``cv_splits``,
-  or are malformed / unreadable?
-* **Sanity** — which results look anomalous (NaN/inf, out-of-range metrics,
-  worse-than-random AUC, absurd R², zero-variance folds, …)?
-* **Stale** — which files exist on disk but are *not* in the current config
-  (a disabled method, a renamed dataset, an old sweep)?
-* **Visualisation** — dataset×method coverage heatmaps, per-method fold
-  completeness, sweep coverage (Exp 2/3), and metric distributions / curves.
-
-It works against any results root: pass ``results_root=`` explicitly, else it
-uses ``$TABPFN_RESULTS_ROOT`` / the resolved project-storage ``results/``
-(see :mod:`src.utils.paths`). Run it wherever the results live — locally, or
-on the cluster via a VSCode-on-OnDemand session (which can see the Lustre
-project storage that the OOD file browser cannot).
+The coverage notebook uses the assembled source policy for Experiment 1.
+Curve audits match per-fit receipts to the saved fold and draw schedules.
+A file outside the selected roster can be valid for another campaign.
 """
 
 from __future__ import annotations
@@ -29,18 +10,18 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-
-from src.utils.paths import experiment_results_dir
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from src.utils.paths import experiment_results_dir
 from src.utils.paths import results_root as _default_results_root
 
-Combo = Tuple[str, str, str]  # (task, dataset, name)
+Combo = tuple[str, str, str]  # (task, dataset, name)
 
 # Methods whose predictions are constant by design, so a zero across-fold
 # variance (std=0) is EXPECTED, not anomalous (e.g. the Dummy baseline always
@@ -81,6 +62,31 @@ def base_method(name: str) -> str:
     return name.split("__", 1)[0]
 
 
+def _mixed_benchmark_points(rule: dict) -> tuple[set, int]:
+    """A refit changes the source of a paper method, not its eligibility.
+
+    Use the planned task rosters, independent of the files that happened to
+    arrive. A timing-only launch config omits the retained and versioned fits.
+    """
+    import yaml
+
+    from src.utils.config_reader import get_config_dir
+    from src.utils.result_io import build_method_name
+
+    points, cv = expected_points("Experiment1", paper_methods=True, revision_preflight=False)
+    directory = get_config_dir("Experiment1")
+    enabled = yaml.safe_load((directory / "methods.yaml").read_text(encoding="utf-8"))["methods"]
+    versioned = yaml.safe_load((directory / "versioned_methods.yaml").read_text(encoding="utf-8"))
+    selected = {m for m, source in rule.get("methods", {}).items() if source == "new"}
+    additions = set(rule.get("additional_methods", []))
+    for task, dataset in {(t, d) for t, d, _ in points}:
+        eligible = {name for name, flag in enabled[task].items() if flag}
+        eligible.update(versioned[task])
+        for method in additions | (eligible & selected):
+            points.add((task, dataset, build_method_name(method, {"HPO": True})))
+    return points, cv
+
+
 def _expected_for_tree(experiment: str, base: Path) -> tuple[set, int]:
     manifest_path = base / "revision_sources.json"
     if not manifest_path.is_file():
@@ -100,6 +106,8 @@ def _expected_for_tree(experiment: str, base: Path) -> tuple[set, int]:
         return points, cv
     rule = manifest["policy"][exp]
     default, methods = rule["source"], rule.get("methods", {})
+    if exp == "experiment1" and default == "archive":
+        return _mixed_benchmark_points(rule)
     expected = set()
     for source in sorted({default, *methods.values()}):
         points, cv = expected_points(experiment, paper_methods=source == "archive",
@@ -108,7 +116,7 @@ def _expected_for_tree(experiment: str, base: Path) -> tuple[set, int]:
     return expected, cv
 
 
-def sweep_axis(name: str) -> Optional[Tuple[str, float]]:
+def sweep_axis(name: str) -> tuple[str, float] | None:
     """Decode a sweep suffix into ``(axis, value)`` or ``None``.
 
     ``xgboost__row20000`` -> ``("row", 20000.0)``;
@@ -140,11 +148,11 @@ _UNIT_INTERVAL_PD = ("AUC", "Brier", "ECE", "AP", "F1", "KS", "Accuracy")
 _NONNEG_LGD = ("RMSE", "MAE")
 
 
-def metric_anomalies(task: str, metrics: Dict[str, Any]) -> List[str]:
+def metric_anomalies(task: str, metrics: dict[str, Any]) -> list[str]:
     """Return a list of human-readable anomaly strings for one metric dict."""
-    issues: List[str] = []
+    issues: list[str] = []
 
-    def fval(k: str) -> Optional[float]:
+    def fval(k: str) -> float | None:
         v = metrics.get(k)
         try:
             return float(v) if v is not None else None
@@ -152,7 +160,7 @@ def metric_anomalies(task: str, metrics: Dict[str, Any]) -> List[str]:
             return None
 
     # NaN / inf anywhere
-    for k, v in metrics.items():
+    for k in metrics:
         fv = fval(k)
         if fv is not None and (math.isnan(fv) or math.isinf(fv)):
             issues.append(f"{k}=NaN/inf")
@@ -196,9 +204,9 @@ class Audit:
     present: set = field(default_factory=set)
     missing: set = field(default_factory=set)
     unexpected: set = field(default_factory=set)
-    incomplete: List[Tuple[Combo, int]] = field(default_factory=list)
-    malformed: List[Combo] = field(default_factory=list)
-    anomalies: List[Tuple[Combo, List[str]]] = field(default_factory=list)
+    incomplete: list[tuple[Combo, int]] = field(default_factory=list)
+    malformed: list[Combo] = field(default_factory=list)
+    anomalies: list[tuple[Combo, list[str]]] = field(default_factory=list)
     table: pd.DataFrame = field(default_factory=pd.DataFrame)
 
     # -- convenience summaries -------------------------------------------
@@ -275,7 +283,7 @@ def _curve_audit(experiment, base, protocol):
         metric = "AUC" if task == "pd" else "R2"
         plans = curve_plans(protocol, task, root=base)
 
-        def combo(dataset, method, setting):
+        def combo(dataset, method, setting, task=task):
             point = f"row{int(setting)}" if context else "min" + f"{setting:.4f}".replace(".", "p")
             return task, dataset, method + "__" + point
 
@@ -317,7 +325,7 @@ def _curve_audit(experiment, base, protocol):
     return audit
 
 
-def audit_experiment(experiment: str, results_root: Optional[Path | str] = None) -> Audit:
+def audit_experiment(experiment: str, results_root: Path | str | None = None) -> Audit:
     """Audit one experiment end-to-end. See :class:`Audit`."""
     base = Path(results_root) if results_root else _default_results_root()
     exp = experiment.lower()
@@ -333,8 +341,8 @@ def audit_experiment(experiment: str, results_root: Optional[Path | str] = None)
         print(f"[warn] could not compute expected combos for {experiment}: {exc}")
         expected, cv = set(), 5
 
-    existing: Dict[Combo, dict] = {}
-    malformed: List[Combo] = []
+    existing: dict[Combo, dict] = {}
+    malformed: list[Combo] = []
     # scan_results already skips JSONs it can't parse (logged); to surface
     # malformed files we re-walk and try to parse, catching failures.
     exp_dir = experiment_results_dir(base, exp)
@@ -362,9 +370,9 @@ def audit_experiment(experiment: str, results_root: Optional[Path | str] = None)
     missing = expected - present
     unexpected = present - expected if expected else set()
 
-    incomplete: List[Tuple[Combo, int]] = []
-    anomalies: List[Tuple[Combo, List[str]]] = []
-    rows: List[dict] = []
+    incomplete: list[tuple[Combo, int]] = []
+    anomalies: list[tuple[Combo, list[str]]] = []
+    rows: list[dict] = []
 
     for key, payload in existing.items():
         task, dataset, name = key
@@ -421,8 +429,8 @@ def coverage_matrix(audit: Audit, task: str) -> pd.DataFrame:
     1.0 = every expected point present & complete; 0.0 = none; NaN = not
     expected for that cell. Useful as a heatmap.
     """
-    exp_by_cell: Dict[Tuple[str, str], int] = {}
-    got_by_cell: Dict[Tuple[str, str], int] = {}
+    exp_by_cell: dict[tuple[str, str], int] = {}
+    got_by_cell: dict[tuple[str, str], int] = {}
     incomplete_keys = {c for c, _n in audit.incomplete}
 
     for (t, d, n) in audit.expected:
@@ -516,7 +524,7 @@ def plot_fold_completeness(audit: Audit, ax=None):
     x = range(len(methods))
     ax.bar(x, complete, label="complete", color="#2ca02c")
     ax.bar(x, incomplete, bottom=complete, label="incomplete", color="#ff7f0e")
-    ax.bar(x, missing, bottom=[c + i for c, i in zip(complete, incomplete)],
+    ax.bar(x, missing, bottom=[c + i for c, i in zip(complete, incomplete, strict=False)],
            label="missing", color="#d62728")
     ax.set_xticks(list(x), methods, rotation=45, ha="right")
     ax.set_ylabel("sweep points")
@@ -580,7 +588,7 @@ def plot_sweep_curves(audit: Audit, task: str, metric: str = "AUC", ax=None):
 
 def evaluation_set_mismatches(
     experiment: str,
-    results_root: Optional[Path | str] = None,
+    results_root: Path | str | None = None,
 ) -> pd.DataFrame:
     """Datasets whose methods were NOT scored on the same observations.
 
@@ -601,7 +609,7 @@ def evaluation_set_mismatches(
     """
     root = Path(results_root) if results_root else _default_results_root()
     exp_dir = experiment_results_dir(root, experiment)
-    groups: Dict[Tuple[str, str, str], Dict[Tuple[int, ...], List[str]]] = {}
+    groups: dict[tuple[str, str, str], dict[tuple[int, ...], list[str]]] = {}
 
     for npz_path in sorted(exp_dir.glob("*/*/*.npz")):
         task, dataset = npz_path.parts[-3], npz_path.parts[-2]
@@ -625,7 +633,7 @@ def evaluation_set_mismatches(
             continue
         groups.setdefault((task, dataset, key_axis), {}).setdefault(shape, []).append(name)
 
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for (task, dataset, key_axis), shapes in sorted(groups.items()):
         if len(shapes) < 2:
             continue
@@ -658,15 +666,15 @@ def show_audit_figure(fig, stem: str, figures_dir: Path | None = None) -> None:
 
 def run_full_audit(
     experiments: Sequence[str] = ("Experiment0", "Experiment1", "Experiment2", "Experiment3"),
-    results_root: Optional[Path | str] = None,
+    results_root: Path | str | None = None,
     show_plots: bool = True,
     figures_dir: Path | None = None,
-) -> Dict[str, Audit]:
+) -> dict[str, Audit]:
     """Audit several experiments, print the headline tables, and draw plots.
 
     Returns ``{experiment: Audit}`` so the notebook can drill in further.
     """
-    out: Dict[str, Audit] = {}
+    out: dict[str, Audit] = {}
     for exp in experiments:
         print("=" * 78)
         print(f"  {exp}")

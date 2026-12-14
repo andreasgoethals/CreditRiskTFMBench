@@ -14,7 +14,6 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from textwrap import dedent
-from typing import List, Optional
 
 from src.methods.runtime_profile import recommended_partition
 
@@ -106,15 +105,15 @@ MAX_ARRAY_SLOTS = 40
 REVISION_ARRAY_SLOTS = 150
 
 
-def _split_group_by_cap(group: List[dict], cap_seconds: int) -> List[List[dict]]:
+def _split_group_by_cap(group: list[dict], cap_seconds: int) -> list[list[dict]]:
     """Split one cell's points into contiguous sub-groups each ``<= cap_seconds``.
 
     Preserves sweep order within a sub-group (so a shard holds a contiguous
     slice of the curve). A single point costing more than the cap becomes its
     own sub-group. Used only for packed, splittable experiments (2/3).
     """
-    subs: List[List[dict]] = []
-    cur: List[dict] = []
+    subs: list[list[dict]] = []
+    cur: list[dict] = []
     cur_est = 0
     for it in group:
         e = int(it.get("est_seconds", 0))
@@ -129,13 +128,13 @@ def _split_group_by_cap(group: List[dict], cap_seconds: int) -> List[List[dict]]
 
 
 def pack_work_items(
-    items: List[dict],
+    items: list[dict],
     *,
     cap_seconds: int,
     max_slots: int = MAX_ARRAY_SLOTS,
     split_cells: bool = False,
-    max_cells_per_slot: Optional[int] = None,
-) -> tuple[List[List[dict]], int]:
+    max_cells_per_slot: int | None = None,
+) -> tuple[list[list[dict]], int]:
     """Greedy LPT bin-pack work items into ``<= max_slots`` slots.
 
     Points are grouped by their ``(task, dataset, method)`` **cell**. By default
@@ -183,7 +182,7 @@ def pack_work_items(
     group_list = list(groups.values())
 
     if split_cells:
-        split_list: List[List[dict]] = []
+        split_list: list[list[dict]] = []
         for g in group_list:
             g_est = sum(int(it.get("est_seconds", 0)) for it in g)
             if len(g) <= 1 or g_est <= cap_seconds:
@@ -202,7 +201,7 @@ def pack_work_items(
         needed = max(needed, math.ceil(len(group_list) / cap_cells))
     n_slots = max(1, min(needed, max_slots, len(group_list)))
 
-    slots: List[List[dict]] = [[] for _ in range(n_slots)]
+    slots: list[list[dict]] = [[] for _ in range(n_slots)]
     loads = [0] * n_slots
     counts = [0] * n_slots
     for gi in sorted(range(len(group_list)), key=lambda j: group_est[j], reverse=True):
@@ -330,7 +329,7 @@ def _sbatch_header(
     walltime: str,
     log_dir: str,
     mail_email: str = "",
-    gpu_cmode: Optional[str] = None,
+    gpu_cmode: str | None = None,
     container: bool = False,
     pool_gpus: bool = True,
     min_gpu_host_cpus: int = 0,
@@ -412,7 +411,7 @@ def _python_invocation(experiment: str, partition_key: str, plan_path: Path) -> 
         """)
 
 
-def _container_settings() -> Optional[dict[str, str]]:
+def _container_settings() -> dict[str, str] | None:
     """Snapshot explicit settings; new shared-root aliases never change legacy paths."""
     profile = os.environ.get("TABPFN_VSC_PROFILE", "legacy").strip().lower() or "legacy"
     if profile not in ("legacy", "container"):
@@ -647,17 +646,17 @@ class GeneratedJob:
 def generate_scripts_for_experiment(
     *,
     experiment: str,
-    work_items: List[dict],
+    work_items: list[dict],
     out_dir: Path,
     n_folds: int = 5,
     prefer_h100: bool = True,
     gpu_cmode: str = "shared",
-    max_concurrent: Optional[int] = None,
+    max_concurrent: int | None = None,
     mail_email: str = "",
-    max_slots: Optional[int] = None,
-    max_cells_per_slot: Optional[int] = None,
-    run_id: Optional[str] = None,
-) -> List[GeneratedJob]:
+    max_slots: int | None = None,
+    max_cells_per_slot: int | None = None,
+    run_id: str | None = None,
+) -> list[GeneratedJob]:
     """Write SLURM scripts for one experiment, sharding sweep POINTS across slots.
 
     Parameters
@@ -746,7 +745,7 @@ def generate_scripts_for_experiment(
         _replicate_small_data(by_partition, log=_log)
         _spillover_gpu(by_partition, max_slots=max_slots, log=_log)
 
-    generated: List[GeneratedJob] = []
+    generated: list[GeneratedJob] = []
     filename_suffix = f"_{run_id}" if run_id else ""
 
     for partition_key, items in sorted(by_partition.items()):
@@ -904,7 +903,7 @@ def _replicate_small_data(by_partition: dict, *, log) -> bool:
     # *that* partition as a replica target -- the other wICE GPU (e.g. A100 when
     # foundation work homes on H100) is free capacity and should also get a
     # replica rather than sit idle.
-    source: List[dict] = []
+    source: list[dict] = []
     source_homes: set = set()
     for src in ("gpu_h100", "gpu_a100"):
         src_pts = [it for it in by_partition.get(src, [])
@@ -955,7 +954,7 @@ def _spillover_gpu(by_partition: dict, *, max_slots: int, log) -> None:
     if os.environ.get("TABPFN_GPU_SPREAD", "1") == "0":
         return
 
-    def _total(items: List[dict]) -> int:
+    def _total(items: list[dict]) -> int:
         return sum(int(it.get("est_seconds", 0)) for it in items)
 
     def _capacity(p: str) -> int:
@@ -1011,7 +1010,7 @@ def _format_walltime(seconds: int) -> str:
 _PLAN_ITEM_KEYS = ("dataset", "method", "task", "name", "tune", "row_limit", "sampling", "copy_from")
 
 
-def _write_plan(path: Path, slots: List[List[dict]]) -> None:
+def _write_plan(path: Path, slots: list[list[dict]]) -> None:
     """Persist the per-slot POINT plan as JSON. ``slurm-task`` reads it.
 
     Each item keeps the full sweep-point payload (``name``/``tune``/
@@ -1036,7 +1035,7 @@ def _write_plan(path: Path, slots: List[List[dict]]) -> None:
 #  Plan loader (used by the CLI)
 # ============================================================================
 
-def load_plan(path: Path) -> List[List[dict]]:
+def load_plan(path: Path) -> list[list[dict]]:
     """Inverse of :func:`_write_plan`."""
     import json
     payload = json.loads(Path(path).read_text())

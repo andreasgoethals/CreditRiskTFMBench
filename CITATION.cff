@@ -15,7 +15,6 @@ authors:
 repository-code: "https://github.com/andreasgoethals/CreditRiskTFMBench"
 license: MIT
 version: 0.3.0
-date-released: 2026-09-18
 keywords:
   - credit-risk
   - probability-of-default
@@ -63,4 +62,5 @@ preferred-citation:
     - type: other
       value: "arXiv:2605.18147"
       description: "arXiv preprint"
-  notes: "Preprint, version 3 (23 October 2026)."
+  journal: arXiv
+  notes: "Version 3 (23 October 2026) describes the earlier benchmark. See the repository for the expanded comparison."

@@ -1,4 +1,3 @@
-# src/data/data_feeder.py
 """
 DataFeeder — unified data preparation and split manager for TALENT.
 
@@ -89,11 +88,13 @@ And each info = {
 """
 
 from __future__ import annotations
-import numpy as np
+
 import logging
-from typing import Dict, Optional, Tuple, List
-from sklearn.model_selection import train_test_split, StratifiedKFold, KFold
+
+import numpy as np
 from sklearn.decomposition import PCA
+from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
+
 from src.data.preprocessing import preprocess_dataset
 
 # Setup logger
@@ -145,9 +146,9 @@ class DataFeeder:
         val_size: float,
         cv_splits: int,
         seed: int,
-        row_limit: Optional[int] = None,
-        train_row_limit: Optional[int] = None,
-        sampling: Optional[float] = None,
+        row_limit: int | None = None,
+        train_row_limit: int | None = None,
+        sampling: float | None = None,
         apply_pca: bool = True,
         remove_outliers: bool = True,
     ):
@@ -240,7 +241,7 @@ class DataFeeder:
 
             # Sample from each class
             subsampled_idx = []
-            for cls, count in zip(unique_classes, target_counts):
+            for cls, count in zip(unique_classes, target_counts, strict=False):
                 cls_mask = y_train == cls
                 cls_indices = np.where(cls_mask)[0]
                 # Handle case where we need more samples than available
@@ -353,7 +354,7 @@ class DataFeeder:
             # Keep >=1 per class (monotone: stays 1 until floor catches up).
             alloc = np.maximum(alloc, 1)
         parts = []
-        for cls, k in zip(classes, alloc):
+        for cls, k in zip(classes, alloc, strict=False):
             cls_idx = np.where(y == cls)[0]          # sorted -> deterministic
             perm = rng.permutation(cls_idx)          # fixed seed -> nested prefixes
             parts.append(perm[: int(min(k, len(cls_idx)))])
@@ -361,10 +362,10 @@ class DataFeeder:
 
     def _apply_sampling(
         self,
-        X_num: Optional[np.ndarray],
+        X_num: np.ndarray | None,
         y: np.ndarray,
-        X_cat: Optional[np.ndarray] = None,
-    ) -> Tuple[Optional[np.ndarray], np.ndarray, Optional[np.ndarray]]:
+        X_cat: np.ndarray | None = None,
+    ) -> tuple[np.ndarray | None, np.ndarray, np.ndarray | None]:
         """
         Reduce the minority-class proportion of the WHOLE dataset BEFORE the
         split, so train, val AND test all carry the reduced proportion (only
@@ -405,16 +406,16 @@ class DataFeeder:
 
     def _drop_near_constant_columns_post_split(
         self,
-        N_train: Optional[np.ndarray],
-        N_val: Optional[np.ndarray],
-        N_test: Optional[np.ndarray],
-        C_train: Optional[np.ndarray],
-        C_val: Optional[np.ndarray],
-        C_test: Optional[np.ndarray],
+        N_train: np.ndarray | None,
+        N_val: np.ndarray | None,
+        N_test: np.ndarray | None,
+        C_train: np.ndarray | None,
+        C_val: np.ndarray | None,
+        C_test: np.ndarray | None,
         threshold: float = NEAR_CONSTANT_THRESHOLD
-    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray],
-               Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray],
-               List[int], List[int]]:
+    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None,
+               np.ndarray | None, np.ndarray | None, np.ndarray | None,
+               list[int], list[int]]:
         """
         Drop near-constant columns based on TRAINING data statistics.
 
@@ -481,13 +482,13 @@ class DataFeeder:
 
     def _remove_outliers_post_split(
         self,
-        N_train: Optional[np.ndarray],
-        C_train: Optional[np.ndarray],
+        N_train: np.ndarray | None,
+        C_train: np.ndarray | None,
         y_train: np.ndarray,
         percentile_threshold: float = OUTLIER_PERCENTILE_THRESHOLD,
         magnitude_multiplier: float = OUTLIER_MAGNITUDE_MULTIPLIER,
         min_rows: int = MIN_ROWS_FOR_OUTLIER_DETECTION
-    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], np.ndarray, int]:
+    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray, int]:
         """
         Remove extreme outliers from TRAINING data only, using training statistics.
 
@@ -565,17 +566,17 @@ class DataFeeder:
 
     def _apply_pca_post_split(
         self,
-        N_train: Optional[np.ndarray],
-        N_val: Optional[np.ndarray],
-        N_test: Optional[np.ndarray],
-        C_train: Optional[np.ndarray],
-        C_val: Optional[np.ndarray],
-        C_test: Optional[np.ndarray],
+        N_train: np.ndarray | None,
+        N_val: np.ndarray | None,
+        N_test: np.ndarray | None,
+        C_train: np.ndarray | None,
+        C_val: np.ndarray | None,
+        C_test: np.ndarray | None,
         fold_id: int = 1,
         target_features: int = PCA_TARGET_FEATURES,
-        winsorize_limits: Tuple[float, float] = WINSORIZE_LIMITS
-    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray],
-               Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray]]:
+        winsorize_limits: tuple[float, float] = WINSORIZE_LIMITS
+    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None,
+               np.ndarray | None, np.ndarray | None, np.ndarray | None]:
         """
         Apply PCA dimensionality reduction, fitted on TRAINING data only.
 
@@ -688,16 +689,16 @@ class DataFeeder:
 
     def _apply_post_split_preprocessing(
         self,
-        N_train: Optional[np.ndarray],
-        N_val: Optional[np.ndarray],
-        N_test: Optional[np.ndarray],
-        C_train: Optional[np.ndarray],
-        C_val: Optional[np.ndarray],
-        C_test: Optional[np.ndarray],
+        N_train: np.ndarray | None,
+        N_val: np.ndarray | None,
+        N_test: np.ndarray | None,
+        C_train: np.ndarray | None,
+        C_val: np.ndarray | None,
+        C_test: np.ndarray | None,
         y_train: np.ndarray,
         fold_id: int
-    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray],
-            Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray],
+    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None,
+            np.ndarray | None, np.ndarray | None, np.ndarray | None,
             np.ndarray]:
         """
         Apply all post-split preprocessing steps for a single fold.
@@ -736,11 +737,11 @@ class DataFeeder:
 
     def _winsorize_features_post_split(
         self,
-        N_train: Optional[np.ndarray],
-        N_val: Optional[np.ndarray],
-        N_test: Optional[np.ndarray],
-        winsorize_limits: Tuple[float, float] = WINSORIZE_LIMITS
-    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray]]:
+        N_train: np.ndarray | None,
+        N_val: np.ndarray | None,
+        N_test: np.ndarray | None,
+        winsorize_limits: tuple[float, float] = WINSORIZE_LIMITS
+    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
         """
         Winsorize extreme values in val/test sets using TRAINING percentiles.
 
@@ -837,7 +838,7 @@ class DataFeeder:
             )
             yield train, val, test
 
-    def prepare(self, *, only_fold: Optional[int] = None) -> Dict[int, Tuple[Tuple[dict, dict, dict], Dict]]:
+    def prepare(self, *, only_fold: int | None = None) -> dict[int, tuple[tuple[dict, dict, dict], dict]]:
         """
         Load/preprocess dataset, optionally sample, split, and apply post-split preprocessing.
 
@@ -887,7 +888,7 @@ class DataFeeder:
             )
 
 
-        folds: Dict[int, Tuple[Tuple[dict, dict, dict], Dict]] = {}
+        folds: dict[int, tuple[tuple[dict, dict, dict], dict]] = {}
         for fold_id, (idx_train, idx_val, test_idx) in enumerate(self._iter_fold_indices(y), 1):
             if only_fold is not None and fold_id != only_fold:
                 continue

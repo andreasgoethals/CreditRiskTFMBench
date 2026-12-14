@@ -173,6 +173,7 @@ def run_curve_point(plan_path, method, fold, *, draw=1, context=None, prevalence
                               f"{setting}-fold-{fold}-draw-{draw}.npz")
     target.parent.mkdir(parents=True, exist_ok=True)
     import inspect
+
     import torch
 
     uses_gpu = get_profile(method).prefers_gpu
@@ -219,7 +220,7 @@ def run_curve_point(plan_path, method, fold, *, draw=1, context=None, prevalence
         truth = np.asarray(test_data[2]["test"]).reshape(-1)
         if task == "pd":
             prediction = np.asarray(run.predict_proba)[:, 1]
-            score = dict(zip(run.metric_names, run.metrics))["AUC"]
+            score = dict(zip(run.metric_names, run.metrics, strict=False))["AUC"]
             record.update(train_defaults=int(np.sum(train_data[2]["train"])), test_defaults=int(truth.sum()))
         else:
             prediction = np.clip(np.asarray(run.predictions).reshape(-1), 0.0, 1.0)

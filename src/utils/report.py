@@ -11,7 +11,7 @@ Usage
 
     notebook_report(
         "Experiment 1 - PD",
-        notebook="Experiment1.1-PD.ipynb",
+        notebook="general/Experiment1.1-PD.ipynb",
         about="5-fold CV headline benchmark on the 14 PD datasets ...",
         sections=[
             section("Coverage", f"{n_methods} methods x {n_datasets} datasets"),
@@ -28,15 +28,15 @@ instead, so the report reuses the very same text the individual helpers produce
 from __future__ import annotations
 
 import io
+from collections.abc import Callable, Sequence
 from contextlib import redirect_stdout
-from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Optional,
-                    Sequence, Tuple)
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:                    # pandas is imported lazily where it is used
     import pandas as pd
 
 #: A report section: ``(heading, body)``.
-Section = Tuple[str, str]
+Section = tuple[str, str]
 
 _RULE = "=" * 78
 _SUB = "-" * 78
@@ -94,7 +94,7 @@ def notebook_report(
     Returns:
         The full report text.
     """
-    lines: List[str] = [
+    lines: list[str] = [
         _RULE,
         f"{title.upper()} -- COMPLETE TEXT SUMMARY",
         _RULE,
@@ -121,7 +121,7 @@ __all__ = ["Section", "capture", "section", "notebook_report"]
 #
 # Display intermediate results inline and reserve stdout for the final report.
 
-def preview(value: Any, *, label: Optional[str] = None) -> None:
+def preview(value: Any, *, label: str | None = None) -> None:
     """Render ``value`` in the notebook without printing it.
 
     Falls back to no-op-safe behaviour outside IPython (e.g. under pytest), so
@@ -140,7 +140,7 @@ def preview(value: Any, *, label: Optional[str] = None) -> None:
         pass
 
 
-def omnibus_frame(**tests: Dict[str, float]) -> "pd.DataFrame":
+def omnibus_frame(**tests: dict[str, float]) -> pd.DataFrame:
     """Tidy one or more omnibus-test result dicts into a comparable table.
 
     ``omnibus_frame(Friedman=f, **{"Aligned ranks": fa}, Quade=qu)`` -> one row

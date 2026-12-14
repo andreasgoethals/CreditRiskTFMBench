@@ -30,14 +30,14 @@ class TestRegistryConsistency:
 
     def test_every_method_appears_in_exactly_one_partition(self):
         all_methods = set(METHOD_REGISTRY.keys())
-        assert DEEP_METHODS | CLASSICAL_METHODS == all_methods
+        assert all_methods == DEEP_METHODS | CLASSICAL_METHODS
 
     def test_gpu_and_cpu_are_disjoint(self):
         assert GPU_METHODS.isdisjoint(CPU_METHODS)
 
     def test_every_method_appears_in_exactly_one_hardware_set(self):
         all_methods = set(METHOD_REGISTRY.keys())
-        assert GPU_METHODS | CPU_METHODS == all_methods
+        assert all_methods == GPU_METHODS | CPU_METHODS
 
 
 class TestNewMethodsRegistered:
@@ -117,7 +117,7 @@ def test_ncm_and_naivebayes_are_not_tunable():
     Left uncorrected, every __HPO point for them fails with a bare
     AssertionError and the resubmit planner requests it again on every gap scan.
     """
-    from src.methods.method_config import HPO_METHODS, NO_HPO_METHODS, METHOD_REGISTRY
+    from src.methods.method_config import HPO_METHODS, METHOD_REGISTRY, NO_HPO_METHODS
 
     for name in ("NCM", "NaiveBayes"):
         assert METHOD_REGISTRY[name].supports_hpo is False, name
@@ -139,8 +139,7 @@ def test_tangos_has_a_training_row_cap():
 def test_a_capacity_cap_does_not_relabel_a_method_as_a_foundation_model():
     """FOUNDATION_METHODS infers from train_row_limit; capped-for-speed methods
     must be excluded or they appear as foundation models in every figure."""
-    from src.methods.method_config import (FOUNDATION_METHODS, METHOD_REGISTRY,
-                                           _CAPACITY_ROW_CAPS)
+    from src.methods.method_config import _CAPACITY_ROW_CAPS, FOUNDATION_METHODS, METHOD_REGISTRY
 
     assert _CAPACITY_ROW_CAPS, "fixture is wrong -- no capacity caps declared"
     for name in _CAPACITY_ROW_CAPS:

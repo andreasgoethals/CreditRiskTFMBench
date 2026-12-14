@@ -38,7 +38,7 @@ The locks identify the deployed images and their hashes. Model access and checkp
 bash scripts/vsc.sh --revision experiment Experiment0 --no-submit
 ```
 
-The revision preflight selects one PD and one LGD dataset, at most 256 rows each, from the archived benchmark roster. It runs two folds and uses two Optuna trials for tunable methods. The two-epoch budget applies to methods that use it. Remove `--no-submit` when ready to launch. Check predictions, publication receipts and timing on the target hardware. A successful small run establishes that a method can load and predict at that size. The full dataset can require substantially more time and GPU memory.
+The revision preflight selects one PD and one LGD dataset, at most 256 rows each, from the archived benchmark roster. It runs two folds and uses two Optuna trials for tunable methods. The two-epoch budget applies to methods that use it. Replace `--no-submit` with `--submit` to launch. Check predictions, publication receipts and timing on the target hardware. A successful small run establishes that a method can load and predict at that size. The full dataset can require substantially more time and GPU memory.
 
 ### Run Experiment 1
 
@@ -52,14 +52,14 @@ Use `bash scripts/vsc.sh --versioned-tfm experiment Experiment1 --no-submit` for
 
 ## Timing the paper methods
 
-Use `bash scripts/vsc.sh --timing experiment Experiment1 --no-submit` to preview the [cost comparison](config/experiment1/timing_methods.yaml). The profile uses the revision image that completed the archived-method preflight and writes to `revisions/paper-method-timing/output` on PROJECT. The comparison uses the original task rosters, folds and trial budgets. New plans use one result per method and dataset. The frozen November timing plans still publish both historical variants for CatBoost and logistic regression. Linear regression and the frozen predictors have no search stage. The current Experiment 1 planner pins GPU tasks to H100 and keeps CPU reference methods on CPU. For frozen legacy planners, disable GPU spreading and pooling explicitly before submission.
+Use `bash scripts/vsc.sh --timing experiment Experiment1 --no-submit` to preview the [cost comparison](config/experiment1/timing_methods.yaml). The profile uses the revision image and writes to `revisions/paper-method-timing/output` on PROJECT. The comparison uses the original task rosters, folds and trial budgets. New plans use one result per method and dataset. The frozen November timing plans still publish both historical variants for CatBoost and logistic regression. Linear regression and the frozen predictors have no search stage. The current Experiment 1 planner pins GPU tasks to H100 and keeps CPU reference methods on CPU. For frozen legacy planners, disable GPU spreading and pooling explicitly before submission.
 
 Result files use TALENT's `fit_time`, `predict_time` and `hpo_time`, all in seconds. A fit may include model setup and context preparation. Historical records may lack a comparable phase measurement even after the field rename. To rename old result keys in a quiescent tree, preview with `python scripts/migrate_fit_time.py ROOT`, then supply `--backup DIRECTORY` to keep recoverable originals. Prediction arrays and scores keep their original values.
 Current runtimes also record `validation_predict_time` for validation performed outside the search. Comparisons with earlier native timing records use the common measured phases. A complete four-phase total requires a validation measurement or an explicit zero for a skipped validation prediction.
 
 The Experiment 1 XGBoost search bounds `min_child_weight` to `[0.01, 10]` to avoid trials that preclude tree splits. The LightGBM search enables subsampling with `subsample_freq=1` so its sampled `subsample` values take effect. TALENT runs 20 Optuna trials per fold, optimizing validation AUC for PD and validation R² for LGD. The benchmark applies the corrected search settings to the pinned image and uses the allocated CPU cores for each fit. Preview each CPU sweep with `bash scripts/vsc.sh --timing experiment Experiment1 --method xgboost --no-submit` or `--method lightgbm`. Set `TABPFN_RESULTS_ROOT` to a separate PROJECT directory until the new results are verified.
 
-After collection, place complete JSON/NPZ pairs alongside the other revision methods in the local output tree. Use [the timing comparison source policy](config/experiment1/timing_sources.yaml) when building the new analysis snapshot. Collect the headline `__HPO.json` and `__HPO.npz` pair for each selected method. Previously submitted two-point plans still require both outputs for publication. The original analysis policy remains usable while jobs are pending.
+After collection, place complete JSON/NPZ pairs alongside the other revision methods in the local output tree. Use [the timing comparison source policy](config/experiment1/timing_sources.yaml) when building the new analysis snapshot. Collect the headline `__HPO.json` and `__HPO.npz` pair for each selected method. Previously submitted two-point plans still require both outputs for publication. The default source policy predates the full timing comparison. Use the explicit policy below to reproduce the reports on main.
 
 ## Reproduce the notebook analyses
 
@@ -69,16 +69,20 @@ In PowerShell, choose a **new directory** for each snapshot. Run these commands 
 
 ```powershell
 $view = Join-Path 'analysis' (Get-Date -Format 'yyyyMMdd-HHmmss')
-python -m src.utils.revision_results archive/results output $view --policy config/experiment1/timing_sources.yaml --allow-pending
+python -m src.utils.revision_results archive/results output $view --policy config/experiment1/timing_sources.yaml
 $env:TABPFN_ANALYSIS_ROOT = (Resolve-Path $view).Path
 python -m src.utils.run_notebooks --python (Get-Command python).Source
 ```
 
-The runner saves executed notebooks in `<view>/output/<experiment>/notebooks/`, publication figures under `figures/`, and consolidated reports in `<view>/output/All_Results.md` and `CAPTIONS.md`. Its default run includes the results audit. The interactive single-method notebook is a separate model-fitting tool.
+The snapshot must contain both the historical inputs and their selected replacements where required for target checks. The assembler records a source for each pilot and benchmark cell. For the expanded comparison, verify 644 PD and 280 LGD results, each with five folds. The audit compares this mixed roster with the configured task lists, including timing refits and versioned additions. The earlier single-split pilot predates the addition of TabPFN-3.5 to its configuration. Its 21 absent entries and seven metric flags are confined to that pilot.
+
+The runner executes 12 general notebooks, including the coverage audit, and four paper notebooks. It leaves the interactive model-fitting example out of the default run. Under `<view>/output/` it writes executed copies to `notebooks/<group>/`, PDFs to `figures/<group>/<notebook>/`, and reports to `All_Results.md` and `figures/CAPTIONS.md`. Set `TABPFN_OUTPUT_ROOT` to an absolute directory named `output` to redirect reports and figures. The per-fold summaries remain with the selected inputs.
+
+Run `python -m src.utils.run_notebooks --list` to see notebook identifiers. A group or a qualified name such as `paper/Experiment1` selects a partial run. The `--update-notebooks` option replaces the source notebooks with executed copies. Before publishing, check for local paths and private identifiers, especially if the dataset registry is unavailable.
 
 On Windows, a synchronisation client can briefly lock a newly assembled directory. If the final rename reports `WinError 5`, choose a fresh analysis directory on a local disk outside the synchronised folder and rerun the same commands. The snapshot contains its inputs and can be moved back after the run.
 
-With `--allow-pending`, archived Experiment 1 results explicitly selected for replacement are omitted until the corresponding new result is available. The manifest can identify missing replacements for known cells. For final coverage, also compare the files against every expected dataset and method in the submission plans. A newly introduced method can have no corresponding archived cell.
+For an interim snapshot only, add `--allow-pending` to the assembly command. Archived Experiment 1 results explicitly selected for replacement are omitted until the corresponding new result is available. The manifest can identify missing replacements for known cells. For final coverage, also compare the files against every expected dataset and method in the submission plans. A newly introduced method can have no corresponding archived cell.
 
 ## Planning work on wICE
 
@@ -125,7 +129,7 @@ For LimiX-2 recovery on H100, a plan using `limix_v2_1016` can set `inference_ba
 
 ## Train-only curves on B200 and CPU workers
 
-Prepare the processed datasets, then use `creditrisktfmbench context-plan` and `creditrisktfmbench prevalence-plan` to write the row plans. The default destination follows `TABPFN_RESULTS_ROOT`. CatBoost and logistic or linear regression are fixed baselines. Use `creditrisktfmbench curve-selection` to compare the Experiment 1 ranking with the confirmed slots in the [methods configuration](config/experiment2/methods.yaml). Each track uses the three TFMs with the lowest mean dataset rank, with median rank breaking ties. Freeze individual confirmed methods while a slot is undecided. Experiment 3 inherits the PD selection. Run `creditrisktfmbench experiment Experiment2 --no-submit` and the corresponding Experiment 3 command to freeze each workload. Before the model selection, previews show the total planned fits; a method filter such as `--method tabpfn_v3_5` can freeze an individual confirmed method.
+Prepare the processed datasets, then use `creditrisktfmbench context-plan` and `creditrisktfmbench prevalence-plan` to write the row plans. The default destination follows `TABPFN_RESULTS_ROOT`. CatBoost and logistic or linear regression are fixed baselines. Use `creditrisktfmbench curve-selection` to compare the Experiment 1 ranking with the confirmed slots in the [methods configuration](config/experiment2/methods.yaml). Each track uses the three TFMs with the lowest mean dataset rank, with median rank breaking ties. The current PD selection is Causilo 1.5, Seldon and TabPFN-3.5. LGD uses Causilo 1.5, Kumo Tabular Large and Seldon. Experiment 3 inherits the PD selection. Earlier LGD runs for TabPFN-3.5 remain separate from this comparison. Run `creditrisktfmbench experiment Experiment2 --no-submit` and the corresponding Experiment 3 command to freeze each workload. Before the model selection, previews show the total planned fits; a method filter such as `--method tabpfn_v3_5` can freeze an individual confirmed method.
 
 Both experiments run on Mindwell. CatBoost and the regression baselines use the Granite Rapids CPU partition (`batch_graniterapids`). Foundation models use `gpu_b200`. Both partitions read the same row plans, processed arrays and image from GPFS. Build the versioned SIF in a CPU allocation with `scripts/build_curve_runtime.sh BASE_IMAGE BASE_SHA256 TALENT_COMMIT OUTPUT_IMAGE`. In a transfer allocation, run `scripts/stage_curve_inputs.sh LUSTRE_PROJECT GPFS_PROJECT OUTPUT_ROOT IMAGE HF_HOME config/vsc/curve-runtime.json` to stage the selected methods’ inputs and verify them against the Lustre source.
 

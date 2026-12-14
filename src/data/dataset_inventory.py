@@ -21,7 +21,6 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import numpy as np
 
@@ -38,7 +37,7 @@ logger = logging.getLogger(__name__)
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _count_rows_csv(path: Path) -> Optional[int]:
+def _count_rows_csv(path: Path) -> int | None:
     """Count rows in a CSV (minus the header). Best-effort: returns None on error."""
     try:
         with path.open("r", encoding="utf-8-sig", errors="replace") as f:
@@ -48,7 +47,7 @@ def _count_rows_csv(path: Path) -> Optional[int]:
         return None
 
 
-def _count_rows_parquet(path: Path) -> Optional[int]:
+def _count_rows_parquet(path: Path) -> int | None:
     """Read parquet row count from metadata without loading the data."""
     try:
         import pyarrow.parquet as pq
@@ -58,7 +57,7 @@ def _count_rows_parquet(path: Path) -> Optional[int]:
         return None
 
 
-def _processed_row_count(task: str, dataset: str) -> Optional[int]:
+def _processed_row_count(task: str, dataset: str) -> int | None:
     """Read ``n_samples`` from a processed ``info.json`` (repo or project storage)."""
     for proc_root in processed_task_dirs(task):
         info_path = proc_root / dataset / "info.json"
@@ -73,13 +72,13 @@ def _processed_row_count(task: str, dataset: str) -> Optional[int]:
     return None
 
 
-def _list_raw_dataset_stems(task: str) -> List[str]:
+def _list_raw_dataset_stems(task: str) -> list[str]:
     """Enumerate dataset stems (e.g. ``"0001.gmsc"``) from raw files.
 
     Looks at every ``data/raw/<task>`` root (repo-local first, then shared
     project storage) and returns the stem of every ``*.csv`` / ``*.parquet``.
     """
-    stems: List[str] = []
+    stems: list[str] = []
     for task_dir in raw_task_dirs(task):
         if not task_dir.exists():
             continue
@@ -89,7 +88,7 @@ def _list_raw_dataset_stems(task: str) -> List[str]:
     return sorted(set(stems))
 
 
-def list_datasets(task: str) -> List[str]:
+def list_datasets(task: str) -> list[str]:
     """Return every dataset stem for ``task`` (union of raw + processed)."""
     names = set(_list_raw_dataset_stems(task))
     for proc_dir in processed_task_dirs(task):
@@ -100,7 +99,7 @@ def list_datasets(task: str) -> List[str]:
     return sorted(names)
 
 
-def row_count(task: str, dataset: str) -> Optional[int]:
+def row_count(task: str, dataset: str) -> int | None:
     """Best-effort row count for one ``(task, dataset)``.
 
     Tries the processed ``info.json`` first (cheapest), then falls back to
@@ -124,14 +123,14 @@ def row_count(task: str, dataset: str) -> Optional[int]:
     return None
 
 
-def row_counts(task: str) -> Dict[str, int]:
+def row_counts(task: str) -> dict[str, int]:
     """Return ``{dataset: n_rows}`` for every dataset of ``task``.
 
     Datasets where neither the processed cache nor the raw file are
     readable get silently dropped (a warning is logged via
     :func:`row_count`). Empty dict if the task directory does not exist.
     """
-    counts: Dict[str, int] = {}
+    counts: dict[str, int] = {}
     for dataset in list_datasets(task):
         n = row_count(task, dataset)
         if n is not None:
@@ -139,7 +138,7 @@ def row_counts(task: str) -> Dict[str, int]:
     return counts
 
 
-def datasets_with_min_rows(task: str, min_rows: int) -> List[str]:
+def datasets_with_min_rows(task: str, min_rows: int) -> list[str]:
     """Return sorted dataset names with ``n_rows >= min_rows`` for ``task``."""
     return sorted(d for d, n in row_counts(task).items() if n >= min_rows)
 
@@ -148,7 +147,7 @@ def datasets_with_min_rows(task: str, min_rows: int) -> List[str]:
 #  Minority-class proportion (PD only) -- used by Experiment 3's dataset filter
 # ---------------------------------------------------------------------------
 
-def minority_proportion(task: str, dataset: str) -> Optional[float]:
+def minority_proportion(task: str, dataset: str) -> float | None:
     """Return the minority-class proportion ``min(p, 1 - p)`` for a PD dataset.
 
     ``p`` is the positive-class rate of the processed target ``y``. The
@@ -184,8 +183,8 @@ def minority_proportion(task: str, dataset: str) -> Optional[float]:
 
 
 def datasets_with_min_minority(
-    task: str, datasets: List[str], min_minority: float
-) -> List[str]:
+    task: str, datasets: list[str], min_minority: float
+) -> list[str]:
     """Filter ``datasets`` to those whose minority proportion EXCEEDS ``min_minority``.
 
     Used by Experiment 3: you can only subsample the minority class
@@ -193,7 +192,7 @@ def datasets_with_min_minority(
     minority proportion is already <= ``min_minority`` (the top of the
     sweep) can never participate and is dropped (with an INFO log).
     """
-    keep: List[str] = []
+    keep: list[str] = []
     for d in datasets:
         mp = minority_proportion(task, d)
         if mp is None:

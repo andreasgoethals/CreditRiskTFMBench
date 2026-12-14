@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from pathlib import Path
-
-from src.utils.paths import experiment_results_dir
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 from src.methods.runtime_profile import estimate_point_seconds
 from src.utils.config_reader import load_config
+from src.utils.paths import experiment_results_dir
 from src.utils.paths import results_root as _default_results_root
 from src.utils.result_io import complete_packed_points, has_complete_result
 
@@ -19,10 +19,10 @@ _PACKED_EXPERIMENTS = ("experiment2", "experiment3")
 
 def find_missing_work_items(
     experiment: str,
-    results_root: Optional[Path | str] = None,
-    *, cells: Optional[Sequence[dict]] = None, config: Optional[dict] = None,
+    results_root: Path | str | None = None,
+    *, cells: Sequence[dict] | None = None, config: dict | None = None,
     skip_completed: bool = True,
-) -> Tuple[List[dict], Dict[str, Any]]:
+) -> tuple[list[dict], dict[str, Any]]:
     """Return ``(work_items, summary)`` for every sweep point not yet complete.
 
     ``work_items`` is ready for the SLURM generator; ``summary`` carries the
@@ -40,8 +40,8 @@ def find_missing_work_items(
     n_trials = (config.get("tuning") or {}).get("n_trials", 1)
     packed = exp in _PACKED_EXPERIMENTS
 
-    missing: List[dict] = []
-    by_method: Dict[str, int] = {}
+    missing: list[dict] = []
+    by_method: dict[str, int] = {}
     n_done = 0
 
     # For PACKED experiments the per-point checker would re-read and re-parse

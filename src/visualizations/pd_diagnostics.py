@@ -196,7 +196,7 @@ def plot_hmeq(scores, out_dir):
                              height_ratios=[len(items) for _, items in entries])
     axes = axes[:, 0]
     reference = scores.loc[scores.model.eq("tabpfn_v3_5"), "auc"].mean()
-    for ax, (heading, items) in zip(axes, entries):
+    for ax, (heading, items) in zip(axes, entries, strict=False):
         for y, (model, _, colour) in enumerate(items):
             vals = scores.loc[scores.model.eq(model), "auc"].dropna()
             ax.scatter(vals, y + np.linspace(-.13, .13, len(vals)), s=14, facecolor="white",

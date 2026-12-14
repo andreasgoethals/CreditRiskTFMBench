@@ -23,7 +23,9 @@ def _folds(cv: int, auc: float = 0.8, n: int | None = None) -> dict:
 
 def test_packed_shards_write_separate_files_and_union(tmp_path):
     from src.utils.result_io import (
-        save_packed_point, has_complete_packed_point, complete_packed_points,
+        complete_packed_points,
+        has_complete_packed_point,
+        save_packed_point,
     )
     cv = 3
     kw = dict(base=tmp_path, experiment="experiment3", task="pd", dataset="d1",
@@ -56,7 +58,7 @@ def test_packed_shards_write_separate_files_and_union(tmp_path):
 
 def test_legacy_unsharded_file_still_unioned(tmp_path):
     """shard=None keeps writing the single <method>.json; union still sees it."""
-    from src.utils.result_io import save_packed_point, complete_packed_points
+    from src.utils.result_io import complete_packed_points, save_packed_point
     cv = 2
     kw = dict(base=tmp_path, experiment="experiment2", task="lgd", dataset="d1",
               method_base="xgboost")

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Tuple
 
 import numpy as np
 import pytest
@@ -55,7 +54,7 @@ def rng() -> np.random.Generator:
 
 
 @pytest.fixture
-def tiny_pd_dataset(rng: np.random.Generator) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def tiny_pd_dataset(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """50 rows, 4 num features + 2 cat features, binary target with ~30% positives."""
     n = 50
     N = rng.normal(size=(n, 4))
@@ -66,7 +65,7 @@ def tiny_pd_dataset(rng: np.random.Generator) -> Tuple[np.ndarray, np.ndarray, n
 
 
 @pytest.fixture
-def tiny_lgd_dataset(rng: np.random.Generator) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def tiny_lgd_dataset(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """50 rows, 4 num features + 2 cat features, continuous target in [0, 1]."""
     n = 50
     N = rng.normal(size=(n, 4))
@@ -77,7 +76,7 @@ def tiny_lgd_dataset(rng: np.random.Generator) -> Tuple[np.ndarray, np.ndarray, 
 
 
 @pytest.fixture
-def synthetic_probas(rng: np.random.Generator) -> Tuple[np.ndarray, np.ndarray]:
+def synthetic_probas(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
     """Realistic (y_true, y_proba) for binary classification."""
     n = 200
     y_true = (rng.random(n) < 0.3).astype(int)

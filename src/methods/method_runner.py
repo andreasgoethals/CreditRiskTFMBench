@@ -25,18 +25,17 @@ no ``os.environ['LIGHTGBM_VERBOSITY']`` side effects at import time).
 
 from __future__ import annotations
 
-from importlib.util import find_spec
-
 import hashlib
 import json
 import logging
 import os
-from functools import lru_cache
-from importlib.resources import files
 import tempfile
 from dataclasses import dataclass
+from functools import lru_cache
+from importlib.resources import files
+from importlib.util import find_spec
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
@@ -50,32 +49,31 @@ except ImportError:  # pragma: no cover
 
 # TALENT public surface (the rewrite)
 import TALENT
-from TALENT.model.method_registry import get_method_spec
-from TALENT.model.lib.tuning_metric import METHODS_WITHOUT_TUNE_METRIC
-from TALENT.model.utils import set_seeds
 
 # Wrapper-side modules
 from sklearn.model_selection import StratifiedShuffleSplit
+from TALENT.model.lib.tuning_metric import METHODS_WITHOUT_TUNE_METRIC
+from TALENT.model.method_registry import get_method_spec
+from TALENT.model.utils import set_seeds
 
 from src.data.data_feeder import DataFeeder
+from src.methods.cost_metrics import cost_sensitive_summary
 from src.methods.method_config import (
-    DEEP_METHODS,
     CLASSICAL_METHODS,
+    DEEP_METHODS,
     METHOD_REGISTRY,
     METHOD_ROW_LIMITS,
     METHOD_TEST_VAL_LIMITS,
-    apply_preprocessing_policies,
     _is_missing,
+    apply_preprocessing_policies,
 )
+from src.methods.method_metrics import enrich_lgd_metrics, enrich_pd_metrics
 from src.methods.method_names import METHOD_VARIANTS, talent_method_name
 from src.methods.runtime_profile import get_profile
-from src.methods.method_metrics import enrich_pd_metrics, enrich_lgd_metrics
-from src.methods.cost_metrics import cost_sensitive_summary
-from src.methods.tabfm_chunked import install as install_tabfm_chunked_inference
 from src.methods.sklearn_compat import install_sklearn_compat
+from src.methods.tabfm_chunked import install as install_tabfm_chunked_inference
 from src.utils.paths import cache_root, find_processed_dir
 from src.utils.runtime_quiet import configure_quiet_runtime
-
 
 # ============================================================================
 #  Module setup
@@ -133,12 +131,12 @@ def _prepare_folds_uncached(
     val_size: float,
     cv_splits: int,
     seed: int,
-    row_limit: Optional[int],
-    train_row_limit: Optional[int],
-    sampling: Optional[float],
+    row_limit: int | None,
+    train_row_limit: int | None,
+    sampling: float | None,
     input_signature: tuple = (),  # included in the joblib cache key
-    only_fold: Optional[int] = None,
-) -> Dict[int, Tuple[Tuple[Any, Any, Any], Dict[str, Any]]]:
+    only_fold: int | None = None,
+) -> dict[int, tuple[tuple[Any, Any, Any], dict[str, Any]]]:
     """Build folds via DataFeeder. Wrapped by joblib.Memory below."""
     feeder = DataFeeder(
         task=task,
@@ -198,13 +196,13 @@ def clear_folds_cache() -> None:
 # stratified (PD) / random (LGD) downsampling to val + test only.
 
 def _downsample_split(
-    N: Optional[np.ndarray],
-    C: Optional[np.ndarray],
+    N: np.ndarray | None,
+    C: np.ndarray | None,
     y: np.ndarray,
     limit: int,
     is_classification: bool,
     seed: int,
-) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], np.ndarray]:
+) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray]:
     n = len(y)
     if n <= limit:
         return N, C, y
@@ -222,13 +220,13 @@ def _downsample_split(
 
 
 def _apply_val_test_caps(
-    N: Optional[Dict[str, Any]],
-    C: Optional[Dict[str, Any]],
-    y: Dict[str, Any],
+    N: dict[str, Any] | None,
+    C: dict[str, Any] | None,
+    y: dict[str, Any],
     method: str,
     is_classification: bool,
     seed: int,
-) -> Tuple[Optional[Dict], Optional[Dict], Dict, Dict[str, int]]:
+) -> tuple[dict | None, dict | None, dict, dict[str, int]]:
     """Cap val/test splits ONLY for methods explicitly listed in
     METHOD_TEST_VAL_LIMITS as inference-OOM-prone.
 
@@ -241,7 +239,7 @@ def _apply_val_test_caps(
         return N, C, y, {}
 
     limit = METHOD_TEST_VAL_LIMITS[method]
-    stats: Dict[str, int] = {}
+    stats: dict[str, int] = {}
     N_new = dict(N) if N is not None else None
     C_new = dict(C) if C is not None else None
     y_new = dict(y)
@@ -289,7 +287,7 @@ HPO_METRIC_REGRESSION = "R2"
 _HPO_METRIC_UNSUPPORTED = METHODS_WITHOUT_TUNE_METRIC
 
 
-def _resolve_hpo_metric(method: str, is_regression: bool) -> Optional[str]:
+def _resolve_hpo_metric(method: str, is_regression: bool) -> str | None:
     """HPO objective metric for ``method`` (``None`` = TALENT's legacy default)."""
     if method in _HPO_METRIC_UNSUPPORTED:
         return None
@@ -309,7 +307,7 @@ def _build_talent_args(
     early_stopping: bool,
     early_stopping_patience: int,
     evaluate_option: str,
-    user_overrides: Dict[str, Any],
+    user_overrides: dict[str, Any],
     seed_num: int = 1,
 ):
     """Build the TALENT args object for a method via ``TALENT.build_args``."""
@@ -421,33 +419,33 @@ def _build_talent_args(
 class _FoldResult:
     """Single-fold output, ready to be serialized."""
     fold_id: int
-    metrics: Dict[str, float]
+    metrics: dict[str, float]
     y_true: np.ndarray
-    y_prob: Optional[np.ndarray]
+    y_prob: np.ndarray | None
     y_pred: np.ndarray
-    val_y_true: Optional[np.ndarray]
-    val_y_prob: Optional[np.ndarray]
-    fit_time: Optional[float]
-    predict_time: Optional[float]
-    threshold: Optional[float]
+    val_y_true: np.ndarray | None
+    val_y_prob: np.ndarray | None
+    fit_time: float | None
+    predict_time: float | None
+    threshold: float | None
     used_hpo: bool
-    hpo_config: Optional[Dict[str, Any]]
-    hpo_n_trials: Optional[int]
-    info: Dict[str, Any]
+    hpo_config: dict[str, Any] | None
+    hpo_n_trials: int | None
+    info: dict[str, Any]
     method: str
     dataset: str
     task: str
-    hpo_time: Optional[float] = None
-    device: Optional[str] = None
-    measurements: Optional[dict] = None
-    provenance: Optional[dict] = None
-    fit_role: Optional[str] = None
-    parameter_training_time: Optional[float] = None
+    hpo_time: float | None = None
+    device: str | None = None
+    measurements: dict | None = None
+    provenance: dict | None = None
+    fit_role: str | None = None
+    parameter_training_time: float | None = None
     n_clipped_below: int = 0
     n_clipped_above: int = 0
-    validation_predict_time: Optional[float] = None
+    validation_predict_time: float | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "fold_id": self.fold_id,
             "metrics": self.metrics,
@@ -480,9 +478,9 @@ class _FoldResult:
 
 def _run_one_fold(
     fold_id: int,
-    train_val_data: Tuple[Any, Any, Any],
-    test_data: Tuple[Any, Any, Any],
-    info: Dict[str, Any],
+    train_val_data: tuple[Any, Any, Any],
+    test_data: tuple[Any, Any, Any],
+    info: dict[str, Any],
     *,
     method: str,
     dataset: str,
@@ -496,7 +494,7 @@ def _run_one_fold(
     early_stopping: bool,
     early_stopping_patience: int,
     evaluate_option: str,
-    user_overrides: Dict[str, Any],
+    user_overrides: dict[str, Any],
     checkpoint_dir: Path,
     seed_num: int = 1,
     inference_batch_size: int | str | None = None,
@@ -655,30 +653,30 @@ def run_talent_method(
     val_size: float = 0.2,
     cv_splits: int = 5,
     seed: int = 42,
-    row_limit: Optional[int] = None,
-    sampling: Optional[float] = None,
-    categorical_encoding: Optional[str] = None,
-    numerical_encoding: Optional[str] = None,
-    normalization: Optional[str] = None,
-    num_nan_policy: Optional[str] = None,
-    cat_nan_policy: Optional[str] = None,
+    row_limit: int | None = None,
+    sampling: float | None = None,
+    categorical_encoding: str | None = None,
+    numerical_encoding: str | None = None,
+    normalization: str | None = None,
+    num_nan_policy: str | None = None,
+    cat_nan_policy: str | None = None,
     max_epoch: int = 200,
     batch_size: int = 1024,
-    tune: Optional[bool] = None,
+    tune: bool | None = None,
     n_trials: int = 50,
     early_stopping: bool = True,
     early_stopping_patience: int = 16,
     evaluate_option: str = "best-val",
     seed_num: int = 1,
-    model_config: Optional[dict] = None,
-    fit_config: Optional[dict] = None,
-    config_base_dir: Optional[Path] = None,
-    only_fold: Optional[int] = None,
+    model_config: dict | None = None,
+    fit_config: dict | None = None,
+    config_base_dir: Path | None = None,
+    only_fold: int | None = None,
     verbose: bool = False,
     clean_temp_dir: bool = True,
     inference_batch_size: int | str | None = None,
     boosting_search_space: dict | None = None,
-) -> Dict[int, Dict[str, Any]]:
+) -> dict[int, dict[str, Any]]:
     """Run a TALENT method across CV folds with credit-risk metric enrichment.
 
     Parameters
@@ -731,7 +729,7 @@ def run_talent_method(
         Path(config_base_dir) if config_base_dir is not None else _PROJECT_ROOT
     )
 
-    user_overrides: Dict[str, Any] = {}
+    user_overrides: dict[str, Any] = {}
     for attr, value in (
         ("cat_policy", categorical_encoding),
         ("num_policy", numerical_encoding),
@@ -742,7 +740,7 @@ def run_talent_method(
         if not _is_missing(value):
             user_overrides[attr] = value
 
-    results: Dict[int, Dict[str, Any]] = {}
+    results: dict[int, dict[str, Any]] = {}
 
     for fold_id, ((N, C, y), info) in folds.items():
         logger.debug("[%s] fold %d/%d on %s", method, fold_id, len(folds), dataset)
@@ -840,14 +838,14 @@ def run_talent_method(
 #  Convenience accessors (kept for backwards-compatible imports)
 # ============================================================================
 
-def get_available_methods() -> Dict[str, list]:
+def get_available_methods() -> dict[str, list]:
     return {
         "classical": sorted(CLASSICAL_METHODS),
         "deep": sorted(DEEP_METHODS),
     }
 
 
-def validate_method(method: str) -> Tuple[str, bool]:
+def validate_method(method: str) -> tuple[str, bool]:
     if method in DEEP_METHODS:
         return method, True
     if method in CLASSICAL_METHODS:
