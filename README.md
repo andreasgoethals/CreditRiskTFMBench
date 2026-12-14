@@ -36,12 +36,15 @@ The [paper notebooks](notebooks/paper/) produce compact versions of the figures.
 
 - **Performance.** Higher AUC and R² are better. A rank of 1 is best. Normalized scores place the worst method at 0 and the best at 1 within each dataset. The time–performance plots show one minus the corresponding score, so the lower left is preferable.
 - **Statistical evidence.** Each dataset contributes one paired observation. The notebooks report omnibus tests, adjusted pairwise comparisons and Bayesian signed-rank probabilities. Comparisons among family representatives are exploratory because selection and evaluation use the same datasets.
+- **Decision thresholds.** For Experiment 1, use the validation-selected threshold stored in each PD fold's `metrics.Optimal_Threshold` to reproduce F1, precision, recall and accuracy from the positive-class probabilities. Some archived `y_pred` arrays use a different cutoff. AUC uses the probabilities directly.
 - **Cost.** The timed subset comprises 26 PD and 23 LGD methods. CPU baselines and GPU-based TFMs use different hardware. The common total includes search, fitting or context preparation, and test prediction. Separate validation prediction is recorded only where available. The `__HPO` filename suffix identifies the headline result. The fold field `used_hpo` records whether a search ran.
 - **Learning curves.** The three best-ranked TFMs per task by mean dataset rank, with median rank breaking ties, compete against CatBoost and the regression baseline. These fits use fixed settings without a validation split. Experiment 2 holds the test panel fixed within each fold on nine PD and four LGD datasets. Experiment 3 changes default prevalence in both training and testing on six PD datasets. Its test panel therefore changes with prevalence.
 
 ## Data and reproducibility
 
 All 14 PD datasets come from public sources. The LGD panel includes [Freddie Mac](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset), [LendingClub](https://www.kaggle.com/datasets/wordsforthewise/lending-club) and five proprietary datasets shown under aliases. Access and redistribution terms vary by provider.
+
+Two PD datasets need special care when interpreting the results as predictions for new applicants. HackerEarth (PD4) includes payment and recovery fields that may be unavailable at origination. Bank Loan Status (PD13) contains repeated loans. The row-level splits in Experiment 1 can place the same loan in training and testing. Experiments 2 and 3 [group PD13 by customer](src/data/curve_partitions.py) before subsampling.
 
 The current checkout includes code, configurations, aggregate reports and executed notebooks. Rebuilding the full analysis requires the original measurement files, row plans and prepared data. Some diagnostics also read raw inputs. The private dataset registry and dataset-specific cleaning rules are excluded. Without the registry, local outputs can display dataset identifiers directly. Check them before sharing.
 
