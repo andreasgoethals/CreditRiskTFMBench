@@ -3098,7 +3098,6 @@ def metric_bars(
         ylabel=ylabel,
         # The stable bar_mean stem refers to the fold means entering the summary.
         stem=f"{task_name.lower()}_bar_mean_{metric.lower()}",
-        value_fmt="{:.4f}" if metric in {"AUC", "R2"} else None,
         out_dir=out_dir, figsize=figsize,
         y_floor=_metric_floor(metric, vals.to_numpy(float)),
     )
