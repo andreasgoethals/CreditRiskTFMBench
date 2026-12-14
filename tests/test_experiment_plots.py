@@ -34,7 +34,7 @@ def test_lower_is_better_relative_gain_is_positive_when_foundation_improves():
     assert gain[0] == pytest.approx(10.0)
 
 
-def test_calibration_bias_table_pools_out_of_fold_probabilities(tmp_path):
+def test_calibration_bias_table_averages_fold_probabilities(tmp_path):
     result = tmp_path / "experiment1" / "pd" / "dataset_a" / "method_a__HPO.npz"
     y_true = np.array([0, 1, 0, 0])
     y_prob = np.column_stack([1 - np.array([0.2, 0.6, 0.1, 0.3]),
@@ -104,8 +104,8 @@ def test_calibration_decile_curve_bins_by_rank_and_averages(tmp_path, monkeypatc
                                 methods=("m1",), n_bins=5)
 
     assert captured["stem"] == "pd_calibration_deciles"
-    assert captured["x"] == pytest.approx([10.0, 30.0, 50.0, 70.0, 90.0])
-    assert captured["y"] == pytest.approx([0.0, 0.0, 50.0, 100.0, 100.0])
+    assert captured["x"] == pytest.approx([30.0, 40.0, 50.0, 60.0, 70.0])
+    assert captured["y"] == pytest.approx([50.0] * 5)
 
 
 def test_imbalance_trend_uses_processed_minority_proportion(monkeypatch):

@@ -16,7 +16,7 @@ from src.data.dataset_names import display_name as dataset_name
 from src.data.dataset_names import sort_key
 from src.methods.method_names import display_name
 from src.utils.paths import PROJECT_ROOT, experiment_results_dir, staging_root
-from src.utils.result_summary import _native_timing
+from src.utils.result_summary import _native_timing, benchmark_medians, dataset_averages
 from src.visualizations.experiment_plots import (
     VALIDATION_PHASE,
     _comparison_phases,
@@ -109,13 +109,13 @@ def common_cost_panel(panel, metric):
 
 
 def inference_cost_heatmap(panel, task_name, out_dir):
-    """Median batch prediction time per 1,000 test rows, one cell per method and dataset."""
+    """Fold-mean batch prediction time per 1,000 test rows, one cell per method and dataset."""
     from matplotlib.ticker import FixedLocator, FuncFormatter
 
     from src.visualizations.experiment_plots import _color_foundation_ticks
 
     stem = task_name.lower() + "_inference_per_1000"
-    table = panel.pivot_table(index="method", columns="dataset", values="seconds_per_1000", aggfunc="median")
+    table = dataset_averages(panel, panel[["seconds_per_1000"]])["seconds_per_1000"].unstack("dataset")
     if table.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     table = table.loc[table.median(axis=1).sort_values().index, sorted(table.columns, key=sort_key)]
@@ -178,16 +178,26 @@ PHASE_LABELS = {
 }
 
 
-def phase_summary(panel, statistic):
+def phase_summary(panel, statistic="median"):
     """Summarize measured folds per method, including the total only when every phase is known."""
     costs = _fold_costs(panel, _comparison_phases(panel))
-    grouped = costs.groupby(panel["method"])
-    values = grouped.agg(statistic)
-    return values.where(grouped.count().eq(grouped.size(), axis="index"))
+    if statistic == "median":
+        values = benchmark_medians(panel, costs)
+    else:
+        values = dataset_averages(panel, costs).groupby(level="method").agg(statistic)
+    complete = costs.notna().groupby(panel["method"]).all()
+    return values.where(complete)
+
+
+def timing_summary(panel):
+    """Report the same total and per-1,000-row times used for the frontiers."""
+    summary = phase_summary(panel)
+    prediction = benchmark_medians(panel, panel[["seconds_per_1000"]])
+    return summary.join(prediction)
 
 
 def pooled_phase_budget(panel):
-    """Pool stage seconds over the same fully measured folds for each method."""
+    """Show shares of actual seconds spent alongside the usual median runtime and fold count."""
     phases = _comparison_phases(panel)
     costs = _fold_costs(panel, phases)
     complete = costs.loc[costs["total"].notna()].groupby(panel["method"])
@@ -195,7 +205,8 @@ def pooled_phase_budget(panel):
     totals = seconds.sum(axis=1)
     shares = seconds.div(totals.where(totals.gt(0)), axis="index") * 100
     counts = complete.size()
-    return shares, totals.div(counts), counts
+    typical = phase_summary(panel).loc[shares.index, "total"]
+    return shares, typical, counts
 
 
 def _cpu_methods(panel):
@@ -216,7 +227,7 @@ def _fmt_seconds(value):
 
 
 def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
-    """Median stage times and median of the within-fold totals."""
+    """Dataset medians of fold-averaged stage durations and total times."""
     from matplotlib.patches import Patch
 
     from src.visualizations.experiment_plots import _color_foundation_ticks
@@ -224,7 +235,7 @@ def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
     stem = f"{task_name.lower()}_cost_by_phase"
     if panel.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
-    medians = phase_summary(panel, "median").sort_values("total")
+    medians = phase_summary(panel).sort_values("total")
     phases = (*_comparison_phases(panel), "total")
     methods = medians.index.tolist()
     cpu = _cpu_methods(panel)
@@ -263,7 +274,7 @@ def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_title(f"{task_name} · Median time per evaluation fold, by stage", fontsize=13, fontweight="bold")
     ax.set_xlabel("Time per fold (log scale)", fontsize=10.5)
-    handles = [Patch(color=PHASE_COLORS[p], label=PHASE_LABELS.get(p, "Sum of displayed stages"))
+    handles = [Patch(color=PHASE_COLORS[p], label=PHASE_LABELS.get(p, "Total within each fold"))
                for p in phases]
     if cpu:
         baseline_names = " and ".join(display_name(m) for m in methods if m in cpu)
@@ -274,7 +285,7 @@ def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
 
 
 def cost_composition_bars(panel, task_name, out_dir):
-    """Stage shares of pooled wall time, alongside the mean total and fold count."""
+    """Stage shares of pooled wall time, alongside the median dataset time and fold count."""
     from matplotlib.patches import Patch
 
     from src.visualizations.experiment_plots import _color_foundation_ticks
@@ -282,10 +293,9 @@ def cost_composition_bars(panel, task_name, out_dir):
     stem = f"{task_name.lower()}_cost_composition"
     if panel.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
-    shares, mean_total, counts = pooled_phase_budget(panel)
+    shares, median_total, counts = pooled_phase_budget(panel)
     if shares.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
-    median_total = phase_summary(panel, "median").loc[shares.index, "total"]
     shares = shares.loc[median_total.sort_values().index]
     methods = list(shares.index)
     cpu = _cpu_methods(panel)
@@ -311,13 +321,13 @@ def cost_composition_bars(panel, task_name, out_dir):
         left += np.nan_to_num(values)
     detail.set_axis_off()
     detail.set_xlim(0, 1)
-    detail.text(.32, len(methods) - .3, "Mean per\nfold", ha="center", va="bottom", fontsize=8.5,
+    detail.text(.32, len(methods) - .3, "Median per\nfold", ha="center", va="bottom", fontsize=8.5,
                 color="#444444")
     detail.text(.88, len(methods) - .3, "Folds", ha="center", va="bottom", fontsize=8.5, color="#444444")
     for y, method in zip(positions, methods, strict=True):
-        if mean_total[method] == 0:
+        if median_total[method] == 0:
             ax.text(50, y, "Zero measured time", va="center", ha="center", fontsize=9)
-        detail.text(.32, y, _fmt_seconds(mean_total[method]), va="center", ha="center", fontsize=8.5)
+        detail.text(.32, y, _fmt_seconds(median_total[method]), va="center", ha="center", fontsize=8.5)
         detail.text(.88, y, str(counts[method]), va="center", ha="center", fontsize=8.5)
     ax.set_xlim(0, 100)
     ax.set_yticks(positions, methods)

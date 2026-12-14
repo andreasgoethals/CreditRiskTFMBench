@@ -558,7 +558,7 @@ def plot_metric_distributions(audit: Audit, metric: str = "AUC", ax=None):
 
 
 def plot_sweep_curves(audit: Audit, task: str, metric: str = "AUC", ax=None):
-    """Plot each method's mean score across available datasets at each sweep value."""
+    """Plot each method's median score across available datasets at each sweep value."""
     plt, _ = _import_plt()
     df = audit.table
     if df.empty or "sweep_value" not in df.columns or metric not in df.columns:
@@ -569,7 +569,7 @@ def plot_sweep_curves(audit: Audit, task: str, metric: str = "AUC", ax=None):
         return None
     if ax is None:
         _, ax = _p.subplots(figsize=(10, 6))
-    grp = sub.groupby(["base_method", "sweep_value"])[metric].mean().reset_index()
+    grp = sub.groupby(["base_method", "sweep_value"])[metric].median().reset_index()
     for meth, g in grp.groupby("base_method"):
         g = g.sort_values("sweep_value")
         ax.plot(g["sweep_value"], g[metric], marker="o", ms=3, lw=1.8, label=meth)
@@ -577,7 +577,7 @@ def plot_sweep_curves(audit: Audit, task: str, metric: str = "AUC", ax=None):
     ax.set_xlabel(axis)
     ax.set_ylabel(metric)
     ax.set_title(f"{audit.experiment} — {task.upper()} {metric} vs {axis} "
-                 f"(mean over datasets)")
+                 f"(median over datasets)")
     ax.legend(fontsize=9)
     return ax.figure
 
@@ -596,7 +596,7 @@ def evaluation_set_mismatches(
     byte-identical folds, so a dataset's *observed* target vector -- and hence
     its test-fold row counts -- must be the same for every method. When a
     preprocessing change lands and only some results are re-run, the stale files
-    keep the old dataset version and that claim quietly breaks: pooled means,
+    keep the old dataset version and that claim quietly breaks: cross-dataset summaries,
     ranks and significance tests then mix two different evaluation sets.
 
     Detection compares the per-fold ``fold_<k>_y_true`` lengths stored in each
@@ -709,7 +709,7 @@ def run_full_audit(
             bad = int((mismatch["verdict"] == "MISMATCH").sum())
             print(f"\n-- EVALUATION-SET MISMATCH: {bad} group(s) not scored on "
                   f"the same observations --")
-            print("   Methods below disagree on the test folds, so pooled means, "
+            print("   Methods below disagree on the test folds, so cross-dataset summaries, "
                   "ranks and tests")
             print("   for these datasets mix two dataset versions. Delete the "
                   "minority rows'")

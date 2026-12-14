@@ -252,14 +252,33 @@ def collect_fold_results(base: Path, experiment: str):
 
 def dataset_fold_means(frame, columns, *, expected_folds=5):
     """Average each metric over distinct folds of an Experiment 1 dataset and method."""
-    folds = (frame.groupby(["dataset", "method", "fold_id"])[list(columns)].mean()
-             .replace([float("inf"), -float("inf")], float("nan")))
-    groups = folds.groupby(level=["dataset", "method"])
-    scores = groups.mean()
+    return dataset_averages(frame, frame[list(columns)], expected_folds=expected_folds)
+
+
+def dataset_averages(frame, values, *, expected_folds=None):
+    """Return one row per dataset and method, weighting distinct folds equally.
+
+    Values may already be dataset scores. Repeated observations of a fold
+    (e.g. draws) contribute only their mean. A missing measurement must not
+    turn a partially measured dataset into an apparently complete result.
+    """
+    keys = ["dataset", "method"]
+    fields = list(values.columns)
+    values = values.replace([float("inf"), -float("inf")], float("nan"))
+    data = values.assign(**{k: frame[k] for k in (*keys, "fold_id") if k in frame})
+    if "fold_id" in data:
+        data = data.groupby([*keys, "fold_id"], as_index=False)[fields].mean()
+    grouped = data.groupby(keys)[fields]
+    sizes = grouped.size()
+    result = grouped.mean().where(grouped.count().eq(sizes, axis="index"))
     if expected_folds is not None:
-        scores = scores.where(groups.count().eq(expected_folds))
-        scores = scores.where(groups.size().eq(expected_folds), axis="index")
-    return scores
+        result = result.where(sizes.eq(expected_folds), axis="index")
+    return result
+
+
+def benchmark_medians(frame, values):
+    """Report the median across datasets of each method's fold means."""
+    return dataset_averages(frame, values).groupby(level="method").median()
 
 
 def aggregate_by_method(
@@ -354,4 +373,7 @@ def summarize_to_csv(
     return [per_fold_path, per_method_path]
 
 
-__all__ = ["collect_fold_results", "aggregate_by_method", "summarize_to_csv"]
+__all__ = [
+    "collect_fold_results", "aggregate_by_method", "summarize_to_csv",
+    "dataset_fold_means", "dataset_averages", "benchmark_medians",
+]

@@ -17,7 +17,7 @@ This repository accompanies *Tabular Foundation Models for Credit Risk Predictio
 | Probability of default (PD) | 14 | 46 | 644 | Area under the ROC curve (AUC) |
 | Loss given default (LGD) | 7 | 40 | 280 | Coefficient of determination (R²) |
 
-Each method is evaluated on the same held-out observations within a dataset and fold. We average the five scores for each dataset, then give each dataset equal weight. Causilo 1.5 has the highest mean AUC (0.7738) and R² (0.5946). For comparison, tuned CatBoost achieves 0.7552 and 0.4893. The notebooks also report dataset-level differences, calibration, uncertainty and computation times.
+Each method is evaluated on the same held-out observations within a dataset and fold. For predictive metrics and runtimes, we average the five folds of each dataset and report the median across datasets. Causilo 1.5 has the highest median AUC (0.7767). Kumo Tabular has the highest median R² (0.7547), closely followed by Causilo 1.5 (0.7545). Tuned CatBoost achieves 0.7630 and 0.4406, respectively.
 
 ## Explore the results
 
@@ -35,8 +35,9 @@ The four [paper notebooks](notebooks/paper/) generate all 58 PDF panels for the 
 ### Reading the comparisons
 
 - **Performance.** Higher AUC and R² are better. A rank of 1 is best. Normalized scores place the worst method at 0 and the best at 1 within each dataset. The time–performance plots show one minus the corresponding score, so the lower left is preferable.
+- **Paired comparisons.** Gains are computed within datasets before taking the median. A median paired gain can differ from the difference between two reported medians. Rank tests use the individual dataset scores and retain their standard mean ranks.
 - **Statistical evidence.** The primary omnibus test uses the Iman–Davenport F approximation to Friedman’s statistic, with one observation per dataset and method. Comparisons among family representatives are exploratory because selection and evaluation use the same datasets. The descriptive fold-win charts give each fold one win, divided equally among tied leaders.
-- **Cost.** The timed subset comprises 26 PD and 23 LGD methods. CPU baselines and GPU-based TFMs use different hardware. The common total includes search, fitting or context preparation, and test prediction. Separate validation prediction is recorded only where available. The `__HPO` filename suffix identifies the headline result. The fold field `used_hpo` records whether a search ran.
+- **Cost.** The timed subset comprises 26 PD and 23 LGD methods. CPU baselines and GPU-based TFMs use different hardware. The common total includes search, fitting or context preparation, and test prediction. We sum the measured stages within each fold for total time. The separate prediction benchmark scales each fold’s test time to 1,000 rows before aggregation. Separate validation prediction is recorded only where available. The `__HPO` filename suffix identifies the headline result. The fold field `used_hpo` records whether a search ran.
 - **Learning curves.** The three best-ranked TFMs per task by mean dataset rank, with median rank breaking ties, compete against CatBoost and the regression baseline. These fits use fixed settings without a validation split. Experiment 2 holds the test panel fixed within each fold on nine PD and four LGD datasets. Experiment 3 changes default prevalence in both training and testing on six PD datasets. Its test panel therefore changes with prevalence.
 
 ## Data and reproducibility

@@ -85,6 +85,7 @@ from src.methods.method_names import (
 from src.methods.method_names import (
     method_class_color as _method_class_color,
 )
+from src.utils.result_summary import benchmark_medians, dataset_averages
 
 logger = logging.getLogger(__name__)
 
@@ -952,8 +953,8 @@ def _result_npz_path(
     )
 
 
-def _load_oof_prediction_pair(path: Path, task: str) -> tuple[np.ndarray, np.ndarray, int]:
-    """Return pooled test-fold targets and predictions from one result archive."""
+def _prediction_folds(path: Path, task: str):
+    """Keep fold boundaries for calibration statistics."""
     task = task.lower()
     pred_key = "y_prob" if task == "pd" else "y_pred"
     y_parts: list[np.ndarray] = []
@@ -985,11 +986,19 @@ def _load_oof_prediction_pair(path: Path, task: str) -> tuple[np.ndarray, np.nda
                     f"{len(y_true)} != {len(prediction)}"
                 )
             finite = np.isfinite(y_true) & np.isfinite(prediction)
-            y_parts.append(y_true[finite])
-            pred_parts.append(prediction[finite])
+            if finite.any():
+                y_parts.append(y_true[finite])
+                pred_parts.append(prediction[finite])
     if not y_parts:
         raise ValueError(f"No usable out-of-fold predictions in {path}")
-    return np.concatenate(y_parts), np.concatenate(pred_parts), len(y_parts)
+    return list(zip(y_parts, pred_parts, strict=True))
+
+
+def _load_oof_prediction_pair(path: Path, task: str) -> tuple[np.ndarray, np.ndarray, int]:
+    """Pool observations only for the within-dataset prediction distributions."""
+    folds = _prediction_folds(path, task)
+    y_parts, pred_parts = zip(*folds, strict=True)
+    return np.concatenate(y_parts), np.concatenate(pred_parts), len(folds)
 
 
 def calibration_bias_table(
@@ -1024,12 +1033,12 @@ def calibration_bias_table(
                                _display_name(method), _ds_name(dataset))
                 continue
             try:
-                y_true, prediction, n_folds = _load_oof_prediction_pair(path, task)
+                folds = _prediction_folds(path, task)
             except (OSError, ValueError) as exc:
                 logger.warning("Calibration summary: skipping %s (%s)", path, exc)
                 continue
-            observed_mean = float(np.mean(y_true))
-            predicted_mean = float(np.mean(prediction))
+            observed_mean = float(np.mean([y.mean() for y, _ in folds]))
+            predicted_mean = float(np.mean([p.mean() for _, p in folds]))
             rows.append(
                 {
                     "task": task.lower(),
@@ -1038,8 +1047,8 @@ def calibration_bias_table(
                     "observed_mean": observed_mean,
                     "predicted_mean": predicted_mean,
                     "calibration_bias": observed_mean - predicted_mean,
-                    "n_observations": len(y_true),
-                    "n_folds": n_folds,
+                    "n_observations": sum(len(y) for y, _ in folds),
+                    "n_folds": len(folds),
                 }
             )
     table = pd.DataFrame(rows)
@@ -1356,6 +1365,14 @@ def _decile_curve_points(y_true: np.ndarray, prediction: np.ndarray,
     return np.asarray(pred_means), np.asarray(obs_means)
 
 
+def _fold_mean_deciles(path, task, n_bins):
+    """Average corresponding risk bins across test folds within a dataset."""
+    folds = _prediction_folds(path, task)
+    if any(len(y) < n_bins for y, _ in folds):
+        raise ValueError(f"Too few observations for {n_bins} bins in {path}")
+    return np.mean([_decile_curve_points(y, p, n_bins) for y, p in folds], axis=0)
+
+
 def calibration_decile_curve(
     df: pd.DataFrame,
     *,
@@ -1370,11 +1387,9 @@ def calibration_decile_curve(
 ) -> Path | None:
     """Decile calibration curve, the credit-risk standard reliability view.
 
-    Within EVERY dataset the pooled out-of-fold predictions are ranked into
-    ``n_bins`` equal-count bins; each bin contributes its (mean predicted,
-    mean observed) pair, and the k-th bin's pair is averaged across datasets
-    (equal weight per dataset, matching the project's mean-over-datasets
-    convention). One line per method in the shared sweep colours -- no markers,
+    Rank observations within each fold and average each bin's predicted
+    and observed means over folds. Plot the median of each coordinate
+    across datasets. One line per method in the shared sweep colours,
     so ten bins per method stay readable; the dashed diagonal marks perfect
     calibration.
     """
@@ -1395,16 +1410,15 @@ def calibration_decile_curve(
                 logger.warning("Calibration deciles: missing %s", path)
                 continue
             try:
-                y_true, prediction, _ = _load_oof_prediction_pair(path, task)
+                p, o = _fold_mean_deciles(path, task, n_bins)
             except (OSError, ValueError) as exc:
                 logger.warning("Calibration deciles: skipping %s (%s)", path, exc)
                 continue
-            p, o = _decile_curve_points(y_true, prediction, n_bins)
             preds.append(p)
             obs.append(o)
         if preds:
-            curves[method] = (np.mean(np.stack(preds), axis=0),
-                              np.mean(np.stack(obs), axis=0))
+            curves[method] = (np.median(np.stack(preds), axis=0),
+                              np.median(np.stack(obs), axis=0))
     if not curves:
         logger.warning("calibration_decile_curve: no out-of-fold predictions found")
         return None
@@ -1438,7 +1452,7 @@ def calibration_decile_curve(
     ax.set_ylabel(f"Mean observed {quantity} per decile (%)",
                   fontsize=LABEL_FS, fontweight="bold")
     ax.tick_params(labelsize=TICK_FS)
-    ax.set_title(f"{task_name}: decile calibration curve (mean over datasets)",
+    ax.set_title(f"{task_name}: decile calibration curve (median over datasets)",
                  fontsize=TITLE_FS, fontweight="bold")
     ax.legend(loc="upper left", fontsize=LEGEND_FS, framealpha=0.92)
     ax.grid(True, alpha=0.3)
@@ -2123,14 +2137,14 @@ def performance_heatmap(
 ) -> Path | None:
     """Methods x datasets matrix of ``metric`` (mean across folds).
 
-    Rows are sorted best -> worst by the method's mean over its datasets; the
+    Rows are sorted best -> worst by the method's median over its datasets; the
     colour map runs red (poor) to green (good) whichever way the metric points.
     Normalized scores use a fixed 0-1 scale and R2 a scale centred on zero.
     """
     mean_col = _resolve_mean_column(df, metric)
     pivot = _order_datasets_index(
-        df.pivot_table(index="dataset", columns="method", values=mean_col, aggfunc="mean"))
-    method_order = pivot.mean(axis=0).sort_values(ascending=not higher_is_better).index
+        dataset_averages(df, df[[mean_col]])[mean_col].unstack())
+    method_order = pivot.median(axis=0).sort_values(ascending=not higher_is_better, kind="stable").index
     pivot = pivot[method_order]
     if pivot.empty:
         return None
@@ -2215,18 +2229,18 @@ def normalized_score_plot(scores, metric, *, task_name, out_dir):
 
 
 def normalized_dataset_dots(scores, metric, *, task_name, out_dir):
-    """Every normalized dataset score per method, in the order of the mean bars.
+    """Every normalized dataset score per method, in the order of the median bars.
 
-    One row per method (best mean on top). Dots are datasets, coloured by model
+    One row per method (best median on top). Dots are datasets, coloured by model
     class; the grey band spans the middle half of the datasets and the black
-    diamond marks the mean that the bar chart reports. A method that lacks
+    diamond marks the median that the bar chart reports. A method that lacks
     some datasets states how many it has.
     """
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
 
     scores = scores.replace([np.inf, -np.inf], np.nan).dropna(axis=1, how="all")
-    order = scores.mean().sort_index().sort_values(ascending=False, kind="stable").index.tolist()
+    order = scores.median().sort_index().sort_values(ascending=False, kind="stable").index.tolist()
     if not order:
         return None
     n = len(order)
@@ -2245,7 +2259,7 @@ def normalized_dataset_dots(scores, metric, *, task_name, out_dir):
                 offsets[i] = -offsets[i - 1] if offsets[i - 1] else .17
         ax.scatter(values, y + offsets, s=15, color=_method_class_color(method), alpha=.85,
                    edgecolors="white", linewidths=.35, zorder=2)
-        ax.scatter(values.mean(), y, marker="D", s=30, color="black", zorder=3)
+        ax.scatter(values.median(), y, marker="D", s=30, color="black", zorder=3)
         if len(values) < total:
             ax.text(1.02, y, f"{len(values)} of {total}", transform=ax.get_yaxis_transform(),
                     va="center", ha="left", fontsize=8, color="#666666")
@@ -2264,7 +2278,7 @@ def normalized_dataset_dots(scores, metric, *, task_name, out_dir):
     present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in order)]
     handles = [Line2D([], [], ls="", marker="o", ms=5, color=METHOD_CLASS_COLORS[c], label=c)
                for c in present]
-    handles += [Line2D([], [], ls="", marker="D", ms=5, color="black", label="Mean"),
+    handles += [Line2D([], [], ls="", marker="D", ms=5, color="black", label="Median"),
                 Patch(color="#c9c9c9", label="Middle 50%")]
     ax.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, 1.0), ncol=len(handles),
               frameon=False, fontsize=8.5, handletextpad=.3, columnspacing=1.0, borderaxespad=.3)
@@ -2357,7 +2371,7 @@ def _sweep_moving_average(y, *, smooth_window: str = "standard") -> np.ndarray:
 
 
 def pooled_sweep_scores(df, metric, *, sweep_axis):
-    """Return one mean per method and setting, giving each observed dataset equal weight."""
+    """Return the median fold-averaged score across datasets at each setting."""
     col = _resolve_mean_column(df, metric)
     keys = ["method", "sweep_value"]
     rows = df.loc[df.sweep_axis.eq(sweep_axis)].dropna(subset=[col, "sweep_value"])
@@ -2366,6 +2380,7 @@ def pooled_sweep_scores(df, metric, *, sweep_axis):
         if "fold_id" in rows:
             rows = rows.groupby([*keys, "dataset", "fold_id"], as_index=False)[col].mean()
         rows = rows.groupby([*keys, "dataset"], as_index=False)[col].mean()
+        return rows.groupby(keys, as_index=False)[col].median()
     return rows.groupby(keys, as_index=False)[col].mean()
 
 
@@ -2427,7 +2442,7 @@ def _sweep_curve(
     logx: bool = False,
     smooth_window: str = "standard",
 ) -> Path | None:
-    """ONE line per METHOD: the metric averaged over all datasets at each
+    """ONE line per METHOD: the median metric over all datasets at each
     sweep value. With ``relative=True`` each method's curve is divided by its
     OWN positive maximum, showing performance as a percentage (100 =
     the method's best point). ``logx=True`` puts the sweep axis on a log scale
@@ -2488,7 +2503,7 @@ def _sweep_curve(
             _format_sweep_axis(inset, sweep_axis)
     pm = _pretty_metric(metric)
     ax.set_xlabel(xlabel, fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel(f"{pm} (% of own best)" if relative else f"Mean held-out {pm}",
+    ax.set_ylabel(f"{pm} (% of own best)" if relative else f"Median held-out {pm}",
                   fontsize=LABEL_FS, fontweight="bold")
     ax.set_title(title, fontsize=TITLE_FS, fontweight="bold",
                  pad=10)
@@ -2589,7 +2604,7 @@ def _sweep_curve_combined(
     pm = _pretty_metric(metric)
     ax.xaxis.set_major_locator(MaxNLocator(nbins=8, steps=[1, 2, 2.5, 5, 10]))
     ax.set_xlabel(xlabel, fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel(f"Mean held-out {pm}", fontsize=LABEL_FS, fontweight="bold")
+    ax.set_ylabel(f"Median held-out {pm}", fontsize=LABEL_FS, fontweight="bold")
     ax.set_title(title, fontsize=TITLE_FS, fontweight="bold", pad=10)
     best_first = sorted(series, key=lambda s: -s["final"])
     ax.legend(handles=[handles[s["method"]] for s in best_first],
@@ -2777,7 +2792,7 @@ def prevalence_precision(df, *, out_dir):
     scores = pooled_sweep_scores(data, "AP", sweep_axis=axis)
     # Each test split has the same prevalence for every method that evaluated it.
     baseline = data.groupby(["sweep_value", "dataset", "fold_id"])["metric.AP_baseline"].first()
-    baseline = baseline.groupby(["sweep_value", "dataset"]).mean().groupby("sweep_value").mean()
+    baseline = baseline.groupby(["sweep_value", "dataset"]).mean().groupby("sweep_value").median()
     colours = _sweep_colors(sorted(scores.method.unique()))
     fig, ax = plt.subplots(figsize=FIG_WIDE, layout="constrained")
     for method, group in scores.groupby("method"):
@@ -2793,7 +2808,7 @@ def prevalence_precision(df, *, out_dir):
     ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
     ax.set_ylim(bottom=0)
     ax.set_xlabel("Target default rate in the sampled dataset")
-    ax.set_ylabel("Mean held-out average precision")
+    ax.set_ylabel("Median held-out average precision")
     ax.set_title("PD · Average precision as defaults become rarer", fontweight="bold")
     fig.legend(*ax.get_legend_handles_labels(), loc="outside lower center", ncol=min(4, len(colours)),
                frameon=False, fontsize=11)
@@ -2894,7 +2909,7 @@ def per_dataset_sweep_curves(
 ) -> list[Path]:
     """One RAW-points plot PER dataset: the metric vs the sweep value, one
     dotted line per method (NO smoothing / no cross-dataset averaging). Lets you
-    see how each individual dataset behaves, not only the pooled mean. Returns
+    see how each individual dataset behaves, not only the dataset median. Returns
     the list of saved paths (one figure per dataset)."""
     from matplotlib.ticker import MaxNLocator
 
@@ -2960,7 +2975,7 @@ def sweep_evolution_summary(
     (not just the endpoint), in TWO tables, both rows = methods (best average
     first), columns = a spread of ~``n_points`` sweep values:
 
-    1. **absolute** ``metric`` (mean over all included datasets) at each point;
+    1. **absolute** ``metric`` (median over all included datasets) at each point;
     2. **relative to each method's own best** (% of that method's best point) --
        so you can read each method's trajectory shape independently of its level
        (100% = the method's own peak over the sweep).
@@ -2997,7 +3012,7 @@ def sweep_evolution_summary(
     rule = "=" * 118
 
     h1 = (f"{task_name} — {pm} evolution over {sweep_axis}  "
-          f"(mean across {sub['dataset'].nunique()} datasets; "
+          f"(median across {sub['dataset'].nunique()} datasets; "
           f"{len(cols)} of {n_all} sweep points; best average first)")
     h2 = (f"{task_name} — {pm} as % of each method's OWN best over the sweep "
           f"(100% = that method's peak)")
@@ -3031,9 +3046,7 @@ def metric_boxplots(
     # whiskers); dots are the per-dataset fold-means (one clean point per dataset).
     obs = df[["dataset", "method", col]].dropna(subset=[col])
     per_ds = df.groupby(["dataset", "method"], as_index=False)[col].mean()
-    # Order by MEAN (not median) so this box plot is sorted identically to the
-    # matrix and bar of the same metric -- one consistent ordering everywhere.
-    order = (obs.groupby("method")[col].mean()
+    order = (per_ds.groupby("method")[col].median()
              .sort_values(ascending=not higher_is_better).index)
     n_per_method = int(per_ds["method"].value_counts().max() or 1)
     fig, ax = plt.subplots(figsize=figsize or _vbar_figsize(len(order)))
@@ -3067,14 +3080,13 @@ def metric_bars(
     *,
     task_name: str = "PD",
     higher_is_better: bool = True,
-    agg: str = "mean",
+    agg: str = "median",
     figsize: tuple[int, int] | None = None,
     out_dir: Path | None = None,
 ) -> Path | None:
-    """Plot the mean or median metric per method, ordered best to worst."""
+    """Plot dataset medians by default. Keep the published fold-mean file stem."""
     col = _resolve_mean_column(df, metric)
-    dataset_scores = df.groupby(["method", "dataset"])[col].mean()
-    grp = dataset_scores.groupby(level="method")
+    grp = dataset_averages(df, df[[col]])[col].groupby(level="method")
     vals = grp.agg(agg).dropna().sort_values(ascending=not higher_is_better, kind="stable")
     if vals.empty:
         return None
@@ -3084,7 +3096,9 @@ def metric_bars(
         vals,
         title=f"{task_name} · {agg.capitalize()} {pm} per method",
         ylabel=ylabel,
-        stem=f"{task_name.lower()}_bar_{agg}_{metric.lower()}",
+        # The stable bar_mean stem refers to the fold means entering the summary.
+        stem=f"{task_name.lower()}_bar_mean_{metric.lower()}",
+        value_fmt="{:.4f}" if metric in {"AUC", "R2"} else None,
         out_dir=out_dir, figsize=figsize,
         y_floor=_metric_floor(metric, vals.to_numpy(float)),
     )
@@ -3102,7 +3116,7 @@ def compute_time_bars(
     """Compare median recorded fit, prediction and search time per fold."""
     phases = _timing_phases(df, [key for key in ("fit_time", "predict_time", "hpo_time") if key in df])
     phases = phases.reindex(columns=["fit_time", "predict_time", "hpo_time"])
-    medians = phases.groupby(df["method"]).median().dropna(how="all")
+    medians = benchmark_medians(df, phases).dropna(how="all")
     stem = f"{task_name.lower()}_bar_compute_time"
     if medians.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
@@ -3144,10 +3158,10 @@ def compute_time_boxplot(
 ) -> Path | None:
     """Distribution of measured fit/setup plus held-out prediction time per fold."""
     total = _timing_phases(df)[["fit_time", "predict_time"]].sum(axis=1, min_count=2)
-    work = pd.DataFrame({"method": df["method"], "t": total}).dropna()
+    work = df[["method", "dataset"]].assign(t=total).dropna()
     if work.empty:
         return _unmeasured_time_figure(task_name, f"{task_name.lower()}_box_compute_time", out_dir)
-    order = work.groupby("method")["t"].mean().sort_values().index
+    order = benchmark_medians(work, work[["t"]])["t"].sort_values().index
     n_per_method = int(len(work) / max(work["method"].nunique(), 1))
     fig, ax = plt.subplots(figsize=figsize or _vbar_figsize(len(order)))
     sns.boxplot(data=work, x="method", y="t", order=order, color="#cfe8ff", ax=ax)
@@ -3374,10 +3388,10 @@ def runtime_performance_scatter(
     """Predictive quality against compute on matched datasets, with the Pareto frontier.
 
     The panels show total time per fold and prediction time per 1,000 test rows
-    when available. Times are medians across folds within each dataset, then
-    across datasets. When ``normalized_scores`` is supplied, the vertical axis
-    shows one minus the mean normalized score. For AUC and R² the default
-    is one minus the mean raw score. The staircase joins the methods on the Pareto
+    when available. Times and scores are averaged over folds within a dataset,
+    then summarized by the median across datasets. When ``normalized_scores`` is supplied, the vertical axis
+    shows one minus the median normalized score. For AUC and R² the default
+    is one minus the median raw score. The staircase joins the methods on the Pareto
     frontier. When a dense near-optimal cluster exists near the frontier, a
     paired zoomed panel on the right magnifies that region so every model name
     remains legible without crossing leader lines.
@@ -3407,28 +3421,30 @@ def runtime_performance_scatter(
     if not cost_axes:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     cols = [key for key, _, _ in cost_axes]
-    eligible = timed.replace([np.inf, -np.inf], np.nan).dropna(subset=["score", *cols])
+    eligible = timed.replace([np.inf, -np.inf], np.nan)
+    timed_methods = eligible.dropna(subset=["score", *cols])["method"].unique()
+    eligible = eligible[eligible.method.isin(timed_methods)]
     if eligible.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     if "dataset" not in eligible:
         eligible = eligible.assign(dataset=eligible.groupby("method").cumcount())
-    cells = eligible.groupby(["dataset", "method"])
-    scores = cells.score.mean().unstack()
+    cells = dataset_averages(eligible, eligible[["score", *cols]])
+    scores = cells.score.where(cells[cols].notna().all(axis=1)).unstack()
     if normalized:
         scores = normalized_scores.reindex_like(scores).where(scores.notna())
     scores = scores.dropna()
     if scores.empty:
         return _unmeasured_time_figure(task_name, stem, out_dir)
-    costs = cells[cols].median().loc[pd.IndexSlice[scores.index, :], :].groupby("method").median()
-    y_values = scores.mean()
+    costs = cells[cols].loc[pd.IndexSlice[scores.index, :], :].groupby("method").median()
+    y_values = scores.median()
     maximize = False
-    ylabel = f"Mean {pm}"
+    ylabel = f"Median {pm}"
     if normalized:
         y_values = 1.0 - y_values
-        ylabel = f"1 − mean normalized {pm}"
+        ylabel = f"1 − median normalized {pm}"
     elif higher_is_better:
         y_values = 1.0 - y_values
-        ylabel = f"1 − mean {pm}"
+        ylabel = f"1 − median {pm}"
     markers = {FOUNDATION: "o", BOOSTING: "s", DEEP: "D", "Classical ML": "^"}
     frontier_colour = "#3a3a3a"
 
@@ -4146,10 +4162,7 @@ _LGD_METRIC_ORDER = ["R2", "RMSE", "MAE", "Spearman_Corr", "Pearson_Corr"]
 
 
 def _summary_text(df: pd.DataFrame, *, task_name: str, metric_order, sort_by, higher_is_better) -> str:
-    """Shared core: one row per method, one column per metric (mean across all
-    fold×dataset observations), plus medians for measured fold times. All-NaN columns
-    (a metric the task never emits) are dropped, so PD tables carry no orphan
-    regression columns and vice versa."""
+    """Report dataset medians of fold means for all available metrics and times."""
     present: dict[str, str] = {}
     for c in df.columns:
         if not c.startswith("metric.") or c.endswith("_std"):
@@ -4161,13 +4174,13 @@ def _summary_text(df: pd.DataFrame, *, task_name: str, metric_order, sort_by, hi
     # Order: the task's preferred metrics first, then any extras.
     names = [m for m in metric_order if m in present] + \
             [m for m in present if m not in metric_order]
-    table = pd.DataFrame({_pretty_metric(n): df.groupby("method")[present[n]].mean()
-                          for n in names})
+    labels_by_column = {present[n]: _pretty_metric(n) for n in names}
+    table = benchmark_medians(df, df[list(labels_by_column)]).rename(columns=labels_by_column)
     table = table.dropna(axis=1, how="all")   # drop metrics this task never emits
     labels = {"fit_time": "Fit/setup (s)", "parameter_training_time": "Parameter training (s)",
               "predict_time": "Test inference (s)", "hpo_time": "HPO search (s)"}
     phases = _timing_phases(df, [key for key in labels if key in df])
-    phase_medians = phases.groupby(df["method"]).median()
+    phase_medians = benchmark_medians(df, phases) if len(phases.columns) else {}
     for key in phase_medians:
         if phase_medians[key].notna().any():
             table[f"Median {labels[key]}"] = phase_medians[key]
@@ -4177,7 +4190,7 @@ def _summary_text(df: pd.DataFrame, *, task_name: str, metric_order, sort_by, hi
     else:
         table = table.sort_index()            # alphabetical -- neutral, not a ranking
 
-    header = (f"{task_name} — mean of every metric per method   "
+    header = (f"{task_name} — median across datasets of each method’s fold means   "
               f"(datasets: {df['dataset'].nunique()}, methods: {df['method'].nunique()})")
     text = header + "\n" + "=" * max(len(header), 64) + "\n" + table.round(4).to_string(na_rep="—")
     print(text)
@@ -4186,7 +4199,7 @@ def _summary_text(df: pd.DataFrame, *, task_name: str, metric_order, sort_by, hi
 
 def pd_summary_text(df: pd.DataFrame, *, task_name: str = "PD",
                     sort_by: str | None = "AUC", higher_is_better: bool = True) -> str:
-    """Copy-pasteable table of the mean of every **PD (classification)** metric
+    """Copy-pasteable table of the dataset median of every **PD (classification)** metric
     per method, plus median fold times. Not a leaderboard (full list); pass
     ``sort_by=None`` for alphabetical order."""
     return _summary_text(df, task_name=task_name, metric_order=_PD_METRIC_ORDER,
@@ -4195,7 +4208,7 @@ def pd_summary_text(df: pd.DataFrame, *, task_name: str = "PD",
 
 def lgd_summary_text(df: pd.DataFrame, *, task_name: str = "LGD",
                      sort_by: str | None = "R2", higher_is_better: bool = True) -> str:
-    """Copy-pasteable table of the mean of every **LGD (regression)** metric
+    """Copy-pasteable table of the dataset median of every **LGD (regression)** metric
     per method, plus median fold times. Not a leaderboard (full list); pass
     ``sort_by=None`` for alphabetical order."""
     return _summary_text(df, task_name=task_name, metric_order=_LGD_METRIC_ORDER,
@@ -4241,7 +4254,7 @@ def head_to_head_text(
     """Per-dataset head-to-head of ``fnd_method`` against each baseline -- the
     numbers behind the ``y = x`` scatters and the size/imbalance trend lines.
 
-    Reports, per baseline: the win/loss/tie count over datasets, the mean and
+    Reports, per baseline: the win/loss/tie count over datasets, the
     median difference, and the full per-dataset difference column (positive =
     the foundation model is better on that dataset, for a higher-is-better
     metric).
@@ -4274,7 +4287,7 @@ def head_to_head_text(
         block.index = [_ds_name(d) for d in block.index]
         head = (f"{_display_name(fnd_method)} vs {_display_name(base)} on {pm}: "
                 f"{wins} wins / {losses} losses / {ties} ties over {len(valid)} datasets; "
-                f"mean difference {valid.mean():+.4f}, median {valid.median():+.4f}")
+                f"median paired difference {valid.median():+.4f}")
         parts.append(head + "\n" + block.round(4).to_string())
     header = (f"{task_name} - head-to-head per dataset (positive difference = "
               f"{_display_name(fnd_method)} better)")
@@ -4301,15 +4314,15 @@ def calibration_summary_text(
     is what makes the calibration figures' numbers available as text. It covers
     every calibration figure:
 
-    1. **Per-method summary** -- mean observed, mean predicted, signed bias
-       (observed - predicted; positive = UNDERprediction), its spread and mean
+    1. **Per-method summary** -- medians of observed and predicted means, signed bias
+       (observed - predicted; positive = UNDERprediction), its spread and median
        absolute value, best-calibrated first. Backs the two-panel summary.
     2. **Per-dataset tables** -- observed mean, predicted mean and signed bias
        per (dataset, method). Backs the dataset-level distribution panel and
        the per-dataset predicted-vs-actual grids.
     3. **Decile calibration table** (only when ``df``/``results_root``/``task``
        are given) -- the mean predicted and mean observed value per decile,
-       averaged over datasets: the numbers plotted by
+       summarized by the median across datasets as in
        :func:`calibration_decile_curve`.
 
     ``bias_table`` is :func:`calibration_bias_table`'s output.
@@ -4321,13 +4334,13 @@ def calibration_summary_text(
 
     grouped = bias_table.groupby("method")
     summary = pd.DataFrame({
-        "observed_mean": grouped["observed_mean"].mean(),
-        "predicted_mean": grouped["predicted_mean"].mean(),
-        "bias_mean (obs-pred)": grouped["calibration_bias"].mean(),
+        "observed_median": grouped["observed_mean"].median(),
+        "predicted_median": grouped["predicted_mean"].median(),
+        "bias_median (obs-pred)": grouped["calibration_bias"].median(),
         "bias_std": grouped["calibration_bias"].std(ddof=0),
-        "abs_bias_mean": grouped["calibration_bias"].apply(lambda s: float(s.abs().mean())),
+        "abs_bias_median": grouped["calibration_bias"].apply(lambda s: float(s.abs().median())),
         "datasets": grouped["dataset"].nunique(),
-    }).sort_values("abs_bias_mean")
+    }).sort_values("abs_bias_median")
 
     def _pivot(values: str) -> pd.DataFrame:
         """Per-dataset pivot in paper order, labelled with display names."""
@@ -4339,7 +4352,7 @@ def calibration_summary_text(
         return out
 
     header = (f"{task_name} — calibration: observed vs predicted target means per method "
-              f"(equal weight per dataset; positive bias = underprediction)")
+              f"(medians across datasets of fold means, positive bias = underprediction)")
     parts = [
         header,
         "=" * max(len(header), 64),
@@ -4373,22 +4386,21 @@ def calibration_summary_text(
                 if not path.exists():
                     continue
                 try:
-                    y_true, prediction, _ = _load_oof_prediction_pair(path, task_l)
+                    p, o = _fold_mean_deciles(path, task_l, n_bins)
                 except (OSError, ValueError):
                     continue
-                p, o = _decile_curve_points(y_true, prediction, n_bins)
                 preds.append(p)
                 obs.append(o)
             if preds:
-                rows[(method, "predicted")] = np.mean(np.stack(preds), axis=0)
-                rows[(method, "observed")] = np.mean(np.stack(obs), axis=0)
+                rows[(method, "predicted")] = np.median(np.stack(preds), axis=0)
+                rows[(method, "observed")] = np.median(np.stack(obs), axis=0)
         if rows:
             decile = pd.DataFrame(rows, index=[f"D{i}" for i in range(1, n_bins + 1)]).T
             decile.index = pd.MultiIndex.from_tuples(decile.index,
                                                      names=["method", "series"])
             parts += [
                 "",
-                f"Decile calibration ({n_bins} equal-count bins, mean over datasets; "
+                f"Decile calibration ({n_bins} equal-count bins, median over datasets; "
                 f"D1 = lowest predicted risk):",
                 decile.round(4).to_string(),
             ]
@@ -4403,7 +4415,7 @@ def calibration_summary_text(
 
 def _resolve_mean_column(df: pd.DataFrame, metric: str) -> str:
     """Best metric column. Prefer the RAW per-fold ``metric.<X>`` so bars can
-    compute fold-level std (and everything else aggregates it by mean); fall
+    compute fold-level variation and dataset means. Fall
     back to the pre-aggregated ``metric.<X>_mean`` of the per-method summary."""
     for cand in (f"metric.{metric}", f"metric.{metric}_mean", f"{metric}_mean", metric):
         if cand in df.columns:

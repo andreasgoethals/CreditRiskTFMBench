@@ -418,7 +418,7 @@ def paired_portfolio_effect(gains: pd.Series, confidence: float = 0.95) -> pd.Se
     eligible = indices[coverage >= confidence]
     k = int(eligible[-1]) if len(eligible) else 0
     test = sign_test(values, np.zeros(n))
-    return pd.Series({"Datasets": n, "Mean difference": values.mean(), "Median difference": np.median(values),
+    return pd.Series({"Datasets": n, "Median difference": np.median(values),
                       "Median interval, lower": values[k - 1] if k else -np.inf,
                       "Median interval, upper": values[-k] if k else np.inf,
                       "Wins": test["wins"], "Ties": test["ties"], "Losses": test["n"] - test["wins"],
@@ -639,7 +639,7 @@ def percent_of_max(matrix: pd.DataFrame, *, higher_is_better: bool = True,
                    p_threshold: float = 0.95) -> pd.DataFrame:
     """Percentage of maximum performance (NOT PAMA -- see :func:`pama_fold_level`).
 
-    Per dataset, the % of the best method's metric a method achieves, averaged
+    Per dataset, the % of the best method's metric a method achieves, summarized by the median
     over datasets; plus the share of datasets where the method reaches
     ``p_threshold`` (e.g. 95%) of the best ("P95").
     """
@@ -651,7 +651,7 @@ def percent_of_max(matrix: pd.DataFrame, *, higher_is_better: bool = True,
             index=matrix.index, columns=matrix.columns,
         )
     return (pd.DataFrame({
-        "PctOfMax_%": 100 * frac.mean(axis=0),
+        "PctOfMax_%": 100 * frac.median(axis=0),
         f"P{int(p_threshold*100)}_%": 100 * (frac >= p_threshold).mean(axis=0),
     }).sort_values("PctOfMax_%", ascending=False))
 
