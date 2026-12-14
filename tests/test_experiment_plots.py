@@ -17,6 +17,40 @@ def _write_pd_oof(path, y_true, y_prob):
     )
 
 
+def test_frontier_leaders_connect_crowded_points_to_their_own_labels():
+    from itertools import combinations
+
+
+    fig, ax = ep.plt.subplots(figsize=(5, 2.8))
+    try:
+        ax.set_xscale("log")
+        ax.set(xlim=(.5, 20), ylim=(0, 1))
+        xy = np.array([[1.0, .28], [1.03, .31], [1.12, .29], [2, .2], [2.1, .24]])
+        names = ["First model", "Second", "Third model", "Fourth", "Fifth"]
+        stair, = ax.step([1, 2, 20], [.28, .2, .2], where="post")
+        fig.canvas.draw()
+        ep.label_frontier(ax, xy, names, [True, False, False, True, False],
+                          ["blue"] * len(xy), [stair], 8.2)
+        fig.canvas.draw()
+
+        lines = ax.lines[1:]
+        assert len(lines) == len(names)
+        points = ax.transData.transform(xy)
+        boxes = [text.get_window_extent() for text in ax.texts]
+        paths = [line.get_transform().transform_path(line.get_path()) for line in lines]
+        for i, (path, box) in enumerate(zip(paths, boxes, strict=True)):
+            np.testing.assert_allclose(path.vertices[0], points[i])
+            assert box.padded(fig.dpi * 2 / 72).contains(*path.vertices[-1])
+            assert ax.bbox.contains(*box.get_points()[0]) and ax.bbox.contains(*box.get_points()[1])
+            assert not any(box.contains(*point) for point in points)
+            assert not any(path.intersects_bbox(b) for b in boxes if b is not box)
+        for i, j in combinations(range(len(names)), 2):
+            assert not boxes[i].overlaps(boxes[j])
+            assert not paths[i].intersects_path(paths[j], filled=False)
+    finally:
+        ep.plt.close(fig)
+
+
 def test_r2_relative_gain_uses_baseline_value_like_auc():
     gain = _relative_metric_gain(np.array([0.84]), np.array([0.80]), "R2")
     assert gain[0] == pytest.approx(5.0)

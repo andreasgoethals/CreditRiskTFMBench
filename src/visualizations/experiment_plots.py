@@ -86,6 +86,7 @@ from src.methods.method_names import (
     method_class_color as _method_class_color,
 )
 from src.utils.result_summary import benchmark_medians, dataset_averages
+from src.visualizations.frontier_labels import label_frontier
 
 logger = logging.getLogger(__name__)
 
@@ -3612,14 +3613,16 @@ def runtime_performance_scatter(
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,
                fontsize=9, bbox_to_anchor=(.5, 0), handletextpad=.35, columnspacing=1.2)
     fig.tight_layout(rect=(0, .038, 1, .975), h_pad=1.7, w_pad=1.2)
+    fig.canvas.draw()
+    leader_colors = {FOUNDATION: "#376885", BOOSTING: "#986616"}
     for ax_j, frame_j, efficient_j, avoid_j, fs_j in jobs:
         names = list(frame_j.index)
-        _place_point_labels(
+        label_frontier(
             ax_j, frame_j[["time", "y"]].to_numpy(), [_display_name(m) for m in names],
-            fontsize=fs_j, weights=["bold" if m in efficient_j else "normal" for m in names],
-            colors=["#111111" if m in efficient_j else "#4a4a4a" for m in names],
-            priority=[m in efficient_j for m in names],
-            avoid=avoid_j, marker_px=6.5)
+            [m in efficient_j for m in names],
+            [leader_colors.get(_method_class(m), "#626262") for m in names],
+            avoid_j, fs_j,
+        )
     return _save(fig, out_dir, stem)
 
 
