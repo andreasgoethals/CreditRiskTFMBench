@@ -169,6 +169,8 @@ _NUM_WORDS = {2: "two", 3: "three", 4: "four", 5: "five",
               6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
 
 _SINGLE_SPLIT_REWRITES = {
+    "Five-fold mean": "Single-split",
+    "its five-fold mean": "its single-split score",
     "Cell values are five-fold means":
         "Cell values are single-split scores (this experiment runs one fold)",
     "Boxes summarize fold-level scores, and overlaid points show dataset means":
@@ -196,12 +198,17 @@ def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
     """Return a copy-ready LaTeX caption/label block for one figure stem."""
     sort_key, caption = caption_for(stem)
     parts = (label_stem or "").split("/")
-    if parts and parts[0].startswith("experiment"):
+    if parts[:2] == ["general", "Experiment0"]:
+        n_folds = 1
+    elif parts and parts[0].startswith("experiment"):
         n_folds = _cv_splits(parts[0])
+    else:
+        n_folds = None
+    if n_folds:
         if n_folds == 1:
             for old, new in _SINGLE_SPLIT_REWRITES.items():
                 caption = caption.replace(old, new)
-        elif n_folds and n_folds != 5:
+        elif n_folds != 5:
             caption = caption.replace(
                 "five-fold means", f"{_NUM_WORDS.get(n_folds, str(n_folds))}-fold means")
     if len(parts) > 1:
@@ -215,10 +222,11 @@ def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
                 caption += " Each method is compared on its available matched datasets."
             else:
                 caption += " The comparison includes learners with scores on all datasets."
-        elif parts[1].endswith("_family"):
-            caption += (" The foundation, boosting and deep representatives have the lowest median "
-                        "dataset rank in their respective families. The classical comparator is "
-                        "logistic regression for PD and linear regression for LGD.")
+        elif (parts[1].endswith(("_family", "-FamilyStat"))
+              or (parts[:2] == ["paper", "Experiment1"] and "_cd_" in stem)):
+            caption += (" The foundation, boosting and deep learning representatives are selected by "
+                        "lowest mean dataset rank within each family, with median rank breaking ties. "
+                        "The classical comparator is logistic regression for PD and linear regression for LGD.")
     caption = re.sub(r"(?<!\\)%", r"\\%", caption)
     return f"\\caption{{{caption}}}\n\\label{{fig:{_latex_label(label_stem or stem)}}}"
 
@@ -317,9 +325,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
                "relative": "Each completed curve is divided by its own positive peak across the full grid and expressed as a percentage. ",
                "normalized": "Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the scaled curves are averaged with equal weight. ",
                "datasets": "Each panel shows the full score range for one dataset. ",
-               "gaps": "Signed mean score difference between the leading tabular foundation model (TFM) and CatBoost (left) and the linear baseline (right), with equal weight per dataset; values above zero favour the TFM. "}[g[2]]
+               "gaps": "Signed mean score difference between the leading tabular foundation model (TFM) and CatBoost (left) and the linear baseline (right), with equal weight per dataset. Values above zero favour the TFM. "}[g[2]]
             + ("The horizontal axis is logarithmic. " if g[1] == "fixed_context" else "")
-            + "Draws are averaged within each fold, then across the five folds. Gaps indicate unfinished settings.")),
+            + "Scores are averaged within each fold and then across five folds. Missing settings interrupt the line.")),
     ])
     stat_descriptions = {
         "effects": "Signed score differences from the named reference. Each coloured point compares the two methods on one dataset. Colour identifies the family in the legend. Diamonds mark median differences. Positive values favour the method on the vertical axis.",
@@ -392,7 +400,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             (S_MATRIX, _metric_rank(g[1]), _VIEW["heatmap"]),
             _with_foundation_note(
                 f"Five-fold mean {METRIC_DISPLAY[g[1]]} of each method (rows, best mean first) on each "
-                f"{TASK_NAME[g[0]]} dataset (columns). Darker cells are better; grey cells have no complete result."
+                f"{TASK_NAME[g[0]]} dataset (columns). Green indicates better scores and red worse scores. Grey cells have no complete result."
             ),
         ),
     ))
@@ -402,7 +410,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             (S_MATRIX, _metric_rank(g[1]), _VIEW["bar_mean"]),
             _with_foundation_note(
                 f"Mean {METRIC_DISPLAY[g[1]]} for each method on {TASK_NAME[g[0]]} datasets. "
-                "Bars are ordered best to worst. Bar fill identifies the model class."
+                "Each dataset contributes its five-fold mean with equal weight. Bars run from best to worst and colours identify model families."
             ),
         ),
     ))
@@ -642,18 +650,13 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             "(columns)"
             + _page_suffix(f"{g[0]}_per_dataset_prediction_density", g[1])
             + ". "
-            + ("Each panel holds boundary-corrected kernel densities of the predicted default "
-               "probability for loans without default (lower, lighter ridge) and loans that "
-               "defaulted (upper, darker ridge), with a dashed vertical line at the dataset's "
-               "observed default rate: separation reflects discrimination and alignment with "
-               "the dashed line reflects calibration."
+            + ("The ridges show out-of-fold default probabilities for loans that did not default "
+               "(lower, lighter) and loans that defaulted (upper, darker). Greater separation "
+               "indicates stronger discrimination. The dashed line marks the observed default rate."
                if g[0] == "pd" else
-               "Each panel is a two-dimensional kernel density of the raw "
-               "out-of-fold prediction and realized LGD pairs; density hugging "
-               "the dashed diagonal is well calibrated and sharp, while a "
-               "horizontal smear marks predictions that barely track the loss.")
-            + " Unlike the binned grid, this view keeps the full prediction "
-              "distribution rather than bin averages.",
+               "Each panel shows the joint density of predicted LGD (horizontal) and realised LGD "
+               "(vertical) for held-out loans. The dashed diagonal marks equality. Points above "
+               "it represent underprediction and points below it represent overprediction."),
         ),
     ))
 
@@ -709,7 +712,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             _with_foundation_note(
                 f"Share of {TASK_NAME[g[0]]} dataset-folds on which each method attains the "
                 f"highest {PRIMARY_METRIC[g[0]]} (fold-level adaptation of PAMA). Labels give the share and number of winning folds. "
-                "Methods tied for the highest score each receive a win."
+                "Each tied leader receives a win, so shares can sum to more than 100%."
             ),
         ),
     ))
@@ -720,7 +723,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             _with_foundation_note(
                 f"Share of {TASK_NAME[g[0]]} dataset-folds with the highest {PRIMARY_METRIC[g[0]]} "
                 "among learners on the common panel (a fold-level adaptation of PAMA). Only methods with at least two winning "
-                "folds are shown. Methods tied for the highest score each receive a win."
+                "folds are shown. Each tied leader receives a win, so shares can sum to more than 100%."
             ),
         ),
     ))

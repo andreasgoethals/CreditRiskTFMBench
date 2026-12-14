@@ -543,6 +543,11 @@ def _process_notebook(nb_path: Path, *, py: Path | None, do_clear: bool,
                       "notebook_report(" in "".join(final_cell.get("source", ())) else nb)
             body = harvest_stdout(report, include_results=include_results)
             key = _notebook_key(nb_path)
+            if key.startswith("paper/") and not body.strip():
+                panels = sum("image/png" in output.get("data", {})
+                             for cell in nb["cells"] for output in cell.get("outputs", ()))
+                if panels:
+                    body = f"{panels} panels displayed. See figures/CAPTIONS.md under {key}."
             block = render_block(key, notebook_title(nb, nb_path.stem),
                                  key + ".ipynb", body, stamp)
             steps.append(f"{len(body):,} chars")

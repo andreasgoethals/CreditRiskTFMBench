@@ -497,8 +497,8 @@ def plot_processed_dataset_overview_slide(
                              width_ratios=(1, 1, 1, .8))
     for ax, col, title, xlabel in zip(
         axes, ("rows", "n_total_features", "cells", "positive_rate"),
-        ("Observations", "Predictors", "Predictor cells", "Default rate · mean LGD"),
-        ("Rows (log scale)", "Columns (log scale)", "Rows × columns (log scale)", "Percent"), strict=False,
+        ("Observations", "Predictors", "Predictor cells", "Default rate\nor mean LGD"),
+        ("Rows (log scale)", "Columns (log scale)", "Rows × columns\n(log scale)", "Percent"), strict=False,
     ):
         if col == "positive_rate":
             # PD rows: share of defaults. LGD rows: mean realised loss.

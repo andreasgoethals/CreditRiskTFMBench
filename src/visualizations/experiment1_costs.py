@@ -215,7 +215,7 @@ def _fmt_seconds(value):
     return format_duration(value, space=True)
 
 
-def cost_phase_bars(panel, task_name, out_dir):
+def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
     """Median stage times and median of the within-fold totals."""
     from matplotlib.patches import Patch
 
@@ -269,7 +269,7 @@ def cost_phase_bars(panel, task_name, out_dir):
         baseline_names = " and ".join(display_name(m) for m in methods if m in cpu)
         handles.append(Patch(facecolor="white", edgecolor="#404850", hatch="///",
                              label=f"Hatched: CPU ({baseline_names}); solid: one GPU"))
-    fig.legend(handles=handles, loc="outside lower center", ncol=3, frameon=False, fontsize=9)
+    fig.legend(handles=handles, loc="outside lower center", ncol=legend_columns, frameon=False, fontsize=9)
     return _save(fig, out_dir, stem)
 
 

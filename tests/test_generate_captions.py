@@ -67,6 +67,16 @@ def test_matrix_views_order_by_metric_then_view():
     assert caption_for("pd_rank_box_auc")[0] < caption_for("pd_heatmap_brier")[0]
 
 
+def test_grouped_notebooks_describe_the_correct_design():
+    for stem in ("pd_bar_mean_auc", "lgd_heatmap_r2", "pd_box_auc"):
+        pilot = latex_caption_block(stem, f"general/Experiment0/{stem}").lower()
+        assert "single-split" in pilot and "five-fold" not in pilot
+    for section in ("general/Experiment1.3-PD-FamilyStat", "paper/Experiment1"):
+        cd = latex_caption_block("pd_cd_auc", f"{section}/pd_cd_auc")
+        assert "lowest mean" in cd and "median rank breaking ties" in cd
+    assert "representatives" not in latex_caption_block("pd_cd_auc", "general/Experiment1.2-PD-Stat/pd_cd_auc")
+
+
 def test_pama_min2wins_sorts_after_pama_without_expanding_acronym():
     # The at-least-two-wins PAMA chart is a distinct figure, listed right after
     # the all-winners PAMA in each statistical chapter.

@@ -3779,7 +3779,10 @@ def _gain_axes(ax, xlabel, ylabel, title):
     ax.grid(False, which="minor")
     ax.spines[["top", "right"]].set_visible(False)
     ax.margins(x=.06, y=.14)
-    ax.legend(loc="upper center", bbox_to_anchor=(.5, -.16), ncol=3, frameon=False, fontsize=9)
+    # Reserve a fixed strip in inches before positioning the dataset labels.
+    fig = ax.figure
+    fig.legend(loc="lower center", ncol=3, frameon=False, fontsize=9)
+    fig.tight_layout(rect=(0, .34 / fig.get_figheight(), 1, 1))
 
 
 def _available_pair_scores(scores, metric, task_name, figsize, out_dir, stem,
@@ -3899,7 +3902,6 @@ def foundation_vs_baseline_size_trend(
     _declutter_labels(ax, [(xi, yi) for xi, yi in zip(x, y, strict=False) if np.isfinite(yi)],
                       [_ds_name(d) for d, yi in zip(piv.index, y, strict=False) if np.isfinite(yi)],
                       fontsize=8.5, avoid=[trend])
-    fig.tight_layout()
     return _save(fig, out_dir,
                  f"{task_name.lower()}_{fnd_method}_vs_{base_method}_sizetrend_{metric.lower()}")
 
@@ -3973,7 +3975,6 @@ def foundation_vs_baseline_imbalance_trend(
         [_ds_name(dataset) for dataset, y_value in zip(pivot.index, y, strict=False) if np.isfinite(y_value)],
         fontsize=8.5, avoid=[trend],
     )
-    fig.tight_layout()
     return _save(
         fig,
         out_dir,
@@ -4006,6 +4007,7 @@ def best_foundation_method(task: str, scores: pd.DataFrame | None = None) -> str
 
 
 def plot_paired_foundation_gains(gains: pd.DataFrame, metric: str, *, task: str,
+                                 figsize: tuple[float, float] | None = None,
                                  out_dir: Path | None = None) -> Path | None:
     """One compact row per foundation model: its dataset-level gains over CatBoost.
 
@@ -4019,7 +4021,7 @@ def plot_paired_foundation_gains(gains: pd.DataFrame, metric: str, *, task: str,
     ordered = gains.dropna(axis=1, how="all")
     ordered = ordered.loc[:, ordered.median().sort_values(ascending=False).index]
     n = max(len(ordered.columns), 1)
-    fig, ax = plt.subplots(figsize=(7.6, 1.45 + .28 * n))
+    fig, ax = plt.subplots(figsize=figsize or (7.6, 1.45 + .28 * n))
     ax.axvspan(0, 1, color="#f0f7f1", zorder=0, lw=0)
     ax.axvline(0, color="#4a4a4a", lw=1.0, ls="--", zorder=1)
     colour = METHOD_CLASS_COLORS[FOUNDATION]
@@ -4079,6 +4081,7 @@ def foundation_vs_baseline_scatter(
     higher_is_better: bool = True,
     task_name: str = "PD",
     figsize: tuple[float, float] = (6.0, 6.0),
+    show_title: bool = True,
     out_dir: Path | None = None,
 ) -> Path | None:
     """Per-dataset head-to-head: y = ``fnd_method``'s metric, x = ``base_method``'s,
@@ -4117,15 +4120,16 @@ def foundation_vs_baseline_scatter(
     ax.set_aspect("equal", adjustable="box")
     ax.set_xlabel(f"{base_disp} {pm}", fontsize=11)
     ax.set_ylabel(f"{fnd_disp} {pm}", fontsize=11)
-    ax.set_title(f"{task_name} · {fnd_disp} versus {base_disp} on each dataset",
-                 fontsize=12.5, fontweight="bold")
+    if show_title:
+        ax.set_title(f"{task_name} · {fnd_disp} versus {base_disp} on each dataset",
+                     fontsize=12.5, fontweight="bold")
     ax.legend(loc="upper left", fontsize=9, frameon=False)
     ax.tick_params(labelsize=9.5)
     ax.grid(True, color="#e6e6e6", lw=.6)
     ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
     _declutter_labels(ax, list(zip(xb, yf, strict=False)), [_ds_name(d) for d in piv.index], fontsize=8.5,
                       avoid=[diagonal])
-    fig.tight_layout()
     return _save(fig, out_dir,
                  f"{task_name.lower()}_{fnd_method}_vs_{base_method}_scatter_{metric.lower()}")
 

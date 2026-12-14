@@ -29,14 +29,14 @@ def selected_curve_scores(protocol, task, *, plans, root=None):
     return load_revision_scores(protocol, task, root=root, plans=plans, methods=[*tfms, *baselines])
 
 
-def plot_sampling_design(protocol, task, plans, *, out_dir):
+def plot_sampling_design(protocol, task, plans, *, out_dir, figsize=(8.0, 3.8)):
     """Draw the sampling schedule from saved rows, independently of model completion."""
     if not plans:
         return "The row plans are not available in the selected results."
     plan = next(iter(plans.values()))
     settings = plan["settings"]
     teal, blue = "#00796B", "#386A90"
-    fig, ax = plt.subplots(figsize=(8.0, 3.8), layout="constrained")
+    fig, ax = plt.subplots(figsize=figsize, layout="constrained")
     if protocol == "fixed_context":
         repeats = plan["repeats"]
         ax.step(settings, repeats, where="mid", color=blue, lw=2)
@@ -52,7 +52,7 @@ def plot_sampling_design(protocol, task, plans, *, out_dir):
         ax.set_ylim(0, max(repeats) + 1)
         ax.set_xlabel("Labeled training rows (log scale)")
         ax.set_ylabel("Training draws per fold")
-        ax.set_title(f"{task.upper()} · More training draws at small sample sizes", loc="left")
+        ax.set_title(f"{task.upper()} · Training draws by sample size", loc="left")
         test = plan["panels"][0]
         report = (f"{len(plans)} datasets, {len(settings)} training sizes from {settings[0]:,} to "
                   f"{settings[-1]:,} rows. Each of {plan['folds']} folds has a fixed test panel of {test:,} rows.")
@@ -234,7 +234,7 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
     _save(fig, out_dir, f"{task}_{protocol}_{view}")
 
 
-def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
+def plot_performance_gaps(protocol, task, plans, scores, *, out_dir, figsize=None):
     """Plot the performance gap of the leading TFM over CatBoost and the linear baseline.
 
     Draws two side-by-side panels so the boosting gap and the linear-baseline gap
@@ -264,7 +264,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
     colours = _sweep_colors([leader, *comparators])
     fig, axes = plt.subplots(
         1, len(comparators), squeeze=False,
-        figsize=(4.9 * len(comparators) + 0.5, 4.0),
+        figsize=figsize or (4.9 * len(comparators) + 0.5, 4.0),
         layout="constrained",
     )
     xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and testing"
@@ -275,7 +275,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir):
                 solid_capstyle="round", zorder=3)
         ax.fill_between(settings, 0.0, gap, where=gap.ge(0), color=colours[comp], alpha=0.10, zorder=2)
         ax.fill_between(settings, 0.0, gap, where=gap.lt(0), color="#b2182b", alpha=0.10, zorder=2)
-        _axis(ax, protocol, settings, compact=False)
+        _axis(ax, protocol, settings, compact=context and len(comparators) > 1)
         ax.set_xlabel(xlabel, fontsize=10.0)
         ax.set_ylabel(f"Δ {metric} ({display_name(leader)} − {display_name(comp)})", fontsize=10.0)
         ax.set_title(f"{display_name(leader)} minus {display_name(comp)}", fontsize=10.8, fontweight="bold", loc="left")
