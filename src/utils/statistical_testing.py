@@ -13,7 +13,7 @@ Implements the full recommended methodology of:
 * Plus the standard one-vs-control step procedures often used alongside them:
   Holm, Hochberg, Hommel, Holland, Finner, Li.
 * Benchmark summaries include paired dataset wins, losses and ties, and the
-  share of complete dataset–fold observations on which each method ranks first.
+  share of fold wins after dividing each tie equally among its leaders.
 
 Input convention
 ----------------
@@ -42,6 +42,7 @@ from scipy import stats as ss
 matplotlib.use("Agg", force=False)
 import matplotlib.pyplot as plt
 
+from src.methods.method_names import FOUNDATION_LABEL_COLOR  # noqa: E402
 from src.methods.method_names import display_name as _display_name  # noqa: E402
 
 # Shared styling so the stats figures match the experiment notebooks exactly
@@ -147,7 +148,9 @@ def average_ranks(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> pd.
 def friedman_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> dict[str, float]:
     """Friedman test + Iman-Davenport correction (Demšar 2006, §3.2.2).
 
-    chi2_F = 12N / (k(k+1)) * [sum_j R_j^2 - k(k+1)^2 / 4]
+    Rank the fold means within each dataset. Without ties,
+    chi2_F = 12N / (k(k+1)) * [sum_j R_j^2 - k(k+1)^2 / 4].
+    With ties, use midranks and the observed rank variance. In both cases,
     F_F    = (N-1) chi2_F / (N(k-1) - chi2_F)   ~  F((k-1), (k-1)(N-1))
     """
     N, k = matrix.shape
@@ -225,6 +228,21 @@ def quade_test(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> dict[s
     F = (N - 1) * B / (A - B)
     return {"N": N, "k": k, "quade_F": float(F),
             "p": float(ss.f.sf(F, k - 1, (N - 1) * (k - 1)))}
+
+
+def omnibus_table(matrix: pd.DataFrame, *, higher_is_better: bool = True) -> pd.DataFrame:
+    """Keep the primary F approximation, reference chi-square and sensitivity tests paired with their tails."""
+    f = friedman_test(matrix, higher_is_better=higher_is_better)
+    aligned = friedman_aligned_ranks_test(matrix, higher_is_better=higher_is_better)
+    quade = quade_test(matrix, higher_is_better=higher_is_better)
+    n, k = matrix.shape
+    f_df = f"{k - 1}, {(k - 1) * (n - 1)}"
+    return pd.DataFrame.from_records([
+        ("Iman–Davenport F", f_df, f["iman_davenport_F"], f["p_iman_davenport"]),
+        ("Friedman χ²", str(k - 1), f["chi2_F"], f["p_chi2"]),
+        ("Aligned ranks χ²", str(k - 1), aligned["aligned_ranks_chi2"], aligned["p"]),
+        ("Quade F", f_df, quade["quade_F"], quade["p"]),
+    ], columns=["Test", "df", "Statistic", "p-value"]).set_index("Test")
 
 
 def nemenyi_cd(k: int, N: int, alpha: float = 0.05) -> float:
@@ -645,7 +663,7 @@ def pama_fold_level(
     higher_is_better: bool = True,
     panel: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Share of matched dataset–fold cells on which each method ranks first.
+    """Share of wins across matched dataset–fold cells, splitting first-place ties.
 
     This is a fold-level variant of the dataset win share in Fernández-Delgado
     et al. (2014, §3.2). The folds are descriptive, correlated observations.
@@ -653,7 +671,9 @@ def pama_fold_level(
     ``per_fold_df`` is the per-fold summary CSV (columns ``dataset``,
     ``method``, ``fold_id``, ``metric.<metric>``). Only (dataset, fold) cells
     with scores for every method in the rank-test roster are counted. The
-    default roster includes methods observed on every dataset. Ties at the top credit each tied method. When given,
+    default roster includes methods observed on every dataset. Each of k
+    methods tied for first receives 1/k of the fold's win. Scores within
+    one floating-point step of the leader are treated as tied. When given,
     ``panel`` specifies the dataset index and method columns for the comparison.
 
     Returns a DataFrame with ``wins``, ``n_folds`` and ``PAMA_%`` per method.
@@ -680,28 +700,38 @@ def _fold_winners(per_fold_df, metric, higher_is_better, panel=None) -> pd.DataF
         piv = piv.reindex(columns=panel.columns)
     piv = piv.dropna(axis=0, how="any")  # complete fold observations only
     best = piv.max(axis=1) if higher_is_better else piv.min(axis=1)
-    return piv.eq(best, axis=0)
+    # A perfect AUC can be stored as 1 or the adjacent float just below it.
+    # Limit the allowance to one representable step, never rounded display values.
+    boundary = np.nextafter(best, -np.inf if higher_is_better else np.inf)
+    return piv.ge(boundary, axis=0) if higher_is_better else piv.le(boundary, axis=0)
 
 
 def _pama_table(winners: pd.DataFrame) -> pd.DataFrame:
     if winners.empty:
         return pd.DataFrame(columns=["wins", "n_folds", "PAMA_%"]).rename_axis("method")
-    wins = winners.sum(axis=0)
+    credits = winners.div(winners.sum(axis=1), axis=0)
+    wins = credits.apply(math.fsum)
     return pd.DataFrame({
-        "wins": wins.astype(int),
+        "wins": wins,
         "n_folds": len(winners),
         "PAMA_%": 100.0 * wins / len(winners),
-    }).sort_values("PAMA_%", ascending=False)
+    }).sort_values("PAMA_%", ascending=False, kind="stable")
+
+
+def _win_label(wins: float) -> str:
+    """Display integer totals without decimals and fractional totals to two places."""
+    return f"{wins:.2f}".rstrip("0").rstrip(".")
 
 
 def fold_win_summary(table: pd.DataFrame) -> str:
     """Describe the observed leaders on the same roster used to rank the methods."""
     if table.empty:
         return "No matched folds are available for this comparison."
-    wins = int(table["wins"].max())
+    wins = table["wins"].max()
     folds = int(table["n_folds"].iloc[0])
-    leaders = " and ".join(_display_name(m) for m in table.index[table["wins"].eq(wins)])
-    return (f"{leaders} ranked first on {wins} of {folds} matched folds "
+    leaders = [_display_name(m) for m in table.index[table["wins"].eq(wins)]]
+    each = " each" if len(leaders) > 1 else ""
+    return (f"{' and '.join(leaders)}{each} earned {_win_label(wins)} of {folds} fold wins "
             f"({100 * wins / folds:.1f}%) in the {len(table)}-method comparison.")
 
 
@@ -896,7 +926,7 @@ def plot_cd_diagram(
         ax.text(anchor + (-0.012 * span if left_side else 0.012 * span), y,
                 f"{_display_name(name)} ({r:.2f})",
                 ha="right" if left_side else "left", va="center",
-                fontsize=9.5 if k > 8 else 10, color="crimson" if name in fnd else "black",
+                fontsize=9.5 if k > 8 else 10, color=FOUNDATION_LABEL_COLOR if name in fnd else "black",
                 fontweight="bold" if name in fnd else "normal")
 
     fig.suptitle(title, fontweight="bold", fontsize=12.5, y=1.0, va="bottom")
@@ -1066,15 +1096,15 @@ def plot_pama_bars(
     figsize: tuple[float, float] | None = None,
     out_path: Path | None = None,
 ):
-    """Fold-level win shares: proportion of matched dataset–fold
-    observations where each method achieves the top score. ``min_wins`` keeps
-    only methods that win on at least that many (dataset, fold) observations --
-    ``min_wins=1`` shows every winner, ``min_wins=2`` drops the one-off winners.
-    Optionally highlights foundation models and prints their collective share."""
+    """Show every positive credit by default, including fractional wins below one.
+
+    The two-win view filters on credited wins. The TFM total always uses
+    the complete comparison roster, including methods hidden by the filter.
+    """
     winners = _fold_winners(per_fold_df, metric, higher_is_better, panel)
     full = _pama_table(winners)
     n_folds = int(full["n_folds"].iloc[0]) if len(full) else 0
-    t = full[full["wins"] >= max(min_wins, 1)]
+    t = full[full["wins"] >= min_wins] if min_wins > 1 else full[full["wins"] > 0]
     if t.empty:
         return None
     fm = set(foundation_methods or [])
@@ -1092,14 +1122,14 @@ def plot_pama_bars(
     nm = _pretty_metric(metric_name or metric)
     n_datasets = winners.index.get_level_values("dataset").nunique()
     thresh = f", ≥{min_wins} wins" if min_wins > 1 else ""
-    ax.set_xlabel(f"Matched folds with the best {nm} (%)",
+    ax.set_xlabel("Share of fold wins (%)",
                   fontsize=LABEL_FS, fontweight="bold")
     ax.set_title(f"Fold-level win share for {nm} ({len(full)} methods, {n_datasets} datasets, {n_folds} folds{thresh})",
                  fontweight="bold", fontsize=TITLE_FS)
     ax.set_xlim(0, 100)
     for y, (v, w) in enumerate(zip(t["PAMA_%"][::-1], t["wins"][::-1], strict=False)):
         inside = v > 82
-        ax.text(v - 1 if inside else v + 1, y, f"{v:.1f}%  ({w})", va="center",
+        ax.text(v - 1 if inside else v + 1, y, f"{v:.1f}%  ({_win_label(w)})", va="center",
                 ha="right" if inside else "left", fontsize=VALUE_FS, fontweight="bold",
                 color="white" if inside and np.mean(matplotlib.colors.to_rgb(colors[y])) < .55 else "0.15")
     ax.tick_params(labelsize=TICK_FS)
@@ -1107,12 +1137,15 @@ def plot_pama_bars(
     _color_foundation_ticks(ax, axis="y")
     method_class_legend(ax, t.index)      # centred strip above; bar colour = model class
     if fm:
-        # A fold tied by two foundation models counts once for the family.
-        group_wins = winners.loc[:, winners.columns.isin(fm)].any(axis=1).sum()
-        fig.text(.5, .012, f"A TFM won or tied on {group_wins} of {n_folds} "
-                 f"folds ({100 * group_wins / n_folds:.1f}%).",
-                 ha="center", va="bottom", fontsize=NOTE_FS)
-    fig.tight_layout(rect=(0, .065 if fm else 0, 1, 1))
+        group_wins = math.fsum(full.loc[full.index.isin(fm), "wins"])
+        # Leave space for the badge if one long bar fills the bottom row.
+        if t["PAMA_%"].iloc[-1] > 50:
+            ax.set_ylim(-1.6, n - .5)
+        ax.text(.975, .08, f"TFMs combined  {100 * group_wins / n_folds:.1f}%",
+                transform=ax.transAxes, ha="right", va="bottom", zorder=5,
+                fontsize=NOTE_FS, fontweight="bold", color="white",
+                bbox=dict(boxstyle="round,pad=.35", facecolor=FOUNDATION_LABEL_COLOR, edgecolor="none"))
+    fig.tight_layout()
     return _finish(fig, out_path)
 
 
@@ -1310,10 +1343,10 @@ def statistical_report(
     try:
         pama = pama_fold_level(per_fold_df, metric, higher_is_better=higher_is_better, panel=matrix)
         out.append("\n[1] Fold-level win share for the rank-test roster "
-                   "(% of matched folds where the method ranks first, including ties):")
+                   "(one win per fold, split equally among tied leaders):")
         out.append("      " + fold_win_summary(pama))
         for m, r in pama.head(15).iterrows():
-            out.append(f"      {m:20s} {r['PAMA_%']:5.1f}%   ({int(r['wins'])}/{int(r['n_folds'])})")
+            out.append(f"      {m:20s} {r['PAMA_%']:5.1f}%   ({_win_label(r['wins'])}/{int(r['n_folds'])})")
     except Exception as exc:  # noqa: BLE001
         out.append(f"\n[1] PAMA — unavailable ({exc})")
 
@@ -1323,7 +1356,7 @@ def statistical_report(
 
     f = friedman_test(matrix, higher_is_better=higher_is_better)
     verdict = "REJECT H0 -> methods differ" if f["p_iman_davenport"] <= alpha else "cannot reject H0"
-    out.append(f"\n[3] Friedman omnibus (Iman-Davenport): F_F = {f['iman_davenport_F']:.3f}, "
+    out.append(f"\n[3] Friedman omnibus (Iman-Davenport): F({k-1}, {(k-1)*(N-1)}) = {f['iman_davenport_F']:.3f}, "
                f"p = {f['p_iman_davenport']:.3g}  ->  {verdict}.")
     fa = friedman_aligned_ranks_test(matrix, higher_is_better=higher_is_better)
     qu = quade_test(matrix, higher_is_better=higher_is_better)
@@ -1424,7 +1457,7 @@ def _finish(fig, out_path: Path | None):
 
 __all__ = [
     "metric_matrix", "average_ranks",
-    "friedman_test", "friedman_aligned_ranks_test", "quade_test",
+    "friedman_test", "friedman_aligned_ranks_test", "quade_test", "omnibus_table",
     "nemenyi_cd", "bonferroni_dunn_cd",
     "wilcoxon_signed_rank", "sign_test",
     "bayesian_sign_test", "bayesian_signed_rank_test",

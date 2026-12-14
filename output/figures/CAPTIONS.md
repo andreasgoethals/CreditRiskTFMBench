@@ -204,25 +204,25 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`pd_per_dataset_prediction_density_p1.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 4. Each panel holds boundary-corrected kernel densities of the predicted default probability for loans without default (lower, lighter ridge) and loans that defaulted (upper, darker ridge), with a dashed vertical line at the dataset's observed default rate: separation reflects discrimination and alignment with the dashed line reflects calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 4. The ridges show out-of-fold default probabilities for loans that did not default (lower, lighter) and loans that defaulted (upper, darker). Greater separation indicates stronger discrimination. The dashed line marks the observed default rate.}
 \label{fig:general-experiment1-1-pd-pd-per-dataset-prediction-density-p1}
 ```
 
 **`pd_per_dataset_prediction_density_p2.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 4. Each panel holds boundary-corrected kernel densities of the predicted default probability for loans without default (lower, lighter ridge) and loans that defaulted (upper, darker ridge), with a dashed vertical line at the dataset's observed default rate: separation reflects discrimination and alignment with the dashed line reflects calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 4. The ridges show out-of-fold default probabilities for loans that did not default (lower, lighter) and loans that defaulted (upper, darker). Greater separation indicates stronger discrimination. The dashed line marks the observed default rate.}
 \label{fig:general-experiment1-1-pd-pd-per-dataset-prediction-density-p2}
 ```
 
 **`pd_per_dataset_prediction_density_p3.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 3 of 4. Each panel holds boundary-corrected kernel densities of the predicted default probability for loans without default (lower, lighter ridge) and loans that defaulted (upper, darker ridge), with a dashed vertical line at the dataset's observed default rate: separation reflects discrimination and alignment with the dashed line reflects calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 3 of 4. The ridges show out-of-fold default probabilities for loans that did not default (lower, lighter) and loans that defaulted (upper, darker). Greater separation indicates stronger discrimination. The dashed line marks the observed default rate.}
 \label{fig:general-experiment1-1-pd-pd-per-dataset-prediction-density-p3}
 ```
 
 **`pd_per_dataset_prediction_density_p4.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 4 of 4. Each panel holds boundary-corrected kernel densities of the predicted default probability for loans without default (lower, lighter ridge) and loans that defaulted (upper, darker ridge), with a dashed vertical line at the dataset's observed default rate: separation reflects discrimination and alignment with the dashed line reflects calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 4 of 4. The ridges show out-of-fold default probabilities for loans that did not default (lower, lighter) and loans that defaulted (upper, darker). Greater separation indicates stronger discrimination. The dashed line marks the observed default rate.}
 \label{fig:general-experiment1-1-pd-pd-per-dataset-prediction-density-p4}
 ```
 
@@ -236,7 +236,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`pd_stat_omnibus.pdf`**
 ```latex
-\caption{Omnibus tests of equal model performance across the shared dataset panel. Each tile gives a p-value. Blue shading identifies p ≤ 0.05. The Iman–Davenport result is the F approximation to Friedman’s statistic. The outcome is AUC for default prediction.}
+\caption{Omnibus tests on the shared datasets. The primary test uses the Iman–Davenport F approximation to Friedman’s statistic. The chi-square approximation is shown for reference. Aligned ranks and Quade are sensitivity checks. Blue tiles indicate p ≤ 0.05. The outcome is AUC for default prediction.}
 \label{fig:general-experiment1-2-pd-stat-pd-stat-omnibus}
 ```
 
@@ -266,13 +266,13 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`pd_pama.pdf`**
 ```latex
-\caption{Share of probability of default (PD) dataset-folds on which each method attains the highest \(\mathrm{AUC}\) (fold-level adaptation of PAMA). Labels give the share and number of winning folds. Each tied leader receives a win, so shares can sum to more than 100\%. Tabular foundation models (TFMs) are highlighted in red.}
+\caption{Share of fold wins by \(\mathrm{AUC}\) for probability of default (PD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Labels show the share and credited wins in parentheses. The box sums the credits of all TFMs in the comparison. Tabular foundation models (TFMs) are highlighted in red.}
 \label{fig:general-experiment1-2-pd-stat-pd-pama}
 ```
 
 **`pd_pama_min2wins.pdf`**
 ```latex
-\caption{Share of probability of default (PD) dataset-folds with the highest \(\mathrm{AUC}\) among learners on the common panel (a fold-level adaptation of PAMA). Only methods with at least two winning folds are shown. Each tied leader receives a win, so shares can sum to more than 100\%. Tabular foundation models (TFMs) are highlighted in red.}
+\caption{Share of fold wins by \(\mathrm{AUC}\) for probability of default (PD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Only methods with at least two credited wins are shown. The box includes all TFMs, even those below the display threshold. Tabular foundation models (TFMs) are highlighted in red.}
 \label{fig:general-experiment1-2-pd-stat-pd-pama-min2wins}
 ```
 
@@ -292,7 +292,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`pd_stat_omnibus.pdf`**
 ```latex
-\caption{Omnibus tests of equal model performance across the shared dataset panel. Each tile gives a p-value. Blue shading identifies p ≤ 0.05. The Iman–Davenport result is the F approximation to Friedman’s statistic. The outcome is AUC for default prediction. The foundation, boosting and deep learning representatives are selected by lowest mean dataset rank within each family, with median rank breaking ties. The classical comparator is logistic regression for PD and linear regression for LGD.}
+\caption{Omnibus tests on the shared datasets. The primary test uses the Iman–Davenport F approximation to Friedman’s statistic. The chi-square approximation is shown for reference. Aligned ranks and Quade are sensitivity checks. Blue tiles indicate p ≤ 0.05. The outcome is AUC for default prediction. The foundation, boosting and deep learning representatives are selected by lowest mean dataset rank within each family, with median rank breaking ties. The classical comparator is logistic regression for PD and linear regression for LGD.}
 \label{fig:general-experiment1-3-pd-familystat-pd-stat-omnibus}
 ```
 
@@ -328,7 +328,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`pd_pama.pdf`**
 ```latex
-\caption{Share of probability of default (PD) dataset-folds on which each method attains the highest \(\mathrm{AUC}\) (fold-level adaptation of PAMA). Labels give the share and number of winning folds. Each tied leader receives a win, so shares can sum to more than 100\%. Tabular foundation models (TFMs) are highlighted in red. The foundation, boosting and deep learning representatives are selected by lowest mean dataset rank within each family, with median rank breaking ties. The classical comparator is logistic regression for PD and linear regression for LGD.}
+\caption{Share of fold wins by \(\mathrm{AUC}\) for probability of default (PD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Labels show the share and credited wins in parentheses. The box sums the credits of all TFMs in the comparison. Tabular foundation models (TFMs) are highlighted in red. The foundation, boosting and deep learning representatives are selected by lowest mean dataset rank within each family, with median rank breaking ties. The classical comparator is logistic regression for PD and linear regression for LGD.}
 \label{fig:general-experiment1-3-pd-familystat-pd-pama}
 ```
 
@@ -444,13 +444,13 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`lgd_per_dataset_prediction_density_p1.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 2. Each panel is a two-dimensional kernel density of the raw out-of-fold prediction and realized LGD pairs; density hugging the dashed diagonal is well calibrated and sharp, while a horizontal smear marks predictions that barely track the loss. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 2. Each panel shows the joint density of predicted LGD (horizontal) and realised LGD (vertical) for held-out loans. The dashed diagonal marks equality. Points above it represent underprediction and points below it represent overprediction.}
 \label{fig:general-experiment1-4-lgd-lgd-per-dataset-prediction-density-p1}
 ```
 
 **`lgd_per_dataset_prediction_density_p2.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 2. Each panel is a two-dimensional kernel density of the raw out-of-fold prediction and realized LGD pairs; density hugging the dashed diagonal is well calibrated and sharp, while a horizontal smear marks predictions that barely track the loss. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 2. Each panel shows the joint density of predicted LGD (horizontal) and realised LGD (vertical) for held-out loans. The dashed diagonal marks equality. Points above it represent underprediction and points below it represent overprediction.}
 \label{fig:general-experiment1-4-lgd-lgd-per-dataset-prediction-density-p2}
 ```
 
@@ -464,7 +464,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`lgd_stat_omnibus.pdf`**
 ```latex
-\caption{Omnibus tests of equal model performance across the shared dataset panel. Each tile gives a p-value. Blue shading identifies p ≤ 0.05. The Iman–Davenport result is the F approximation to Friedman’s statistic. The outcome is $R^2$ for loss given default.}
+\caption{Omnibus tests on the shared datasets. The primary test uses the Iman–Davenport F approximation to Friedman’s statistic. The chi-square approximation is shown for reference. Aligned ranks and Quade are sensitivity checks. Blue tiles indicate p ≤ 0.05. The outcome is $R^2$ for loss given default.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-stat-omnibus}
 ```
 
@@ -494,13 +494,13 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`lgd_pama.pdf`**
 ```latex
-\caption{Share of loss given default (LGD) dataset-folds on which each method attains the highest \(R^2\) (fold-level adaptation of PAMA). Labels give the share and number of winning folds. Each tied leader receives a win, so shares can sum to more than 100\%. Tabular foundation models (TFMs) are highlighted in red.}
+\caption{Share of fold wins by \(R^2\) for loss given default (LGD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Labels show the share and credited wins in parentheses. The box sums the credits of all TFMs in the comparison. Tabular foundation models (TFMs) are highlighted in red.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-pama}
 ```
 
 **`lgd_pama_min2wins.pdf`**
 ```latex
-\caption{Share of loss given default (LGD) dataset-folds with the highest \(R^2\) among learners on the common panel (a fold-level adaptation of PAMA). Only methods with at least two winning folds are shown. Each tied leader receives a win, so shares can sum to more than 100\%. Tabular foundation models (TFMs) are highlighted in red.}
+\caption{Share of fold wins by \(R^2\) for loss given default (LGD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Only methods with at least two credited wins are shown. The box includes all TFMs, even those below the display threshold. Tabular foundation models (TFMs) are highlighted in red.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-pama-min2wins}
 ```
 
@@ -520,7 +520,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`lgd_stat_omnibus.pdf`**
 ```latex
-\caption{Omnibus tests of equal model performance across the shared dataset panel. Each tile gives a p-value. Blue shading identifies p ≤ 0.05. The Iman–Davenport result is the F approximation to Friedman’s statistic. The outcome is $R^2$ for loss given default. The foundation, boosting and deep learning representatives are selected by lowest mean dataset rank within each family, with median rank breaking ties. The classical comparator is logistic regression for PD and linear regression for LGD.}
+\caption{Omnibus tests on the shared datasets. The primary test uses the Iman–Davenport F approximation to Friedman’s statistic. The chi-square approximation is shown for reference. Aligned ranks and Quade are sensitivity checks. Blue tiles indicate p ≤ 0.05. The outcome is $R^2$ for loss given default. The foundation, boosting and deep learning representatives are selected by lowest mean dataset rank within each family, with median rank breaking ties. The classical comparator is logistic regression for PD and linear regression for LGD.}
 \label{fig:general-experiment1-6-lgd-familystat-lgd-stat-omnibus}
 ```
 
@@ -556,7 +556,7 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`lgd_pama.pdf`**
 ```latex
-\caption{Share of loss given default (LGD) dataset-folds on which each method attains the highest \(R^2\) (fold-level adaptation of PAMA). Labels give the share and number of winning folds. Each tied leader receives a win, so shares can sum to more than 100\%. Tabular foundation models (TFMs) are highlighted in red. The foundation, boosting and deep learning representatives are selected by lowest mean dataset rank within each family, with median rank breaking ties. The classical comparator is logistic regression for PD and linear regression for LGD.}
+\caption{Share of fold wins by \(R^2\) for loss given default (LGD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Labels show the share and credited wins in parentheses. The box sums the credits of all TFMs in the comparison. Tabular foundation models (TFMs) are highlighted in red. The foundation, boosting and deep learning representatives are selected by lowest mean dataset rank within each family, with median rank breaking ties. The classical comparator is logistic regression for PD and linear regression for LGD.}
 \label{fig:general-experiment1-6-lgd-familystat-lgd-pama}
 ```
 
@@ -922,37 +922,37 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`lgd_per_dataset_prediction_density_p1.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 2. Each panel is a two-dimensional kernel density of the raw out-of-fold prediction and realized LGD pairs; density hugging the dashed diagonal is well calibrated and sharp, while a horizontal smear marks predictions that barely track the loss. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 2. Each panel shows the joint density of predicted LGD (horizontal) and realised LGD (vertical) for held-out loans. The dashed diagonal marks equality. Points above it represent underprediction and points below it represent overprediction.}
 \label{fig:paper-experiment1-lgd-per-dataset-prediction-density-p1}
 ```
 
 **`lgd_per_dataset_prediction_density_p2.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 2. Each panel is a two-dimensional kernel density of the raw out-of-fold prediction and realized LGD pairs; density hugging the dashed diagonal is well calibrated and sharp, while a horizontal smear marks predictions that barely track the loss. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 2. Each panel shows the joint density of predicted LGD (horizontal) and realised LGD (vertical) for held-out loans. The dashed diagonal marks equality. Points above it represent underprediction and points below it represent overprediction.}
 \label{fig:paper-experiment1-lgd-per-dataset-prediction-density-p2}
 ```
 
 **`pd_per_dataset_prediction_density_p1.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 4. Each panel holds boundary-corrected kernel densities of the predicted default probability for loans without default (lower, lighter ridge) and loans that defaulted (upper, darker ridge), with a dashed vertical line at the dataset's observed default rate: separation reflects discrimination and alignment with the dashed line reflects calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 4. The ridges show out-of-fold default probabilities for loans that did not default (lower, lighter) and loans that defaulted (upper, darker). Greater separation indicates stronger discrimination. The dashed line marks the observed default rate.}
 \label{fig:paper-experiment1-pd-per-dataset-prediction-density-p1}
 ```
 
 **`pd_per_dataset_prediction_density_p2.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 4. Each panel holds boundary-corrected kernel densities of the predicted default probability for loans without default (lower, lighter ridge) and loans that defaulted (upper, darker ridge), with a dashed vertical line at the dataset's observed default rate: separation reflects discrimination and alignment with the dashed line reflects calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 4. The ridges show out-of-fold default probabilities for loans that did not default (lower, lighter) and loans that defaulted (upper, darker). Greater separation indicates stronger discrimination. The dashed line marks the observed default rate.}
 \label{fig:paper-experiment1-pd-per-dataset-prediction-density-p2}
 ```
 
 **`pd_per_dataset_prediction_density_p3.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 3 of 4. Each panel holds boundary-corrected kernel densities of the predicted default probability for loans without default (lower, lighter ridge) and loans that defaulted (upper, darker ridge), with a dashed vertical line at the dataset's observed default rate: separation reflects discrimination and alignment with the dashed line reflects calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 3 of 4. The ridges show out-of-fold default probabilities for loans that did not default (lower, lighter) and loans that defaulted (upper, darker). Greater separation indicates stronger discrimination. The dashed line marks the observed default rate.}
 \label{fig:paper-experiment1-pd-per-dataset-prediction-density-p3}
 ```
 
 **`pd_per_dataset_prediction_density_p4.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 4 of 4. Each panel holds boundary-corrected kernel densities of the predicted default probability for loans without default (lower, lighter ridge) and loans that defaulted (upper, darker ridge), with a dashed vertical line at the dataset's observed default rate: separation reflects discrimination and alignment with the dashed line reflects calibration. Unlike the binned grid, this view keeps the full prediction distribution rather than bin averages.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 4 of 4. The ridges show out-of-fold default probabilities for loans that did not default (lower, lighter) and loans that defaulted (upper, darker). Greater separation indicates stronger discrimination. The dashed line marks the observed default rate.}
 \label{fig:paper-experiment1-pd-per-dataset-prediction-density-p4}
 ```
 
@@ -982,13 +982,13 @@ LaTeX-ready caption snippets for generated figures, grouped by notebook folder (
 
 **`lgd_pama_min2wins.pdf`**
 ```latex
-\caption{Share of loss given default (LGD) dataset-folds with the highest \(R^2\) among learners on the common panel (a fold-level adaptation of PAMA). Only methods with at least two winning folds are shown. Each tied leader receives a win, so shares can sum to more than 100\%. Tabular foundation models (TFMs) are highlighted in red.}
+\caption{Share of fold wins by \(R^2\) for loss given default (LGD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Only methods with at least two credited wins are shown. The box includes all TFMs, even those below the display threshold. Tabular foundation models (TFMs) are highlighted in red.}
 \label{fig:paper-experiment1-lgd-pama-min2wins}
 ```
 
 **`pd_pama_min2wins.pdf`**
 ```latex
-\caption{Share of probability of default (PD) dataset-folds with the highest \(\mathrm{AUC}\) among learners on the common panel (a fold-level adaptation of PAMA). Only methods with at least two winning folds are shown. Each tied leader receives a win, so shares can sum to more than 100\%. Tabular foundation models (TFMs) are highlighted in red.}
+\caption{Share of fold wins by \(\mathrm{AUC}\) for probability of default (PD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Only methods with at least two credited wins are shown. The box includes all TFMs, even those below the display threshold. Tabular foundation models (TFMs) are highlighted in red.}
 \label{fig:paper-experiment1-pd-pama-min2wins}
 ```
 

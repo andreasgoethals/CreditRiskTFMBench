@@ -69,6 +69,7 @@ def display_name(method) -> str:
 # axis, so the two codes complement rather than compete.
 
 FOUNDATION = "TFM"
+FOUNDATION_LABEL_COLOR = "crimson"
 BOOSTING = "Gradient boosting"
 DEEP = "Deep tabular"
 CLASSICAL = "Classical ML"
@@ -132,6 +133,6 @@ def method_class_color(method) -> str:
 __all__ = [
     "METHOD_DISPLAY_NAMES", "display_name",
     "FOUNDATION", "BOOSTING", "DEEP", "CLASSICAL",
-    "METHOD_CLASS_ORDER", "METHOD_CLASS_COLORS",
+    "METHOD_CLASS_ORDER", "METHOD_CLASS_COLORS", "FOUNDATION_LABEL_COLOR",
     "method_class", "method_class_color",
 ]

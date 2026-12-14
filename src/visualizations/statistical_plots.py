@@ -7,6 +7,7 @@ from matplotlib.lines import Line2D
 
 from src.methods.method_names import (
     FOUNDATION,
+    FOUNDATION_LABEL_COLOR,
     METHOD_CLASS_COLORS,
     METHOD_CLASS_ORDER,
     METHOD_DISPLAY_NAMES,
@@ -164,7 +165,7 @@ def probability_regions(rows, task, metric, folder, *, samples=None):
             ax.text(x, y + (.045 if above else -.052),
                     f"{name}\n{label}", va="bottom" if above else "top",
                     ha=align, fontsize=9, linespacing=1.2,
-                    color="crimson" if name in foundation_names else "#243544",
+                    color=FOUNDATION_LABEL_COLOR if name in foundation_names else "#243544",
                     fontweight="bold" if name in foundation_names else "normal")
         ax.set(xlim=(-.045, 1.045), ylim=(-.22, h+.21), aspect="equal")
         ax.axis("off")

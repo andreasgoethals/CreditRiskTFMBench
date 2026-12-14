@@ -68,6 +68,7 @@ from src.methods.method_names import (
     BOOSTING,
     DEEP,
     FOUNDATION,
+    FOUNDATION_LABEL_COLOR,
     METHOD_CLASS_COLORS,
     METHOD_CLASS_ORDER,
     METHOD_DISPLAY_NAMES,
@@ -588,7 +589,7 @@ def _color_foundation_ticks(ax, axis: str = "x") -> None:
     new = setlab([_display_name(r) for r in raws], rotation=rot, ha=ha)
     for lbl, raw in zip(new, raws, strict=False):
         if raw in fnd or raw in fnd_disp:
-            lbl.set_color("crimson")
+            lbl.set_color(FOUNDATION_LABEL_COLOR)
             lbl.set_fontweight("bold")
 
 
@@ -1701,7 +1702,7 @@ def per_dataset_calibration_grid(
                 if r == 0:
                     ax.set_title(_display_name(method), fontsize=LABEL_FS,
                                  fontweight="bold",
-                                 color="crimson" if method in _foundation_methods() else "black")
+                                 color=FOUNDATION_LABEL_COLOR if method in _foundation_methods() else "black")
                 if c == 0:
                     ax.set_ylabel(textwrap.fill(_ds_name(dataset), 18), fontsize=tick_fs,
                                   rotation=0, ha="right", va="center", fontweight="bold")
@@ -1977,7 +1978,7 @@ def per_dataset_prediction_density(
                         _display_name(method),
                         fontsize=10.0,
                         fontweight="bold",
-                        color="crimson" if method in _foundation_methods() else "#1a1a1a",
+                        color=FOUNDATION_LABEL_COLOR if method in _foundation_methods() else "#1a1a1a",
                         pad=6,
                     )
                 if c == 0:
@@ -4498,7 +4499,7 @@ def style_method_labels(fig: plt.Figure) -> None:
         name = re.sub(r"\s+\(\d+/\d+\)$", "", name)
         name = re.split(r": | \+ | refit:| \(archived\)", name, maxsplit=1)[0]
         if "".join(name.split()) in foundation:
-            label.set_color("crimson")
+            label.set_color(FOUNDATION_LABEL_COLOR)
             label.set_fontweight("bold")
 
 

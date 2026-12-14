@@ -217,7 +217,7 @@ def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
             caption += " Each method uses its available datasets; coverage can differ between methods."
         if parts[1].endswith("_stats"):
             if "_pama" in stem:
-                caption += " The denominator is the number of dataset-folds shared by the learners in the complete dataset roster. The TFM share counts each fold once."
+                caption += " The denominator is the number of matched folds across all datasets."
             elif stem.endswith("_stat_effects"):
                 caption += " Each method is compared on its available matched datasets."
             else:
@@ -331,7 +331,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
     ])
     stat_descriptions = {
         "effects": "Signed score differences from the named reference. Each coloured point compares the two methods on one dataset. Colour identifies the family in the legend. Diamonds mark median differences. Positive values favour the method on the vertical axis.",
-        "omnibus": "Omnibus tests of equal model performance across the shared dataset panel. Each tile gives a p-value. Blue shading identifies p ≤ 0.05. The Iman–Davenport result is the F approximation to Friedman’s statistic.",
+        "omnibus": "Omnibus tests on the shared datasets. The primary test uses the Iman–Davenport F approximation to Friedman’s statistic. The chi-square approximation is shown for reference. Aligned ranks and Quade are sensitivity checks. Blue tiles indicate p ≤ 0.05.",
         "holm": "Number of method pairs reaching the 5% threshold before and after Holm adjustment. The primary signed-rank comparison and the paired t-test sensitivity use paired dataset scores. Holm is applied separately to each family of all pairwise tests.",
         "control": "Holm-adjusted p-values for rank comparisons with the selected foundation-model control. Each point represents one competing family representative. The dashed line marks 0.05.",
         "probability": "Bayesian signed-rank comparison of paired dataset scores. Each triangle compares the named methods using one difference per dataset. Its corners favour either method or a practical tie within 0.01 score units. Blue points show 4,000 sampled posterior draws. The percentages give the probability that a corner has the largest share, computed from all 50,000 draws. Dashed lines separate those regions. Thicker edge segments contain a larger fraction of all posterior draws.",
@@ -710,9 +710,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_STAT, 8, 0),
             _with_foundation_note(
-                f"Share of {TASK_NAME[g[0]]} dataset-folds on which each method attains the "
-                f"highest {PRIMARY_METRIC[g[0]]} (fold-level adaptation of PAMA). Labels give the share and number of winning folds. "
-                "Each tied leader receives a win, so shares can sum to more than 100%."
+                f"Share of fold wins by {PRIMARY_METRIC[g[0]]} for {TASK_NAME[g[0]]} (fold-level PAMA). "
+                "Each fold contributes one win, divided equally among tied leaders. Labels show the share and "
+                "credited wins in parentheses. The box sums the credits of all TFMs in the comparison."
             ),
         ),
     ))
@@ -721,9 +721,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_STAT, 8, 1),
             _with_foundation_note(
-                f"Share of {TASK_NAME[g[0]]} dataset-folds with the highest {PRIMARY_METRIC[g[0]]} "
-                "among learners on the common panel (a fold-level adaptation of PAMA). Only methods with at least two winning "
-                "folds are shown. Each tied leader receives a win, so shares can sum to more than 100%."
+                f"Share of fold wins by {PRIMARY_METRIC[g[0]]} for {TASK_NAME[g[0]]} (fold-level PAMA). "
+                "Each fold contributes one win, divided equally among tied leaders. Only methods with at least "
+                "two credited wins are shown. The box includes all TFMs, even those below the display threshold."
             ),
         ),
     ))
