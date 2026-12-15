@@ -137,7 +137,7 @@ def inference_cost_heatmap(panel, task_name, out_dir):
         cbar.ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: format_duration(v)))
         cbar.ax.minorticks_off()
     cbar.ax.tick_params(labelsize=9)
-    cbar.set_label("Prediction time per 1,000 rows (log scale)", fontsize=10, fontweight="normal")
+    cbar.set_label("Five-fold mean time" + (" (log scale)" if norm is not None else ""), fontsize=10, fontweight="normal")
     ax.set_title(f"{task_name} · Prediction time per 1,000 test rows", fontsize=13, fontweight="bold", pad=8)
     ax.set(xlabel="", ylabel="")
     ax.tick_params(axis="both", length=0, labelsize=9.5)
@@ -272,14 +272,13 @@ def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
     ax.set_ylim(-.6, len(methods) - .4)
     ax.grid(axis="y", visible=False)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.set_title(f"{task_name} · Median time per evaluation fold, by stage", fontsize=13, fontweight="bold")
-    ax.set_xlabel("Time per fold (log scale)", fontsize=10.5)
-    handles = [Patch(color=PHASE_COLORS[p], label=PHASE_LABELS.get(p, "Total within each fold"))
+    ax.set_title(f"{task_name} · Runtime by evaluation stage", fontsize=13, fontweight="bold")
+    ax.set_xlabel("Median time per fold (log scale)", fontsize=10.5)
+    handles = [Patch(color=PHASE_COLORS[p], label=PHASE_LABELS.get(p, "Total time"))
                for p in phases]
     if cpu:
-        baseline_names = " and ".join(display_name(m) for m in methods if m in cpu)
         handles.append(Patch(facecolor="white", edgecolor="#404850", hatch="///",
-                             label=f"Hatched: CPU ({baseline_names}); solid: one GPU"))
+                             label="Hatched = CPU, solid = one GPU"))
     fig.legend(handles=handles, loc="outside lower center", ncol=legend_columns, frameon=False, fontsize=9)
     return _save(fig, out_dir, stem)
 
@@ -334,8 +333,8 @@ def cost_composition_bars(panel, task_name, out_dir):
     _color_foundation_ticks(ax, axis="y")
     ax.set_ylim(-.6, len(methods) - .4)
     ax.tick_params(labelsize=9.5, length=0)
-    ax.set_xlabel("Share of displayed phase time over all measured folds (%)", fontsize=10.5)
-    fig.suptitle(f"{task_name} · Share of compute by stage", fontsize=13, fontweight="bold")
+    ax.set_xlabel("Share of pooled runtime (%)", fontsize=10.5)
+    fig.suptitle(f"{task_name} · Where evaluation time is spent", fontsize=13, fontweight="bold")
     ax.grid(False)
     ax.spines[["top", "right"]].set_visible(False)
     handles = [Patch(facecolor=PHASE_COLORS[phase]) for phase in shares.columns]

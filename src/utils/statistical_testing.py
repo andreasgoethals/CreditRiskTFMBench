@@ -1036,7 +1036,7 @@ def plot_win_loss_matrix(
     sns.heatmap(W, annot=True, fmt="d", cmap="Blues", linewidths=0.5,
                 annot_kws={"fontsize": geo["annot_fs"]},
                 xticklabels=True, yticklabels=True,
-                cbar_kws={"label": "# datasets won", **MATRIX_CBAR_KW}, ax=ax)
+                cbar_kws={"label": "Datasets won", **MATRIX_CBAR_KW}, ax=ax)
     ax.set_title(title, fontweight="bold", fontsize=geo["title_fs"])
     ax.tick_params(labelsize=geo["tick_fs"])
     for lbl in ax.get_xticklabels():
@@ -1121,10 +1121,10 @@ def plot_pama_bars(
             edgecolor="black", linewidth=EDGE_LW, zorder=3)
     nm = _pretty_metric(metric_name or metric)
     n_datasets = winners.index.get_level_values("dataset").nunique()
-    thresh = f", ≥{min_wins} wins" if min_wins > 1 else ""
+    thresh = f" · ≥{min_wins} credited wins" if min_wins > 1 else ""
     ax.set_xlabel("Share of fold wins (%)",
                   fontsize=LABEL_FS, fontweight="bold")
-    ax.set_title(f"Fold-level win share for {nm} ({len(full)} methods, {n_datasets} datasets, {n_folds} folds{thresh})",
+    ax.set_title(f"{nm} leaders · {len(full)} methods on {n_datasets} datasets{thresh}",
                  fontweight="bold", fontsize=TITLE_FS)
     ax.set_xlim(0, 100)
     for y, (v, w) in enumerate(zip(t["PAMA_%"][::-1], t["wins"][::-1], strict=False)):
@@ -1183,7 +1183,7 @@ def plot_win_percentage_matrix(
                 cbar=False, square=compact, linewidths=.4, linecolor="white",
                 xticklabels=True, yticklabels=True, annot_kws={"fontsize": annot_fs}, ax=ax)
     metric = f" · {_pretty_metric(metric_name)}" if metric_name else ""
-    ax.set_title(f"Datasets where the row method wins (%){metric}", fontsize=title_fs,
+    ax.set_title(f"Row method wins (% of datasets){metric}", fontsize=title_fs,
                  fontweight="bold", pad=10)
     _style_matrix_ticks(ax, tick_fs)
     ax.grid(False)
@@ -1449,7 +1449,7 @@ def _finish(fig, out_path: Path | None):
         refresh_captions_for_saved_figure(saved)
     try:
         from src.visualizations.data_exploration import _display_inline
-        _display_inline(fig, dpi=96)                          # small inline PNG
+        _display_inline(fig, dpi=96, path=saved)                          # small inline PNG
     except Exception:
         pass
     plt.close(fig)

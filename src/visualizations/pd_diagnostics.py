@@ -106,18 +106,18 @@ def plot_vehicle(frame, out_dir):
         ax.xaxis.set_minor_locator(NullLocator())
         ax.set_xticklabels([f"{n:,}" for n in sizes])
         ax.set_xlim(sizes[0] / 1.6, sizes[-1] * 1.45)
-        ax.set_xlabel("Labeled Vehicle Loan context rows (log scale)", fontsize=9.2)
+        ax.set_xlabel("Labeled training rows (log scale)", fontsize=9.2)
         ax.tick_params(labelsize=8.8)
         ax.grid(True, color="#e6e6e6", lw=.6)
         ax.grid(False, which="minor")
         ax.spines[["top", "right"]].set_visible(False)
     left.set_ylabel("Mean held-out AUC", fontsize=9.6, fontweight="bold")
-    right.set_ylabel("AUC gain over TabPFNv2 (same context)", fontsize=9.6, fontweight="bold")
-    left.set_title("A · Held-out AUC vs. context size", fontsize=10.2, fontweight="bold", loc="left")
-    right.set_title("B · Paired gain over TabPFNv2 (dots = folds)", fontsize=10.2, fontweight="bold", loc="left")
+    right.set_ylabel("AUC difference from TabPFNv2", fontsize=9.6, fontweight="bold")
+    left.set_title("A · Discrimination", fontsize=10.2, fontweight="bold", loc="left")
+    right.set_title("B · Paired differences (dots show folds)", fontsize=10.2, fontweight="bold", loc="left")
     handles = [Line2D([], [], lw=1.7, ms=5, color=s["color"], marker=s["marker"], ls=s["ls"],
                       label=s["label"]) for s in styles.values()]
-    fig.suptitle("Vehicle Loan · Testing for pretraining memorization (Real-TabPFN vs. TabPFNv2)",
+    fig.suptitle("Vehicle Loan · Does prior exposure confer a head start?",
                  fontsize=11.5, fontweight="bold", y=0.98)
     fig.tight_layout(rect=(0, .15, 1, .94), w_pad=2.0)
     fig.legend(handles=handles, loc="lower center", ncol=1, frameon=False, fontsize=8.4,
@@ -220,7 +220,7 @@ def plot_hmeq(scores, out_dir):
                  fontweight="bold", va="center")
     axes[-1].set_xlim(.4, 1.02)
     axes[-1].set_xlabel("Held-out AUC", fontsize=10)
-    fig.suptitle("HMEQ · Is the near-perfect AUC an artefact?", fontsize=12.5, fontweight="bold")
+    fig.suptitle("HMEQ · Robustness of the observed AUC", fontsize=12.5, fontweight="bold")
     handles = [Line2D([], [], ls="", marker="o", mec="#4d4d4d", mfc="white", ms=5, label="One fold"),
                Line2D([], [], ls="", marker="D", color="#4d4d4d", ms=5, label="Mean of five folds"),
                Line2D([], [], ls="--", color=_FOUNDATION_BLUE, alpha=.6, label="TabPFN-3.5 benchmark mean"),

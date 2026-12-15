@@ -1231,8 +1231,8 @@ def selected_method_calibration_summary(
             transform=cue_tf, ha="center", va="center",
             fontsize=7.4, color="#4f5660", style="italic",
         )
-        ax_r.set_title("Signed prediction bias", fontsize=9.0, fontweight="bold", pad=5)
-        ax_r.set_xlabel("Observed − predicted (pp)", fontsize=8.2, fontweight="bold")
+        ax_r.set_title("Signed bias", fontsize=9.0, fontweight="bold", pad=5)
+        ax_r.set_xlabel("Observed − predicted (percentage points)", fontsize=8.2, fontweight="bold")
 
         # ---- shared styling across both merged panels ---------------------
         for ax in (ax_l, ax_r):
@@ -1332,9 +1332,9 @@ def selected_method_calibration_summary(
             alpha=0.8, zorder=3,
         )
     ax.axhline(0.0, color="0.35", lw=1.2, ls="--")
-    ax.set_title("Signed prediction bias", fontsize=LABEL_FS, fontweight="bold")
+    ax.set_title("Signed bias", fontsize=LABEL_FS, fontweight="bold")
     ax.set_ylabel("Observed − predicted\n(percentage points)", fontsize=LABEL_FS, fontweight="bold")
-    ax.set_xlabel("Negative: overprediction     ·     Positive: underprediction",
+    ax.set_xlabel("Negative = overprediction     Positive = underprediction",
                   fontsize=NOTE_FS, labelpad=12)
 
     for ax in axes.ravel():
@@ -1763,9 +1763,8 @@ def per_dataset_prediction_density(
     spread of the predictions is visible and not just the bin means.
 
     * **LGD (continuous actual)** -- a filled 2D kernel-density estimate of the
-      raw ``(predicted, actual)`` cloud, with the dashed ``y = x``. Tight,
-      diagonal-hugging density = well calibrated *and* sharp; a horizontal
-      smear = predictions that barely vary with the realised loss.
+      held-out pairs. The diagonal marks exact prediction for an individual
+      loan. Calibration concerns the conditional mean at a given prediction.
     * **PD (binary actual)** -- a 2D density is degenerate when the actual is
       only 0 or 1, so each panel shows the two class-conditional densities of
       the predicted probability: the filled curve rising from the y = 0 row is
@@ -2007,8 +2006,8 @@ def per_dataset_prediction_density(
                         labelpad=8, linespacing=1.15,
                     )
         page_note = f" (page {page} of {n_pages})" if n_pages > 1 else ""
-        detail = ("Predicted default probability by realised outcome" if is_binary
-                  else "Predicted against realised LGD")
+        detail = ("Predicted default probability by realized outcome" if is_binary
+                  else "Predicted and realized losses")
         fig.suptitle(f"{task_name} · {detail}{page_note}",
                      fontsize=12.0, fontweight="bold", y=1.0 - 0.16 / fig_h)
         if is_binary:
@@ -2036,16 +2035,16 @@ def per_dataset_prediction_density(
         else:
             legend_handles = [
                 Line2D([], [], color="#333333", ls="--", lw=1.0,
-                       label="Perfect calibration (y = x)"),
+                       label="Predicted LGD = realized LGD"),
                 Patch(facecolor="#4d4d4d", edgecolor="none", alpha=0.55,
-                      label="Out-of-fold 2D density (darker = higher)"),
+                      label="Darker shading indicates higher density"),
             ]
             fig.legend(
                 handles=legend_handles, loc="upper center", ncol=2, frameon=False,
                 fontsize=8.2, bbox_to_anchor=(0.58, 1.0 - 0.40 / fig_h),
                 handletextpad=0.5, columnspacing=1.5,
             )
-            fig.supylabel("Realised LGD (%)", fontsize=9.5, fontweight="bold", x=0.015)
+            fig.supylabel("Realized LGD (%)", fontsize=9.5, fontweight="bold", x=0.015)
             fig.supxlabel("Predicted LGD (%)", fontsize=9.5, fontweight="bold",
                           x=0.60, y=0.14 / fig_h)
             fig.subplots_adjust(
@@ -2130,6 +2129,7 @@ def performance_heatmap(
     metric: str,
     *,
     task_name: str = "PD",
+    single_split: bool = False,
     higher_is_better: bool = True,
     cmap: str | None = None,
     fmt: str | None = None,
@@ -2165,11 +2165,12 @@ def performance_heatmap(
         scale = dict(vmin=-abs_max, vmax=abs_max)
     else:
         scale = dict(vmin=float(np.nanmin(pivot.values)), vmax=float(np.nanmax(pivot.values)))
-    title = f"{task_name} · {pm} by method and dataset"
+    scope = f"{task_name} pilot" if single_split else task_name
+    title = f"{scope} · {pm} by dataset"
     return _method_matrix(
         pivot, labels=labels, title=title,
         cbar_label=(f"{pm} (0 = worst, 1 = best on the dataset)" if normalized
-                    else f"{pm} (mean over folds)"),
+                    else f"Held-out {pm}"),
         stem=f"{task_name.lower()}_heatmap_{metric.lower()}", out_dir=out_dir, cmap=cmap,
         figsize=figsize, **scale)
 
@@ -2193,7 +2194,7 @@ def method_ranking_bars(
     if ranks.empty:
         return None
     return _method_bar(
-        ranks, title=f"{task_name} · Mean rank by {_pretty_metric(metric)}",
+        ranks, title=f"{task_name} · Method ranking by {_pretty_metric(metric)}",
         ylabel="Mean within-dataset rank (1 = best)", value_fmt="{:.2f}", y_floor=0,
         stem=f"{task_name.lower()}_ranking_{metric.lower()}", out_dir=out_dir, figsize=figsize,
     )
@@ -2269,7 +2270,7 @@ def normalized_dataset_dots(scores, metric, *, task_name, out_dir):
     ax.set_xlim(-.03, 1.03)
     ax.set_xticks([0, .25, .5, .75, 1], ["0\nworst", ".25", ".5", ".75", "1\nbest"])
     metric_label = _pretty_metric(metric)
-    ax.set_xlabel(f"Normalized {metric_label} on the dataset", fontsize=11)
+    ax.set_xlabel(f"Normalized {metric_label} (0 = worst, 1 = best)", fontsize=11)
     ax.tick_params(axis="y", length=0, labelsize=9.5)
     ax.tick_params(axis="x", labelsize=9.5)
     ax.grid(axis="y", visible=False)
@@ -2283,7 +2284,7 @@ def normalized_dataset_dots(scores, metric, *, task_name, out_dir):
                 Patch(color="#c9c9c9", label="Middle 50%")]
     ax.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, 1.0), ncol=len(handles),
               frameon=False, fontsize=8.5, handletextpad=.3, columnspacing=1.0, borderaxespad=.3)
-    ax.set_title(f"{task_name} · Normalized {metric_label} on each dataset",
+    ax.set_title(f"{task_name} · Variation in relative performance across datasets",
                  fontsize=13, fontweight="bold", pad=24)
     fig.tight_layout()
     return _save(fig, out_dir, f"{task_name.lower()}_dataset_dots_normalized_{metric.lower()}")
@@ -3031,6 +3032,7 @@ def metric_boxplots(
     metric: str,
     *,
     task_name: str = "PD",
+    single_split: bool = False,
     higher_is_better: bool = True,
     figsize: tuple[int, int] | None = None,
     out_dir: Path | None = None,
@@ -3057,7 +3059,8 @@ def metric_boxplots(
     pm = _pretty_metric(metric)
     ax.set_ylabel(pm, fontsize=LABEL_FS, fontweight="bold")
     ax.set_xlabel("")
-    ax.set_title(f"{task_name} {pm} distribution across datasets",
+    scope = f"{task_name} pilot" if single_split else task_name
+    ax.set_title(f"{scope} · Variation in {pm} across datasets",
                  fontsize=TITLE_FS, fontweight="bold")
     # Truncate the y axis at the metric's natural floor (AUC 0.5 / R² 0), but
     # drop below it to min(0.5, lowest fold) when an individual fold falls under
@@ -3079,6 +3082,7 @@ def metric_bars(
     metric: str,
     *,
     task_name: str = "PD",
+    single_split: bool = False,
     higher_is_better: bool = True,
     agg: str = "mean",
     figsize: tuple[int, int] | None = None,
@@ -3091,10 +3095,13 @@ def metric_bars(
     if vals.empty:
         return None
     pm = _pretty_metric(metric)
+    scope = f"{task_name} pilot" if single_split else task_name
+    pm = {"BRIER": "Brier score", "F1": "F1 score"}.get(metric.upper(), pm)
+    metric_name = pm.replace("Normalized", "normalized")
     ylabel = pm
     return _method_bar(
         vals,
-        title=f"{task_name} · {agg.capitalize()} {pm} per method",
+        title=f"{scope} · {agg.capitalize()} {metric_name} across datasets",
         ylabel=ylabel,
         # The stable bar_mean stem refers to the fold means entering the summary.
         stem=f"{task_name.lower()}_bar_mean_{metric.lower()}",
@@ -3209,7 +3216,7 @@ def rank_heatmap(
     labels = ranks.map(lambda v: f"{v:g}" if pd.notna(v) else "")
     n = ranks.shape[1]
     return _method_matrix(
-        ranks, labels=labels, title=f"{task_name} · Rank by {pm} on each dataset",
+        ranks, labels=labels, title=f"{task_name} · Within-dataset rankings",
         cbar_label=f"Rank by {pm} (1 = best)", stem=f"{task_name.lower()}_rank_matrix_{metric.lower()}",
         out_dir=out_dir, cmap="RdYlGn_r", vmin=1, vmax=n, figsize=figsize,
         cbar_ticks=sorted({1, *range(5, n + 1, 5), n}))
@@ -3409,15 +3416,13 @@ def runtime_performance_scatter(
     phase_order = _comparison_phases(phases)
     timed = df.assign(total_seconds=_fold_costs(phases, phase_order)["total"],
                       score=df[_resolve_mean_column(df, metric)]).copy()
-    phase_label = "search + fit + validation + test" if VALIDATION_PHASE in phase_order else "search + fit + test"
     cost_axes = []
     if include_total:
-        cost_axes.append(("total_seconds", f"Median total time per fold ({phase_label})", "Measured time per evaluation fold"))
+        cost_axes.append(("total_seconds", "Median time per fold", "Total measured time"))
     if include_inference and "seconds_per_1000" in timed:
         timed["seconds_per_1000"] = timed.seconds_per_1000.where(phases.predict_time.notna())
         cost_axes.append(("seconds_per_1000", "Median prediction time per 1,000 test rows",
-                          "Cost of scoring new borrowers" if task_name.upper().startswith("PD")
-                          else "Cost of scoring new defaults"))
+                          "Test inference only"))
     if not cost_axes:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     cols = [key for key, _, _ in cost_axes]
@@ -3460,9 +3465,9 @@ def runtime_performance_scatter(
             front = best_at_price[best_at_price.y.lt(best_at_price.y.cummin().shift(fill_value=np.inf))]
         logarithmic = bool(frame.time.gt(0).all())
         zoom = _frontier_zoom_box(frame, logarithmic, maximize=maximize)
-        row_specs.append((column, xlabel, title, frame, front, logarithmic, zoom))
+        row_specs.append((xlabel, title, frame, front, logarithmic, zoom))
 
-    has_zoom = any(spec[6] is not None for spec in row_specs)
+    has_zoom = any(spec[-1] is not None for spec in row_specs)
     n_cols = 2 if has_zoom else 1
     default_size = (
         (10.8, 4.15 * len(cost_axes) + 0.95) if has_zoom
@@ -3475,7 +3480,7 @@ def runtime_performance_scatter(
     )
 
     jobs = []
-    for r, (column, xlabel, title, frame, front, logarithmic, zoom) in enumerate(row_specs):
+    for r, (xlabel, title, frame, front, logarithmic, zoom) in enumerate(row_specs):
         ax = grid[r, 0]
         efficient = set(front.index)
         if logarithmic:
@@ -3587,11 +3592,10 @@ def runtime_performance_scatter(
                 if spine_name in ("top", "right"):
                     ax_z.spines[spine_name].set_linestyle("--")
             ax_z.set_xlabel(
-                ("Total time per fold (log scale)" if column == "total_seconds"
-                 else "Prediction time per 1,000 rows (log scale)"),
+                xlabel + (" (log scale)" if logarithmic else ""),
                 fontsize=9.5,
             )
-            ax_z.set_title("Zoomed frontier region", fontsize=10.5, fontweight="bold",
+            ax_z.set_title("Frontier detail", fontsize=10.5, fontweight="bold",
                            color="#38495a", loc="left")
             ax_z.tick_params(labelsize=8.8)
             jobs.append((ax_z, sub_frame, efficient, [stair_z], 8.2))
@@ -3602,7 +3606,7 @@ def runtime_performance_scatter(
 
     fig.suptitle(
         f"{task_name} · Normalized {pm} gap and compute time" if normalized
-        else f"{task_name} · Predictive quality and compute time",
+        else f"{task_name} · Predictive performance and runtime",
         fontsize=13.5, fontweight="bold",
     )
     present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in y_values.index)]
@@ -3783,10 +3787,10 @@ WIN_COLOR, LOSS_COLOR = "#2e9e44", "#D55E00"
 def _gain_points(ax, x, y, win, fnd_disp, base_disp):
     ax.axhline(0.0, color="#5a5a5a", lw=1.0, zorder=1)
     ax.scatter(x[win], y[win], s=48, c=WIN_COLOR, edgecolor="white", linewidth=.7,
-               zorder=3, label=f"{fnd_disp} better")
+               zorder=3, label=f"Favors {fnd_disp}")
     if (~win).any():
         ax.scatter(x[~win], y[~win], s=48, c=LOSS_COLOR, edgecolor="white", linewidth=.7,
-                   zorder=3, label=f"{base_disp} better")
+                   zorder=3, label=f"Favors {base_disp}")
 
 
 def _gain_axes(ax, xlabel, ylabel, title):
@@ -3852,7 +3856,7 @@ def _foundation_side(df: pd.DataFrame, fnd_method, metric: str):
     per = (df[df["method"].isin(methods)].groupby(["dataset", "method"])[mean_col].mean()
            .unstack("method").reindex(columns=methods).dropna())
     average = per.mean(axis=1).rename(mean_col).reset_index().assign(method=TOP_TFM_KEY)
-    label = f"Top-{len(methods)} TFMs (mean)"
+    label = f"Top {len(methods)} TFMs (mean)"
     return pd.concat([df, average], ignore_index=True), TOP_TFM_KEY, label
 
 
@@ -3899,7 +3903,7 @@ def foundation_vs_baseline_size_trend(
     fnd, base = piv[fnd_method].to_numpy(), piv[base_method].to_numpy()
     if relative:
         y = _relative_metric_gain(fnd, base, metric, higher_is_better=higher_is_better)
-        ylabel = f"Relative {_pretty_metric(metric)} improvement (%)"
+        ylabel = f"Relative {_pretty_metric(metric)} gain (%)"
     else:
         y = fnd - base
         ylabel = f"{_pretty_metric(metric)} difference ({fnd_disp} − {base_disp})"
@@ -3915,7 +3919,7 @@ def foundation_vs_baseline_size_trend(
         coef = np.polyfit(lx, y[mask], 1)
         xs = np.linspace(lx.min(), lx.max(), 100)
         trend, = ax.plot(10 ** xs, np.polyval(coef, xs), color="#4d4d4d", lw=1.4, zorder=2,
-                         label=f"Least-squares trend ({coef[0]:+.2f} points per tenfold size)")
+                         label=f"Fitted slope: {coef[0]:+.2f} {'pp' if relative else 'units'} per tenfold increase")
     _gain_axes(ax, "Dataset size (rows, log scale)", ylabel,
                f"{task_name} · {fnd_disp} versus {base_disp} by dataset size")
     _declutter_labels(ax, [(xi, yi) for xi, yi in zip(x, y, strict=False) if np.isfinite(yi)],
@@ -3971,7 +3975,7 @@ def foundation_vs_baseline_imbalance_trend(
     base = pivot[base_method].to_numpy(dtype=float)
     if relative:
         y = _relative_metric_gain(fnd, base, metric, higher_is_better=higher_is_better)
-        ylabel = f"Relative {_pretty_metric(metric)} improvement (%)"
+        ylabel = f"Relative {_pretty_metric(metric)} gain (%)"
     else:
         y = (fnd - base) if higher_is_better else (base - fnd)
         ylabel = f"{_pretty_metric(metric)} improvement ({fnd_disp} over {base_disp})"
@@ -3985,8 +3989,8 @@ def foundation_vs_baseline_imbalance_trend(
         coefficient = np.polyfit(x[finite], y[finite], 1)
         x_line = np.linspace(float(np.min(x[finite])), float(np.max(x[finite])), 100)
         trend, = ax.plot(x_line, np.polyval(coefficient, x_line), color="#4d4d4d", lw=1.4, zorder=2,
-                         label=f"Least-squares trend ({coefficient[0]:+.2f} per percentage point)")
-    _gain_axes(ax, "Defaults in the dataset (%; lower = more imbalanced)", ylabel,
+                         label=f"Fitted slope: {coefficient[0]:+.2f} {'pp' if relative else 'units'} per percentage point")
+    _gain_axes(ax, "Observed default rate (%)", ylabel,
                f"{task_name} · {fnd_disp} versus {base_disp} by default prevalence")
     _declutter_labels(
         ax,
@@ -4077,12 +4081,12 @@ def plot_paired_foundation_gains(gains: pd.DataFrame, metric: str, *, task: str,
     ax.set_axisbelow(True)
     ax.spines[["top", "right", "left"]].set_visible(False)
     pm = _pretty_metric(metric)
-    ax.set_xlabel(f"{pm} difference from tuned CatBoost", fontsize=11.0)
+    ax.set_xlabel(f"{pm} difference (TFM − tuned CatBoost)", fontsize=11.0)
     handles = [Line2D([], [], ls="", marker="o", ms=6, color=colour, alpha=.8,
                       markeredgecolor="white", markeredgewidth=0.5, label="One dataset"),
                Line2D([], [], ls="", marker="D", ms=6.5, color="#111111",
                       markeredgecolor="white", markeredgewidth=0.6, label="Mean over datasets")]
-    ax.set_title(f"{task.upper()} · {pm} gain of each TFM over CatBoost",
+    ax.set_title(f"{task.upper()} · Paired gains by foundation model",
                  fontsize=12.5, fontweight="bold", pad=20)
     fig.tight_layout(rect=(0, .048, 0.94, 1))
     fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=9.8)
@@ -4131,9 +4135,9 @@ def foundation_vs_baseline_scatter(
     diagonal, = ax.plot(lim, lim, color="#5a5a5a", lw=1.1, ls="--", zorder=1, label="Equal performance")
     ax.fill_between(lim, lim, [lim[1], lim[1]], color="#f0f7f1", zorder=0, lw=0)
     ax.scatter(xb[win], yf[win], s=48, c=WIN_COLOR, edgecolor="white", linewidth=.7,
-               zorder=3, label=f"{fnd_disp} better")
+               zorder=3, label=f"Favors {fnd_disp}")
     ax.scatter(xb[~win], yf[~win], s=48, c=LOSS_COLOR, edgecolor="white", linewidth=.7,
-               zorder=3, label=f"{base_disp} better")
+               zorder=3, label=f"Favors {base_disp}")
     ax.set_xlim(lim)
     ax.set_ylim(lim)
     ax.set_aspect("equal", adjustable="box")
@@ -4546,7 +4550,7 @@ def _save(fig: plt.Figure, out_dir: Path | None, stem: str) -> Path | None:
     # Inline display: a LOW-dpi PNG keeps the committed notebook small enough
     # for GitHub (the on-disk PDF stays crisp).
     from src.visualizations.data_exploration import _display_inline
-    _display_inline(fig, dpi=96)
+    _display_inline(fig, dpi=96, path=saved)
     plt.close(fig)
     return saved
 

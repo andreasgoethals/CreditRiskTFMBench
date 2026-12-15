@@ -131,15 +131,15 @@ def _dataset_sort_key(tok: str) -> tuple:
 
 
 def _with_foundation_note(caption: str) -> str:
-    return f"{caption} Tabular foundation models (TFMs) are highlighted in red."
+    return f"{caption} Red method labels identify tabular foundation models (TFMs)."
 
 
 def _size_trend_caption(g) -> str:
     fnd, base = _method(g[1]), _method(g[2])
     return (
         f"Relative gain in {METRIC_DISPLAY[g[3]]} against dataset size for {TASK_NAME[g[0]]}. "
-        f"Each point is a dataset; green points favor {fnd} and vermilion points favor "
-        f"{base}. The grey line is an ordinary least-squares trend over log dataset size, a visual guide rather than a test."
+        f"Gains use the absolute {base} score as the denominator. Across datasets, green points favor "
+        f"{fnd} and vermilion points favor {base}. The line shows a least-squares fit against log dataset size."
     )
 
 
@@ -174,7 +174,7 @@ _SINGLE_SPLIT_REWRITES = {
     "Cell values are five-fold means":
         "Cell values are single-split scores (this experiment runs one fold)",
     "Boxes summarize fold-level scores, and overlaid points show dataset means":
-        "Boxes summarize the single-split per-dataset scores",
+        "Each point is a single-split dataset score. Boxes span the middle half of these scores",
 }
 
 
@@ -198,6 +198,12 @@ def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
     """Return a copy-ready LaTeX caption/label block for one figure stem."""
     sort_key, caption = caption_for(stem)
     parts = (label_stem or "").split("/")
+    if parts[0] == "paper":
+        from src.utils.paper_figures import BY_PANEL
+
+        figure = BY_PANEL.get(stem)
+        if figure and len(figure.panels) == 1:
+            return _paper_caption_block(figure)
     if parts[:2] == ["general", "Experiment0"]:
         n_folds = 1
     elif parts and parts[0].startswith("experiment"):
@@ -224,9 +230,9 @@ def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
                 caption += " The comparison includes learners with scores on all datasets."
         elif (parts[1].endswith(("_family", "-FamilyStat"))
               or (parts[:2] == ["paper", "Experiment1"] and "_cd_" in stem)):
-            caption += (" The foundation, boosting and deep learning representatives are selected by "
-                        "lowest mean dataset rank within each family, with median rank breaking ties. "
-                        "The classical comparator is logistic regression for PD and linear regression for LGD.")
+            baseline = "logistic" if stem.startswith("pd_") else "linear"
+            caption += (f" The panel pairs {baseline} regression with the TFM, boosting and deep learning "
+                        "representatives selected by lowest mean rank, with median rank breaking ties.")
     caption = re.sub(r"(?<!\\)%", r"\\%", caption)
     return f"\\caption{{{caption}}}\n\\label{{fig:{_latex_label(label_stem or stem)}}}"
 
@@ -239,6 +245,36 @@ S_DATA, S_MATRIX, S_HPO, S_COMPUTE, S_COSTQ, S_HEAD, S_CAL, S_CURVE, S_PERDS, S_
 _VIEW = {"heatmap": 0, "bar_mean": 1, "box": 2, "rank_matrix": 3, "ranking": 4, "rank_box": 5}
 
 
+def _fixed_curve_caption(task, protocol, view):
+    metric = "AUC" if task == "pd" else "$R^2$"
+    if protocol == "fixed_context":
+        design = ("Training size varies on a logarithmic scale with test rows fixed in each fold. "
+                  "Scores average training draws within folds and then the five folds.")
+    else:
+        design = ("Training and test sets retain all non-defaults as the default rate varies. "
+                  "Each dataset contributes its five-fold mean.")
+    interpretation = {
+        "average": "Each dataset has equal weight.",
+        "relative": "Each method's mean is expressed as a percentage of its own peak over the full grid.",
+        "normalized": "Before averaging across datasets, we scale each dataset from its worst score (0) "
+                      "to its best (1) across all methods and settings.",
+        "datasets": "Vertical scales vary by dataset.",
+        "gaps": "We subtract each baseline score from the leading TFM's score on the same dataset "
+                "before averaging across datasets. Positive differences favor the TFM.",
+    }[view]
+    return f"{task.upper()} performance by {metric}. {design} {interpretation}"
+
+
+def _frontier_caption(task, normalized, metric, inference):
+    timing = ("Times refer to prediction per 1,000 test rows." if inference else
+              "The upper panels use total measured time and the lower panels use prediction "
+              "time per 1,000 test rows.")
+    scale = " Scores are scaled between the worst and best methods on each dataset." if normalized else ""
+    return (f"{task.upper()} efficiency by {METRIC_DISPLAY[metric]} on datasets shared by all timed methods."
+            f"{scale} We average folds first, then take mean scores and median times across datasets. "
+            f"{timing} Outlined methods form the frontier. The right panels enlarge the dashed regions.")
+
+
 def _rules() -> list[tuple[re.Pattern, Callable]]:
     M = _METRIC_RE
     R: list[tuple[str, Callable]] = []
@@ -249,12 +285,15 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             "result variants with the required number of folds. "
             "Blank cells denote combinations outside the selected roster.")),
         (r"^audit_experiment(\d+)_folds$", lambda g: (
-            (S_DATA, int(g[0]), 1), f"Experiment {g[0]}. Stacked counts distinguish complete, "
-            "incomplete and missing result variants for each method.")),
+            (S_DATA, int(g[0]), 1), f"Experiment {g[0]} result records by method across tasks. "
+            "Each record represents one dataset and method variant. The stacks distinguish records "
+            "with all required folds from incomplete and missing records.")),
         (r"^audit_experiment(\d+)_(auc|r2)_distribution$", lambda g: (
-            (S_DATA, int(g[0]), 2), f"Experiment {g[0]} performance for "
-            f"{TASK_NAME['pd' if g[1] == 'auc' else 'lgd']}. Each point is the fold-averaged "
-            f"{METRIC_DISPLAY[g[1]]} for an available dataset and result variant, grouped by method.")),
+            (S_DATA, int(g[0]), 2), f"Experiment {g[0]} scores for "
+            f"{TASK_NAME['pd' if g[1] == 'auc' else 'lgd']}. Each point represents a "
+            + ("single-split" if g[0] == "0" else "fold-averaged")
+            + f" {METRIC_DISPLAY[g[1]]} for one available dataset and method variant. "
+            "Boxes show the median and interquartile range.")),
         (r"^audit_experiment(\d+)_(pd|lgd)_sweep(?:_detail)?$", lambda g: (
             (S_DATA, int(g[0]), 3, g[1]), f"Experiment {g[0]} performance for {TASK_NAME[g[1]]}. "
             f"Each line shows a method's mean {'AUC' if g[1] == 'pd' else '$R^2$'} "
@@ -281,10 +320,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
     R.append((
         r"^(pd|lgd)_dataset_dots_normalized_(auc|r2)$",
         lambda g: ((S_MATRIX, _metric_rank(g[1]), 4),
-                   f"Distribution of normalized {METRIC_DISPLAY[g[1]]} across {TASK_NAME[g[0]]} datasets. "
-                   "Each dot is one dataset with five observed fold scores, coloured by model class; zero and one mark the "
-                   "worst and best method on that dataset. The black diamond is the mean and the grey band the interquartile "
-                   "range. Rows are sorted by mean. Methods missing datasets show the number contributing."),
+                   f"Normalized {METRIC_DISPLAY[g[1]]} across {TASK_NAME[g[0]]} datasets. Each dot is a "
+                   "five-fold mean scaled between the worst and best methods on that dataset. "
+                   "Diamonds mark means across datasets and gray bands span the middle 50%."),
     ))
     R.append((
         r"^pd_prevalence_endpoints_auc$",
@@ -308,9 +346,10 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
                    "test folds, the population reference for a ranking independent of default."),
     ))
     R.extend([
-        (r"^(pd|lgd)_fixed_context_design$", lambda g: ((S_PERDS, 2, 0), f"{TASK_NAME[g[0]][:1].upper()}{TASK_NAME[g[0]][1:]}. "
-            "Dots show the scheduled training draws per outer fold at each labelled context size. "
-            f"Training samples are nested within each draw. Each of five folds retains the same {6000 if g[0] == 'pd' else 927:,} test rows across methods and sizes.")),
+        (r"^(pd|lgd)_fixed_context_design$", lambda g: ((S_PERDS, 2, 0),
+            f"Training samples per fold for {TASK_NAME[g[0]]}. Dots mark the evaluated sample sizes. "
+            f"Samples are nested within each draw. Each fold keeps the same {6000 if g[0] == 'pd' else 927:,} "
+            "test rows across sizes and methods.")),
         (r"^pd_fixed_prevalence_design$", lambda g: ((S_PERDS, 3, 0),
             "Held-out default counts at the lowest target prevalence (0.25%). Bars give the five-fold mean. "
             "Labels give the count when identical across folds, or the minimum and maximum. "
@@ -318,52 +357,48 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         (r"^(pd|lgd)_(fixed_context|fixed_prevalence)_(average|relative|normalized|datasets|gaps)$", lambda g: (
             (S_PERDS, 2 if g[1] == "fixed_context" else 3,
              {"average": 1, "relative": 2, "normalized": 3, "datasets": 4, "gaps": 5}[g[2]]),
-            f"{TASK_NAME[g[0]][:1].upper()}{TASK_NAME[g[0]][1:]}. Held-out {'AUC' if g[0] == 'pd' else '$R^2$'} against "
-            + ("labelled training rows on a fixed test panel in each fold. " if g[1] == "fixed_context" else
-               "target default prevalence in both training and testing, retaining all non-defaults. ")
-            + {"average": "Each point is the mean of the planned dataset scores. ",
-               "relative": "Each mean curve is divided by its own positive peak across the full grid and expressed as a percentage. ",
-               "normalized": "Each dataset is scaled once to the interval from its worst (0) to its best (1) score over all methods and settings, and the curves show the mean scaled score across datasets. ",
-               "datasets": "Each panel shows the full score range for one dataset. ",
-               "gaps": "Mean paired score difference between the leading tabular foundation model (TFM) and CatBoost (left) and the linear baseline (right). Differences are calculated within datasets. Values above zero favour the TFM. "}[g[2]]
-            + ("The horizontal axis is logarithmic. " if g[1] == "fixed_context" else "")
-            + "Scores are averaged within each fold and then across five folds. Missing settings interrupt the line.")),
+            _fixed_curve_caption(*g))),
     ])
     stat_descriptions = {
-        "effects": "Signed score differences from the named reference. Each coloured point compares the two methods on one dataset. Colour identifies the family in the legend. Diamonds mark mean differences. Positive values favour the method on the vertical axis.",
-        "omnibus": "Omnibus tests on the shared datasets. The primary test uses the Iman–Davenport F approximation to Friedman’s statistic. The chi-square approximation is shown for reference. Aligned ranks and Quade are sensitivity checks. Blue tiles indicate p ≤ 0.05.",
-        "holm": "Number of method pairs reaching the 5% threshold before and after Holm adjustment. The primary signed-rank comparison and the paired t-test sensitivity use paired dataset scores. Holm is applied separately to each family of all pairwise tests.",
-        "control": "Holm-adjusted p-values for rank comparisons with the selected foundation-model control. Each point represents one competing family representative. The dashed line marks 0.05.",
-        "probability": "Bayesian signed-rank comparison of paired dataset scores. Each triangle compares the named methods using one difference per dataset. Its corners favour either method or a practical tie within 0.01 score units. Blue points show 4,000 sampled posterior draws. The percentages give the probability that a corner has the largest share, computed from all 50,000 draws. Dashed lines separate those regions. Thicker edge segments contain a larger fraction of all posterior draws.",
+        "effects": "Each dot is a dataset's score difference between the row method and the reference. "
+                   "Positive values favor the row method. Diamonds mark means across datasets.",
+        "omnibus": r"Blue tiles indicate $p \leq 0.05$. The primary test uses the Iman--Davenport "
+                   r"$F$ approximation to Friedman's statistic. The other tiles show the chi-square "
+                   "approximation and two sensitivity tests.",
+        "holm": "Number of paired tests reaching the 5% threshold. Holm correction is applied separately "
+                "across all pairs for the signed-rank test and the paired $t$-test.",
+        "control": "Holm-adjusted rank comparisons against the selected TFM. Each point represents "
+                   "one competing method. The dashed line marks the 5% threshold.",
+        "probability": "Bayesian signed-rank comparisons using one difference per dataset. Corners represent "
+                       r"a win for either method or a practical tie (within $\pm 0.01$). Percentages give "
+                       "the fraction of 50,000 posterior draws in which each outcome has the largest share. "
+                       "Blue points show 4,000 draws. Thicker edge segments indicate more mass on that edge.",
     }
     stat_order = {"effects": 0, "omnibus": 2, "control": 4, "holm": 5, "probability": 7}
     R.append((
         r"^(pd|lgd)_stat_(effects|omnibus|holm|control|probability)$",
         lambda g: ((S_STAT, stat_order[g[1]], 0),
-                   f"{stat_descriptions[g[1]]} The outcome is {'AUC for default prediction' if g[0] == 'pd' else '$R^2$ for loss given default'}."),
+                   f"{'PD (AUC)' if g[0] == 'pd' else 'LGD ($R^2$)'}. {stat_descriptions[g[1]]}"),
     ))
     # ---- data exploration ----
     R.append((
         r"^(pd|lgd)_dataset_sizes$",
         lambda g: (
             (S_DATA, 0, g[0]),
-            f"Number of observations per processed {TASK_NAME[g[0]]} dataset. "
-            "The base-ten logarithmic axis starts at one observation. Labels give the exact row counts.",
+            f"Sample sizes after preprocessing for {TASK_NAME[g[0]]}. Labels give exact counts on a logarithmic axis.",
         ),
     ))
     R.append((
         r"^(pd|lgd)_target_balance$",
-        lambda g: ((S_DATA, 1, g[0]), "Observed default rate in each processed probability-of-default "
-                  "dataset. Bars give the percentage of observations labeled as defaults."),
+        lambda g: ((S_DATA, 1, g[0]), "Percentage of labeled observations in default in each processed PD dataset."),
     ))
     R.append((
         r"^(pd|lgd)_target_hists$",
         lambda g: (
             (S_DATA, 1, g[0]),
-            "Distribution of realized loss given default (LGD) in each processed dataset. "
-            "Bars give the share of loans in each 2.5-percentage-point bin of realised LGD, and the curve is a kernel "
-            "density estimate on the same scale. The vertical solid line marks the mean and the dashed line the median; "
-            "the panel subtitle gives the number of loans and both values.",
+            "Realized loss given default (LGD) by dataset. Bars give the share of loans in bins of width "
+            "0.025, including LGD of one in the last bin. The kernel density estimate is on the same scale. "
+            "Solid and dashed vertical lines mark the mean and median, respectively.",
         ),
     ))
     R.append((
@@ -386,10 +421,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         r"^processed_dataset_overview_slide$",
         lambda g: (
             (S_DATA, 9, "overview"),
-            "Observations, predictor columns and predictor cells (rows times predictors, including missing "
-            "entries and excluding the target) on logarithmic axes, with compact counts beside the bars "
-            "(k = thousand, M = million). The last panel gives the target level: the default rate for PD "
-            "datasets and the mean realised loss for LGD datasets.",
+            "Dataset dimensions after preprocessing. Predictor cells include missing values and exclude "
+            "the target. The first three panels use logarithmic scales (k = thousand, M = million). "
+            "The final panel shows default rates for PD and mean realized loss for LGD.",
         ),
     ))
 
@@ -409,8 +443,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_MATRIX, _metric_rank(g[1]), _VIEW["bar_mean"]),
             _with_foundation_note(
-                f"Mean {METRIC_DISPLAY[g[1]]} for each method on {TASK_NAME[g[0]]} datasets. "
-                "Each dataset contributes its five-fold mean. Bars run from best to worst and colours identify model families."
+                f"Mean {METRIC_DISPLAY[g[1]]} for {TASK_NAME[g[0]]}. Each dataset contributes its five-fold mean "
+                "with equal weight. " + ("Lower scores are better. " if g[1] in {"brier", "rmse", "mae"} else "")
+                + "Bar colors identify model families."
             ),
         ),
     ))
@@ -439,8 +474,8 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_MATRIX, _metric_rank(g[1]), _VIEW["ranking"]),
             _with_foundation_note(
-                f"Mean rank of each method across {TASK_NAME[g[0]]} datasets, based on {METRIC_DISPLAY[g[1]]}. "
-                "Lower ranks are better. Bar height gives the mean of the available within-dataset ranks, with tied methods sharing the average position. Fill identifies model family."
+                f"Mean rank by {METRIC_DISPLAY[g[1]]} across {TASK_NAME[g[0]]} datasets. "
+                "Rank 1 is best. Tied methods share the average of their positions within a dataset."
             ),
         ),
     ))
@@ -472,9 +507,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_inference_per_1000$",
         lambda g: (
             (S_COMPUTE, 3, 0),
-            f"Mean over five folds of the time each method (rows) needs to score 1,000 held-out rows of each "
-            f"{TASK_NAME[g[0]]} dataset (columns), scaled from the observed batch duration; s = seconds, "
-            "m = minutes. Grey cells have no measurement.",
+            f"Prediction time for {TASK_NAME[g[0]]}. Each test batch is scaled to 1,000 rows before "
+            "averaging over five folds. Rows follow median time across datasets. Darker cells indicate "
+            "longer times (s = seconds, m = minutes).",
         ),
     ))
     R.append((
@@ -501,9 +536,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_cost_by_phase$",
         lambda g: (
             (S_COMPUTE, 0, 1),
-            f"Hyperparameter search, final fit or context setup, prediction and their total for one {TASK_NAME[g[0]]} "
-            "evaluation fold. We sum phases within each fold, average the folds and report the median across datasets for each stage and the total. The time axis is "
-            "logarithmic (s = seconds, m = minutes). None marks a method without a search stage.",
+            f"Runtime by stage for {TASK_NAME[g[0]]}. We sum times within each fold before averaging "
+            "over folds and taking medians across datasets. The stage medians need not sum to the "
+            "median total. The label \\emph{none} indicates a skipped search.",
         ),
     ))
     R.append((
@@ -511,55 +546,39 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_COMPUTE, 0, 2),
             _with_foundation_note(
-                f"Each bar splits a method's measured {TASK_NAME[g[0]]} compute into search, final fit or context setup, "
-                "and prediction: summed stage time divided by summed total time over the same fully timed folds. "
-                "The columns give the median across datasets of mean total time per fold and the number of folds pooled."
+                f"Stage shares for {TASK_NAME[g[0]]}. Each segment divides the total time spent in a "
+                "stage by the total time across all measured folds. The adjacent columns report the median "
+                "across datasets of mean time per fold and the number of folds pooled."
             ),
         ),
     ))
 
     # ---- cost / quality ----
     R.append((
-        rf"^(pd|lgd)_cost_quality_(normalized_)?({M})(?:_inference)?$",
+        rf"^(pd|lgd)_cost_quality_(normalized_)?({M})(_inference)?$",
         lambda g: (
             (S_COSTQ, _metric_rank(g[2]), int(bool(g[1]))),
-            (
-                f"1 minus the mean normalized {METRIC_DISPLAY[g[2]]}. The gap is zero for the best score "
-                "and one for the worst score on each dataset. " if g[1] else
-                f"1 minus the mean {METRIC_DISPLAY[g[2]]} across datasets. "
-            )
-            + f"The comparison uses the {TASK_NAME[g[0]]} datasets shared by all timed methods. "
-            "After averaging folds, we report mean score and median time across datasets. The time axis is logarithmic. "
-            + "The total adds the common measured stages within each fold. The inference panel, where shown, "
-            "gives the time to score 1,000 test rows. "
-            + "Marker shape and colour give the model class. The outlined points and staircase identify the Pareto "
-            "frontier. The green arrow indicates higher predictive performance and shorter time. "
-            "Where present, the right panel enlarges the dashed region.",
+            _frontier_caption(*g),
         ),
     ))
 
     # ---- foundation-vs-baseline head-to-head ----
     R.append((r"^pd_vehicle_context_checks$", lambda g: ((S_HEAD, 8, 0),
-        "Real-TabPFN included Vehicle Loan in its pretraining data. If that exposure helped, it should act like "
-        "a head start: a gain over TabPFN v2 that is large when few labelled loans are available and fades as more "
-        "arrive. The green curve gives TabPFN v2 a known head start of 96 extra labelled loans for comparison. "
-        "(A) Mean held-out AUC over five folds against the number of labelled loans. (B) Gain over TabPFN v2 "
-        "with the same labelled loans; light dots are folds and the printed values are the mean gains at 32 loans. "
-        "In every fold all models are scored on the same 1,024 held-out loans.")))
+        "Vehicle Loan predictions on the same 1,024 held-out loans per fold. Real-TabPFN had prior "
+        "exposure to this dataset. As a positive control, TabPFNv2 receives 96 extra labeled loans. "
+        "The left panel shows five-fold means and the right shows paired gains over ordinary TabPFNv2. "
+        "Labels give the mean gains at 32 training loans.")))
     R.append((r"^pd_hmeq_audit$", lambda g: ((S_HEAD, 8, 1),
-        "(A) Benchmark models on the same test folds. (B) The same TabPFN-3.5 predictions scored on restricted "
-        "test rows: without near-duplicates of training rows, and split by whether debt-to-income was recorded; "
-        "the model is not refitted. (C) A boosting model refitted with information removed or training labels "
-        "shuffled, which locates the signal. (D), when available, refits TabPFN-3.5 with and without debt-to-income. "
-        "Open circles are folds; the diamond and printed value are the five-fold mean. Dotted line: chance; "
-        "dashed line: the TabPFN-3.5 benchmark mean.")))
+        "HMEQ discrimination across five folds. Panel A compares benchmark models. Panel B reuses "
+        "TabPFN-3.5 predictions on restricted test samples. Panel C refits a boosting model with altered "
+        "predictors or shuffled training labels. Circles show folds and diamonds show their mean.")))
     R.append((
         r"^(pd|lgd)_paired_foundation_gains_(auc|r2)$",
         lambda g: (
             (S_HEAD, _metric_rank(g[1]), 4),
-            f"A dot is one {TASK_NAME[g[0]]} dataset: the tabular foundation model's (TFM's) mean {METRIC_DISPLAY[g[1]]} minus tuned "
-            "CatBoost's over five matched folds; the diamond is the mean over datasets and rows are sorted by it. "
-            "Wins count datasets with a strictly positive gain out of those with all five matched folds.",
+            f"Paired {METRIC_DISPLAY[g[1]]} gains for {TASK_NAME[g[0]]}. Each dot shows the difference "
+            "between a TFM and tuned CatBoost on one dataset, averaged over five matched folds. Diamonds mark means across "
+            "datasets. Wins count strictly positive differences out of all matched datasets.",
         ),
     ))
     R.append((
@@ -582,11 +601,10 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_HEAD, _metric_rank(g[3]), 1),
             (
-                f"Relative gain in {METRIC_DISPLAY[g[3]]} against class imbalance for {TASK_NAME[g[0]]}. "
-                f"Each point is a dataset. The horizontal axis is the processed minority-class "
-                f"proportion, so lower values indicate stronger imbalance; green points favor "
-                f"{_method(g[1])} and vermilion points favor {_method(g[2])}. The grey line is an "
-                f"ordinary least-squares trend, a visual guide rather than a test."
+                f"Relative {METRIC_DISPLAY[g[3]]} gain over {_method(g[2])} by observed default rate. "
+                f"Each point represents one dataset. Positive values favor {_method(g[1])}. "
+                "Gains use the absolute baseline score as the denominator. The least-squares line "
+                "summarizes the cross-dataset association."
             ),
         ),
     ))
@@ -595,9 +613,8 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_HEAD, _metric_rank(g[3]), 2),
             (
-                f"Comparison of {METRIC_DISPLAY[g[3]]} for {TASK_NAME[g[0]]} across datasets. "
-                f"Each point is a dataset; the diagonal marks equal performance and points in the green "
-                f"half favor {_method(g[1])} and points below favor {_method(g[2])}."
+                f"Five-fold mean {METRIC_DISPLAY[g[3]]} on each {TASK_NAME[g[0]]} dataset. "
+                f"Points above the diagonal favor {_method(g[1])} and those below favor {_method(g[2])}."
             ),
         ),
     ))
@@ -607,10 +624,10 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_selected_calibration_summary$",
         lambda g: (
             (S_CAL, 0, g[0]),
-            "The three highest-ranked tabular foundation models (TFMs; mean dataset rank among complete methods), CatBoost and "
-            "the regression baseline, each in its own colour, on the same datasets. Left: fold-averaged observed "
-            "(solid) and mean predicted (hatched) values; each point is one dataset. Right: observed minus predicted "
-            "per dataset, so positive values indicate underprediction and negative values overprediction.",
+            f"Portfolio-level calibration for {TASK_NAME[g[0]]}. Each point is one dataset. "
+            "The left panel compares observed and predicted means averaged over folds. "
+            "The right shows paired differences in percentage points. Positive values indicate "
+            "underprediction. Boxes span the middle 50% and black lines mark medians.",
         ),
     ))
     R.append((
@@ -650,13 +667,11 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             "(columns)"
             + _page_suffix(f"{g[0]}_per_dataset_prediction_density", g[1])
             + ". "
-            + ("The ridges show out-of-fold default probabilities for loans that did not default "
-               "(lower, lighter) and loans that defaulted (upper, darker). Greater separation "
-               "indicates stronger discrimination. The dashed line marks the observed default rate."
+            + ("Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its "
+               "own peak. Dashed lines mark observed default rates. Densities use up to 20,000 loans per outcome."
                if g[0] == "pd" else
-               "Each panel shows the joint density of predicted LGD (horizontal) and realised LGD "
-               "(vertical) for held-out loans. The dashed diagonal marks equality. Points above "
-               "it represent underprediction and points below it represent overprediction."),
+               "Darker shading marks higher joint density among up to 20,000 held-out loans per panel. "
+               "Above the diagonal, realized losses exceed predictions."),
         ),
     ))
 
@@ -721,9 +736,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_STAT, 8, 1),
             _with_foundation_note(
-                f"Share of fold wins by {PRIMARY_METRIC[g[0]]} for {TASK_NAME[g[0]]} (fold-level PAMA). "
-                "Each fold contributes one win, divided equally among tied leaders. Only methods with at least "
-                "two credited wins are shown. The box includes all TFMs, even those below the display threshold."
+                f"Share of first places by {PRIMARY_METRIC[g[0]]} for {TASK_NAME[g[0]]} (PAMA). "
+                "Tied leaders split one fold win equally. Counts in parentheses are credited wins. "
+                "Only methods with at least two are shown. The TFM total includes all TFMs."
             ),
         ),
     ))
@@ -945,6 +960,41 @@ def _ordered_stems(d: Path) -> list[str]:
     return [s for _key, s in sorted((caption_for(s)[0], s) for s in pdfs)]
 
 
+def _paper_caption_block(figure) -> str:
+    label = f"fig:paper-{figure.number.lower()}"
+    return f"\\caption{{{figure.caption}}}\n\\label{{{label}}}"
+
+
+def _paper_section(directory: Path, stems: list[str], dry_run: bool) -> list[str]:
+    """One block per numbered figure, even if it is composed of multiple panels."""
+    from src.utils.paper_figures import FIGURES
+
+    available = set(stems)
+    out = [f"### Paper · {directory.name}\n"]
+    entries = []
+    for figure in FIGURES:
+        if not available.issuperset(figure.panels):
+            continue
+        available.difference_update(figure.panels)
+        out.append(f"#### Figure {figure.number}\n")
+        block = _paper_caption_block(figure)
+        for i, stem in enumerate(figure.panels):
+            subtitle = figure.subcaptions[i] if figure.subcaptions else ""
+            suffix = f" — {subtitle}" if subtitle else ""
+            out.append(f"- `{stem}.pdf`{suffix}")
+            entries.append({"file": stem + ".pdf", "figure": figure.number,
+                            "subcaption": subtitle, "caption": block})
+        out.append(f"\n```latex\n{block}\n```\n")
+    # Partial notebook runs can produce individual panels before a figure is complete.
+    for stem in sorted(available):
+        block = latex_caption_block(stem, f"paper/{directory.name}/{stem}")
+        entries.append({"file": stem + ".pdf", "caption": block})
+        out.append(f"`{stem}.pdf`\n\n```latex\n{block}\n```\n")
+    if not dry_run:
+        (directory / "_figures.json").write_text(json.dumps(entries, indent=2), encoding="utf8")
+    return out
+
+
 def generate_captions(
     figures_root: Path,
     experiments: Sequence[str] | None = None,
@@ -973,6 +1023,8 @@ def generate_captions(
             stems = _ordered_stems(d)
             if not stems:
                 return []
+            if title.startswith("paper/"):
+                return _paper_section(d, stems, dry_run)
             out = [f"## {title}\n"]
             rel_prefix = d.relative_to(grouped_root).as_posix()
             entries = []
@@ -993,6 +1045,8 @@ def generate_captions(
             group_name = group_dir.name
             if exps and group_name.lower() not in exps:
                 continue
+            if group_name == "paper" and any(group_dir.rglob("*.pdf")):
+                body.append("## Paper figures\n")
             for nb_dir in sorted(p for p in group_dir.rglob("*") if p.is_dir() and any(p.glob("*.pdf"))):
                 rel = nb_dir.relative_to(grouped_root).as_posix()
                 body += _grouped_section(rel, nb_dir)
@@ -1004,9 +1058,19 @@ def generate_captions(
         header = (
             "<!-- Auto-generated by src/utils/generate_captions.py -- do not edit by hand. -->\n\n"
             "# Figure captions\n\n"
-            "LaTeX-ready caption snippets for generated figures, grouped by notebook folder (`general/` and `paper/`). "
-            "Each block belongs to the PDF named above it.\n"
+            "Each general plot has its own caption. In the paper, panels share one caption per "
+            "numbered figure. Filenames follow panel order within each figure.\n"
         )
+        general = [item.strip()[len("## general/"):] for item in body if item.startswith("## general/")]
+        numbered = [item.strip().split()[-1] for item in body if item.startswith("#### Figure ")]
+        for label, supplement in (("Main paper", False), ("Supplement", True)):
+            numbers = [n for n in numbered if n.startswith("S") == supplement]
+            if numbers:
+                links = " · ".join(f"[{n}](#figure-{n.lower()})" for n in numbers)
+                header += f"\n**{label}**  {links}\n"
+        if general:
+            links = " · ".join(f"[{name}](#general{name.lower().replace('.', '')})" for name in general)
+            header += f"\n**General notebooks**  {links}\n"
         out = grouped_root / "CAPTIONS.md"
         if not dry_run:
             grouped_root.mkdir(parents=True, exist_ok=True)

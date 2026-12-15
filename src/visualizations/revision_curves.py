@@ -5,7 +5,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.ticker import FuncFormatter, MaxNLocator
+from matplotlib.ticker import MaxNLocator
 
 from src.data.dataset_names import display_name as dataset_name
 from src.data.dataset_names import sort_datasets
@@ -51,8 +51,8 @@ def plot_sampling_design(protocol, task, plans, *, out_dir, figsize=(8.0, 3.8)):
         ax.set_yticks(sorted(set(repeats)))
         ax.set_ylim(0, max(repeats) + 1)
         ax.set_xlabel("Labeled training rows (log scale)")
-        ax.set_ylabel("Training draws per fold")
-        ax.set_title(f"{task.upper()} · Training draws by sample size", loc="left")
+        ax.set_ylabel("Draws per training fold")
+        ax.set_title(f"{task.upper()} · Nested sampling schedule", loc="left")
         test = plan["panels"][0]
         report = (f"{len(plans)} datasets, {len(settings)} training sizes from {settings[0]:,} to "
                   f"{settings[-1]:,} rows. Each of {plan['folds']} folds has a fixed test panel of {test:,} rows.")
@@ -67,7 +67,7 @@ def plot_sampling_design(protocol, task, plans, *, out_dir, figsize=(8.0, 3.8)):
                         xytext=(5, 0), textcoords="offset points", va="center", fontsize=10)
         ax.set_yticks(y, [dataset_name(d) for d in order])
         ax.set_xlim(0, max(highs) * 1.15)
-        ax.set_xlabel("Defaults in one held-out fold")
+        ax.set_xlabel("Mean defaults per test fold")
         ax.set_title(f"Test defaults at {settings[0]:.2%} target prevalence", loc="left")
         ax.grid(axis="y", visible=False)
         report = (f"{len(plans)} datasets, {len(settings)} prevalence settings from {settings[0]:.2%} to "
@@ -100,8 +100,11 @@ def _axis(ax, protocol, settings, *, compact=False):
     else:
         pad = .03 * (high - low)
         ax.set_xlim(low - pad, high + pad)
-        ax.xaxis.set_major_locator(MaxNLocator(4 if compact else 6))
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{100 * value:g}%"))
+        # Label the actual endpoints. Zero defaults is outside this experiment.
+        interior = MaxNLocator(4 if compact else 6).tick_values(low, high)
+        gap = (high - low) * (0.18 if compact else 0.12)
+        ticks = [low, *(x for x in interior if low + gap < x < high - gap), high]
+        ax.set_xticks(ticks, [f"{100 * value:g}%" for value in ticks])
     ax.yaxis.set_major_locator(MaxNLocator(5))
 
 
@@ -222,20 +225,23 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
         ax.grid(True, which="major", color="#e6e6e6", lw=.6)
     for ax in list(axes.flat)[len(frames):]:
         ax.set_visible(False)
-    comparison = {"datasets": f"{metric} on each dataset",
-                  "relative": f"{metric} relative to each method’s peak",
-                  "average": f"Mean {metric} across datasets",
-                  "normalized": f"Normalized {metric} across datasets"}[view]
+    subject = "Learning curves" if context else "Sensitivity to default prevalence"
+    comparison = subject + {
+        "datasets": " by dataset",
+        "relative": " relative to each method’s peak",
+        "average": f" across {len(datasets)} datasets",
+        "normalized": " on a common scale",
+    }[view]
     fig.suptitle(f"{task.upper()} · {comparison}", fontweight="bold", fontsize=12.5)
-    xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and testing"
+    xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and test sets"
     # Label the x axis on the axes (the middle bottom panel), not the figure, so
     # the legend below the plot never collides with it.
     used = list(axes.flat)[:len(frames)]
     bottom = [ax for ax in used if ax.get_subplotspec().is_last_row() or
               ax is used[-1]]
     bottom[len(bottom) // 2].set_xlabel(xlabel, fontsize=10.5)
-    fig.supylabel({"relative": f"Percentage of peak mean {metric}",
-                   "normalized": f"Mean normalized {metric} (0 = worst, 1 = best per dataset)"}
+    fig.supylabel({"relative": f"Mean {metric} (% of own peak)",
+                   "normalized": f"Mean normalized {metric}"}
                   .get(view, f"Mean held-out {metric}" if not panels else f"Held-out {metric}"), fontsize=10.5)
     fig.legend(handles=[legend[m] for m in methods if m in legend], loc="outside lower center",
                ncol=min(5, len(legend)), frameon=False, fontsize=10)
@@ -275,7 +281,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir, figsize=Non
         figsize=figsize or (4.9 * len(comparators) + 0.5, 4.0),
         layout="constrained",
     )
-    xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and testing"
+    xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and test sets"
     for ax, comp in zip(axes.flat, comparators, strict=False):
         gap = _paired_gap(scores, leader, comp).reindex(settings).where(frame[[leader, comp]].notna().all(axis=1))
         ax.axhline(0.0, color="#666666", lw=0.95, ls="--", zorder=1)
@@ -285,7 +291,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir, figsize=Non
         ax.fill_between(settings, 0.0, gap, where=gap.lt(0), color="#b2182b", alpha=0.10, zorder=2)
         _axis(ax, protocol, settings, compact=context and len(comparators) > 1)
         ax.set_xlabel(xlabel, fontsize=10.0)
-        ax.set_ylabel(f"Δ {metric} ({display_name(leader)} − {display_name(comp)})", fontsize=10.0)
+        ax.set_ylabel(f"Mean paired {metric} difference", fontsize=10.0)
         ax.set_title(f"{display_name(leader)} minus {display_name(comp)}", fontsize=10.8, fontweight="bold", loc="left")
         ax.tick_params(labelsize=9.5)
         ax.spines[["top", "right"]].set_visible(False)
@@ -415,7 +421,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir, figsize=Non
                     ),
                     zorder=6,
                 )
-    fig.suptitle(f"{task.upper()} · Mean paired gain of {display_name(leader)} over baselines",
+    fig.suptitle(f"{task.upper()} · " + ("Gains by training size" if context else "Gains by default rate"),
                  fontweight="bold", fontsize=12.2)
     return _save(fig, out_dir, f"{task}_{protocol}_gaps")
 

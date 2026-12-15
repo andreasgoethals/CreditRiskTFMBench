@@ -475,6 +475,13 @@ def _import_plt():
     return plt, sns
 
 
+def _experiment_label(audit: Audit) -> str:
+    name = audit.experiment
+    if name.lower().startswith("experiment"):
+        return "Experiment " + name[len("experiment"):].strip()
+    return name
+
+
 def plot_coverage_heatmap(audit: Audit, task: str, ax=None):
     """Heatmap of dataset×method completion fraction (1=done, 0=missing, red=stale)."""
     plt, sns = _import_plt()
@@ -483,21 +490,23 @@ def plot_coverage_heatmap(audit: Audit, task: str, ax=None):
         return None
     if ax is None:
         import matplotlib.pyplot as _p
-        _, ax = _p.subplots(figsize=(max(6, 0.7 * mat.shape[1] + 3),
+        _, ax = _p.subplots(figsize=(max(6, 0.37 * mat.shape[1] + 3),
                                      max(4, 0.4 * mat.shape[0] + 2)))
     from src.methods.method_names import display_name
     data = mat.astype(float).rename(index=_ds_display_name, columns=display_name)
     if sns is not None:
-        sns.heatmap(data, annot=True, fmt=".2f", vmin=0, vmax=1,
-                    cmap="RdYlGn", cbar_kws={"label": "fraction complete"},
+        sns.heatmap(data, annot=True, fmt=".2g", annot_kws={"fontsize": 8}, vmin=0, vmax=1,
+                    cmap="RdYlGn", cbar_kws={"label": "Fraction complete"},
                     linewidths=0.5, linecolor="white", ax=ax)
     else:
         im = ax.imshow(data.values, vmin=0, vmax=1, cmap="RdYlGn", aspect="auto")
         ax.set_xticks(range(len(data.columns)), data.columns, rotation=45, ha="right")
         ax.set_yticks(range(len(data.index)), data.index)
-        ax.figure.colorbar(im, ax=ax, label="fraction complete")
-    ax.set_title(f"{audit.experiment} — {task.upper()} coverage "
-                 f"(complete / expected sweep points)")
+        ax.figure.colorbar(im, ax=ax, label="Fraction complete")
+    ax.set_title(f"{_experiment_label(audit)} · {task.upper()} result coverage")
+    ax.set(xlabel="", ylabel="")
+    ax.tick_params(axis="x", labelsize=9, rotation=90)
+    ax.tick_params(axis="y", labelsize=9, rotation=0)
     return ax.figure
 
 
@@ -520,16 +529,19 @@ def plot_fold_completeness(audit: Audit, ax=None):
         incomplete.append(len(inc_m))
         missing.append(len(exp_m - pres_m))
     if ax is None:
-        _, ax = _p.subplots(figsize=(max(6, 1.2 * len(methods) + 2), 4))
+        _, ax = _p.subplots(figsize=(max(7, 0.34 * len(methods) + 2), 5.2))
     x = range(len(methods))
     ax.bar(x, complete, label="complete", color="#2ca02c")
     ax.bar(x, incomplete, bottom=complete, label="incomplete", color="#ff7f0e")
     ax.bar(x, missing, bottom=[c + i for c, i in zip(complete, incomplete, strict=False)],
            label="missing", color="#d62728")
-    ax.set_xticks(list(x), methods, rotation=45, ha="right")
-    ax.set_ylabel("sweep points")
-    ax.set_title(f"{audit.experiment} — completeness by method")
-    ax.legend()
+    ax.set_xticks(list(x), methods, rotation=90, fontsize=9)
+    from matplotlib.ticker import MaxNLocator
+
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set_ylabel("Number of result records")
+    ax.set_title(f"{_experiment_label(audit)} · Fold coverage across tasks", pad=28)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1), ncol=3, frameon=False)
     return ax.figure
 
 
@@ -541,7 +553,7 @@ def plot_metric_distributions(audit: Audit, metric: str = "AUC", ax=None):
         return None
     import matplotlib.pyplot as _p
     if ax is None:
-        _, ax = _p.subplots(figsize=(max(6, 1.2 * df["base_method"].nunique() + 2), 4))
+        _, ax = _p.subplots(figsize=(max(7, 0.34 * df["base_method"].nunique() + 2), 5.2))
     sub = df.dropna(subset=[metric])
     if sub.empty:
         return None
@@ -552,8 +564,10 @@ def plot_metric_distributions(audit: Audit, metric: str = "AUC", ax=None):
     else:
         groups = [g[metric].values for _k, g in sub.groupby("base_method")]
         ax.boxplot(groups, labels=list(sub["base_method"].unique()))
-    ax.set_title(f"{audit.experiment} — {metric} distribution by method")
-    ax.tick_params(axis="x", rotation=45)
+    ax.set_title(f"{_experiment_label(audit)} · Variation in scores across datasets")
+    ax.set_xlabel("")
+    ax.set_ylabel("R²" if metric == "R2" else metric)
+    ax.tick_params(axis="x", rotation=90, labelsize=9)
     return ax.figure
 
 

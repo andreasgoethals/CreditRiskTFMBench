@@ -30,7 +30,7 @@ The executed notebooks include their tables and figures. You can read them on Gi
 | **2.** How much do additional labeled observations help? | [50–24,000 training rows](notebooks/general/Experiment2.1-PD.ipynb) | [50–3,600 training rows](notebooks/general/Experiment2.2-LGD.ipynb) |
 | **3.** How does discrimination change as defaults become rarer? | [0.25%–15% target default rates](notebooks/general/Experiment3.ipynb) | — |
 
-The four [paper notebooks](notebooks/paper/) generate all 58 PDF panels for the manuscript and supplement directly from the analysis inputs. Their layouts match the space available on the A4 pages. [Figure captions](output/figures/CAPTIONS.md) identify each PDF and describe its axes and sample. The [pilot](notebooks/general/Experiment0.ipynb) records an earlier single-split experiment. Its coverage and diagnostic warnings are separate from the five-fold benchmark.
+The four [paper notebooks](notebooks/paper/) generate 58 PDF panels for 13 manuscript figures and 34 supplementary figures. The [figure index](output/figures/CAPTIONS.md#paper-figures) groups the panels in reading order. Their inline captions and LaTeX snippets share [one source](src/utils/paper_figures.py). The [general captions](output/figures/CAPTIONS.md) describe each exploratory plot separately. The [pilot](notebooks/general/Experiment0.ipynb) records an earlier single-split experiment. Its coverage and diagnostic warnings are separate from the five-fold benchmark.
 
 ### Reading the comparisons
 

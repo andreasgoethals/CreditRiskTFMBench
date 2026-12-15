@@ -338,12 +338,12 @@ def save_or_show(
         fig.savefig(pdf_path, bbox_inches=bbox_inches, dpi=200)   # crisp on disk
         from src.utils.generate_captions import refresh_captions_for_saved_figure
         refresh_captions_for_saved_figure(pdf_path)
-    _display_inline(fig, dpi=96)                              # small inline PNG
+    _display_inline(fig, dpi=96, path=pdf_path)                              # small inline PNG
     plt.close(fig)
     return pdf_path
 
 
-def _display_inline(fig: plt.Figure, *, dpi: int = 96) -> None:
+def _display_inline(fig: plt.Figure, *, dpi: int = 96, path: Path | None = None) -> None:
     """Encode ``fig`` as PNG bytes and push through IPython.display.Image.
 
     Works with the Agg backend (no GUI required) and is a harmless no-op
@@ -364,6 +364,13 @@ def _display_inline(fig: plt.Figure, *, dpi: int = 96) -> None:
         return
     buf.seek(0)
     display(Image(data=buf.getvalue(), format="png"))
+    if path and path.parent.parent.name == "paper":
+        from IPython.display import Markdown
+
+        from src.utils.paper_figures import BY_PANEL, panel_caption
+
+        if path.stem in BY_PANEL and (caption := panel_caption(path.stem)):
+            display(Markdown(caption))
 
 
 # PD light blue, LGD dark orange: the task colours used in every notebook.
@@ -432,8 +439,8 @@ def plot_dataset_size_bar(
     ax.set_yticks(y, [_ds_name(d) for d in df["dataset"]], fontsize=10.5)
     _clean_axis(ax)
     ax.set_ylim(-.6, len(df) - .4)
-    ax.set_xlabel("Labelled observations (log scale)", fontsize=12)
-    ax.set_title(f"{task.upper()} · Observations per dataset", fontsize=14)
+    ax.set_xlabel("Labeled rows (log scale)", fontsize=12)
+    ax.set_title(f"{task.upper()} · Sample sizes by dataset", fontsize=14)
     return save_or_show(fig, out_path)
 
 
@@ -456,8 +463,8 @@ def plot_target_balance(
     ax.tick_params(axis="y", labelsize=10.5)
     _clean_axis(ax)
     ax.set_ylim(-.6, len(df) - .4)
-    ax.set_xlabel("Observations in default (%)", fontsize=12)
-    ax.set_title("PD · Default prevalence per dataset", fontsize=14)
+    ax.set_xlabel("Default rate (%)", fontsize=12)
+    ax.set_title("PD · Class balance across portfolios", fontsize=14)
     return save_or_show(fig, out_path)
 
 
@@ -603,7 +610,7 @@ def plot_lgd_target_hists(
         # The bottom panel of each column carries the x label and ticks.
         below = idx + ncols
         if below >= len(pairs) and idx < len(pairs):
-            ax.set_xlabel("Realised LGD", fontsize=9.5, fontweight="normal")
+            ax.set_xlabel("Realized LGD", fontsize=9.5, fontweight="normal")
             ax.xaxis.set_tick_params(labelbottom=True)
     handles = [
         Patch(color=C_BAR, alpha=.9, label="Loans per 0.025 interval"),
@@ -618,7 +625,7 @@ def plot_lgd_target_hists(
         spare[0].legend(handles=handles, loc="center", frameon=False, fontsize=9.5)
     else:
         fig.legend(handles=handles, loc="outside upper center", ncol=3, frameon=False, fontsize=9.5)
-    fig.suptitle("LGD · Distribution of realised losses", fontweight="bold", fontsize=13)
+    fig.suptitle("LGD · Loan-level loss distributions", fontweight="bold", fontsize=13)
     return save_or_show(fig, out_path)
 
 

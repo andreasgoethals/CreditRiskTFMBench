@@ -38,12 +38,12 @@ def paired_differences(scores, reference, metric, task, folder):
     ax.axvline(0, color="0.4", lw=1, ls="--")
     ax.set_yticks(range(len(means)), [display_name(m) for m in means.index])
     ax.set_xlabel(f"Paired difference in {_pretty_metric(metric)} (method minus {display_name(reference)})")
-    ax.set_title(f"{task} · Dataset-level differences from {display_name(reference)}")
+    ax.set_title(f"{task} · Paired differences across datasets")
     ax.grid(axis="y", visible=False)
     families = {method_class(m) for m in means.index}
     handles = [Line2D([], [], linestyle="", marker="o", color=METHOD_CLASS_COLORS[family],
                       label=family) for family in METHOD_CLASS_ORDER if family in families]
-    handles.append(Line2D([], [], linestyle="", marker="D", color="#263746", label="Dataset mean"))
+    handles.append(Line2D([], [], linestyle="", marker="D", color="#263746", label="Mean across datasets"))
     fig.legend(handles=handles, loc="outside lower center", ncol=min(5, len(handles)),
                frameon=False, fontsize=9)
     return _save(fig, folder, f"{task.lower()}_stat_effects")
@@ -100,8 +100,8 @@ def holm_comparisons(tables, task, metric, folder):
         ax.bar_label(bars, padding=4)
     ax.set_yticks(y, tables.keys())
     ax.set_xlim(0, max(1, max(len(t) for t in tables.values())) * 1.08)
-    ax.set_xlabel("Method pairs with p ≤ 0.05")
-    ax.set_title(f"{task} · Pairwise tests of {_pretty_metric(metric)} ({len(next(iter(tables.values())))} pairs)")
+    ax.set_xlabel("Number of pairs with p ≤ 0.05")
+    ax.set_title(f"{task} · Pairwise tests of {_pretty_metric(metric)} ({len(next(iter(tables.values()))):,} pairs)")
     fig.legend(loc="outside lower center", ncol=2, frameon=False)
     ax.grid(axis="y", visible=False)
     return _save(fig, folder, f"{task.lower()}_stat_holm")

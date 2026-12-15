@@ -1,0 +1,71 @@
+"""Keep notebook panels, caption groups and the two evaluation protocols distinct."""
+
+import json
+
+import matplotlib.pyplot as plt
+import pytest
+
+from src.utils.generate_captions import generate_captions, latex_caption_block
+from src.utils.paper_figures import BY_PANEL, FIGURES, panel_caption
+from src.visualizations.revision_curves import _axis
+
+
+def test_paper_index_groups_panels_in_reading_order(tmp_path):
+    root = tmp_path / "output"
+    folder = root / "figures" / "paper" / "Experiment1"
+    folder.mkdir(parents=True)
+    panels = [name for figure in FIGURES for name in figure.panels]
+    assert len(panels) == len(set(panels)) == 58
+    assert [f.number for f in FIGURES] == (
+        [str(i) for i in range(1, 14)] + [f"S{i}" for i in range(1, 35)]
+    )
+    for name in reversed(panels):
+        (folder / f"{name}.pdf").touch()
+    [index] = generate_captions(root)
+    body = index.read_text(encoding="utf-8")
+    entries = json.loads((folder / "_figures.json").read_text(encoding="utf-8"))
+    assert [entry["file"] for entry in entries] == [f"{name}.pdf" for name in panels]
+    assert body.count(r"\caption{") == len(FIGURES)
+    for figure in FIGURES:
+        assert not figure.subcaptions or len(figure.subcaptions) == len(figure.panels)
+        assert r"\caption{" + figure.caption + "}" in body
+        assert f"(#figure-{figure.number.lower()})" in body
+        if len(figure.panels) == 1:
+            name = figure.panels[0]
+            assert latex_caption_block(name, f"paper/Experiment1/{name}") in body
+        inline = "\n".join(panel_caption(name) for name in figure.panels)
+        assert inline.count(f"**Figure {figure.number}.**") == 1
+        assert r"\n" not in inline
+
+
+def test_partial_paper_run_does_not_claim_missing_panels(tmp_path):
+    folder = tmp_path / "output" / "figures" / "paper" / "Experiment1"
+    folder.mkdir(parents=True)
+    (folder / "pd_cd_auc.pdf").touch()
+    [index] = generate_captions(tmp_path / "output")
+    body = index.read_text(encoding="utf-8")
+    assert "pd_cd_auc.pdf" in body
+    assert "lgd_cd_r2.pdf" not in body
+    assert "#### Figure 4" not in body
+
+
+@pytest.mark.parametrize("task", ["pd", "lgd"])
+def test_pairwise_rates_and_fold_credit_have_different_units(task):
+    pairwise = BY_PANEL[f"{task}_winloss"].caption
+    assert "percentage of datasets" in pairwise and "strictly higher" in pairwise
+    pama = BY_PANEL[f"{task}_pama_min2wins"].caption
+    assert "folds" in pama and "split one win equally" in pama
+    normalized = latex_caption_block(f"{task}_dataset_dots_normalized_" + ("auc" if task == "pd" else "r2"))
+    assert "five-fold mean" in normalized
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_prevalence_ticks_show_actual_endpoints(compact):
+    fig, ax = plt.subplots()
+    try:
+        _axis(ax, "fixed_prevalence", [0.0025, 0.05, 0.15], compact=compact)
+        labels = [tick.get_text() for tick in ax.get_xticklabels()]
+        assert (labels[0], labels[-1]) == ("0.25%", "15%")
+        assert "0%" not in labels
+    finally:
+        plt.close(fig)
