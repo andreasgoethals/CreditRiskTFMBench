@@ -38,11 +38,10 @@ from src.utils.paths import (  # noqa: E402
     figure_root,
 )
 
-# The per-method tool is never auto-run (it's parametric/interactive).
-RUN_SKIP = {"Individual_Method_Runner"}
-# These never get a section in All_Results.md. Results_Checking IS run (a QA
-# audit), but its output is not a result to collect; the method runner is neither.
-NO_COLLECT = {"Individual_Method_Runner", "Results_Checking"}
+# The interactive runner and the diagnostics that require separate paired
+# predictions are opt-in. Neither contributes to the main benchmark report.
+RUN_SKIP = {"Individual_Method_Runner", "Benchmark_diagnostics"}
+NO_COLLECT = RUN_SKIP | {"Results_Checking"}
 # Back-compat alias (older callers / tests referenced this name).
 EXEMPT_STEMS = NO_COLLECT
 DEFAULT_VENV = PROJECT_ROOT / "creditrisktfmbenchvenv"
@@ -105,8 +104,8 @@ def _notebook_key(path: Path, notebooks_dir: Path = NOTEBOOKS_DIR) -> str:
 def discover_notebooks(notebooks_dir: Path = NOTEBOOKS_DIR,
                        *, include_exempt: bool = False) -> list[Path]:
     """All runnable ``.ipynb`` in folder (natural-sort) order. ``Results_Checking``
-    IS included (it gets re-run); only the per-method tool is dropped, unless
-    ``include_exempt``. Hidden/checkpoint notebooks are ignored."""
+    IS included (it gets re-run). Pass ``include_exempt`` to include opt-in
+    notebooks as well. Checkpoint notebooks are ignored."""
     nbs = [p for p in notebooks_dir.rglob("*.ipynb")
            if ".ipynb_checkpoints" not in p.parts]
     if not include_exempt:
