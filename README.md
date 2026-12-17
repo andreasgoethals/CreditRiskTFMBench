@@ -75,6 +75,8 @@ creditrisktfmbench experiment Experiment1 --task pd --dataset 0008.german --meth
 
 A workstation run writes scores and predictions to `output/experiment1/results/` by default. The [interactive example](notebooks/general/Individual_Method_Runner.ipynb) demonstrates two local XGBoost folds on Give Me Some Credit. It runs only when explicitly selected.
 
+Each Experiment 1 result JSON records the test-fold size and three metrics for probability or loss predictions. `CalibrationBias` equals `ObservedMean` minus `PredictedMean`, so a positive value indicates underprediction. PD uses default probabilities and LGD uses predictions clipped to [0, 1]. The calibration tables average the five folds equally. Missing timings are unavailable and must never be treated as zero. The separate NPZ files contain individual outcomes and predictions and should remain private.
+
 ### Rebuild the reports
 
 If you have the archived and current results, follow the [workstation instructions](VSC_RUN.md#reproduce-the-notebook-analyses) to assemble a new snapshot with the [source policy](config/experiment1/timing_sources.yaml). The policy combines retained measurements, timed refits and newer models. The default experiment configuration alone runs only part of this roster.

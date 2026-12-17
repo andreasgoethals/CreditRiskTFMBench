@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,9 +11,38 @@ import pytest
 from src.methods.method_metrics import (
     calculate_lgd_metrics,
     calculate_pd_metrics,
+    enrich_lgd_metrics,
+    enrich_pd_metrics,
     gini_from_auc,
     ks_statistic,
 )
+
+
+def test_bias_uses_probabilities_and_forwards_talent_metrics(monkeypatch):
+    import src.methods.method_metrics as metrics
+
+    y = np.array([0, 1, 1])
+    p = np.array([0.1, 0.3, 0.5])
+    labels = np.zeros_like(y)
+    m = calculate_pd_metrics(y, p, labels)
+    assert m["PredictedMean"] == pytest.approx(0.3)
+    assert m["CalibrationBias"] == pytest.approx(2 / 3 - 0.3)
+    assert "CalibrationBias" not in calculate_pd_metrics(y, None, labels)
+    result = SimpleNamespace(
+        metric_names=("ObservedMean", "PredictedMean", "CalibrationBias"),
+        metrics=(2 / 3, 0.3, 2 / 3 - 0.3),
+        predict_proba=np.column_stack([1 - p, p]), predict_labels=labels, threshold=0.6,
+    )
+    monkeypatch.setattr(metrics, "_prediction_means", lambda *_: pytest.fail("recomputed PD bias"))
+    assert enrich_pd_metrics(result, y)["CalibrationBias"] == pytest.approx(2 / 3 - 0.3)
+
+
+def test_lgd_bias_uses_clipped_predictions():
+    result = SimpleNamespace(predictions=np.array([-0.7, 0.2, 1.1]))
+    metrics = enrich_lgd_metrics(result, np.array([0.0, 0.1, 0.5]))
+    assert metrics["ObservedMean"] == pytest.approx(0.2)
+    assert metrics["PredictedMean"] == pytest.approx(0.4)
+    assert metrics["CalibrationBias"] == pytest.approx(-0.2)
 
 
 class TestPDMetrics:

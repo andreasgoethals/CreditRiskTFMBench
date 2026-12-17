@@ -19,6 +19,7 @@ once the CSV summaries exist.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
@@ -1002,6 +1003,32 @@ def _load_oof_prediction_pair(path: Path, task: str) -> tuple[np.ndarray, np.nda
     return np.concatenate(y_parts), np.concatenate(pred_parts), len(folds)
 
 
+def _calibration_summary(path: Path, task: str) -> tuple[float, float, float, int, int]:
+    """Weight folds equally. Older results may only have prediction arrays."""
+    scalar_path = path.with_suffix(".json")
+    if scalar_path.is_file():
+        payload = json.loads(scalar_path.read_bytes())
+        folds = list(payload["folds"].values())
+        if any("CalibrationBias" in fold["metrics"] for fold in folds):
+            if len(folds) != payload["n_folds"]:
+                raise ValueError(f"Incomplete fold summaries in {scalar_path}")
+            names = ("ObservedMean", "PredictedMean", "CalibrationBias")
+            values = np.array([[fold["metrics"][key] for key in names] for fold in folds],
+                              dtype=float)
+            if not np.isfinite(values).all() or not np.allclose(
+                values[:, 0] - values[:, 1], values[:, 2], rtol=0, atol=1e-12
+            ):
+                raise ValueError(f"Inconsistent calibration metrics in {scalar_path}")
+            observed, predicted, bias = values.mean(axis=0)
+            n = sum(int(fold["n_test"]) for fold in folds)
+            return float(observed), float(predicted), float(bias), n, len(folds)
+
+    pairs = _prediction_folds(path, task)
+    observed = float(np.mean([y.mean() for y, _ in pairs]))
+    predicted = float(np.mean([p.mean() for _, p in pairs]))
+    return observed, predicted, observed - predicted, sum(len(y) for y, _ in pairs), len(pairs)
+
+
 def calibration_bias_table(
     df: pd.DataFrame,
     *,
@@ -1029,17 +1056,11 @@ def calibration_bias_table(
                 method=method,
                 hpo_mode=hpo_mode,
             )
-            if not path.exists():
-                logger.warning("Calibration predictions are unavailable for %s on %s",
-                               _display_name(method), _ds_name(dataset))
-                continue
             try:
-                folds = _prediction_folds(path, task)
-            except (OSError, ValueError) as exc:
+                observed_mean, predicted_mean, bias, n, count = _calibration_summary(path, task)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
                 logger.warning("Calibration summary: skipping %s (%s)", path, exc)
                 continue
-            observed_mean = float(np.mean([y.mean() for y, _ in folds]))
-            predicted_mean = float(np.mean([p.mean() for _, p in folds]))
             rows.append(
                 {
                     "task": task.lower(),
@@ -1047,9 +1068,9 @@ def calibration_bias_table(
                     "method": method,
                     "observed_mean": observed_mean,
                     "predicted_mean": predicted_mean,
-                    "calibration_bias": observed_mean - predicted_mean,
-                    "n_observations": sum(len(y) for y, _ in folds),
-                    "n_folds": len(folds),
+                    "calibration_bias": bias,
+                    "n_observations": n,
+                    "n_folds": count,
                 }
             )
     table = pd.DataFrame(rows)

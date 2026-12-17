@@ -116,7 +116,16 @@ def save_method(
         "folds": {},
     }
     for fold_id, fold in sorted(method_results.items()):
-        payload["folds"][str(fold_id)] = _fold_scalars(fold)
+        scalars = _fold_scalars(fold)
+        if experiment.lower() == "experiment1":
+            if fold.get("y_true") is not None:
+                scalars["n_test"] = len(fold["y_true"])
+            # Legacy adapter timings cannot be compared with the TALENT phases.
+            if not scalars["measurements"]:
+                for key in ("fit_time", "predict_time", "validation_predict_time",
+                            "hpo_time", "parameter_training_time", "fit_role"):
+                    scalars[key] = None
+        payload["folds"][str(fold_id)] = scalars
     payload["info"] = _to_jsonable(next(iter(method_results.values())).get("info", {}))
     payload["aggregates"] = _aggregate(payload["folds"])
     payload["n_folds"] = len(payload["folds"])

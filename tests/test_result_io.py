@@ -16,6 +16,22 @@ import pytest
 class TestSaveMethod:
     """Tests for the per-(dataset, method) JSON+npz layout (result_io.save_method)."""
 
+    def test_experiment1_keeps_only_instrumented_times(self, tmp_path):
+        from src.utils.result_io import save_method
+
+        old = {"fit_time": 12, "predict_time": 3, "hpo_time": 5, "used_hpo": True,
+               "metrics": {"AUC": 0.8}, "y_true": [0, 1]}
+        new = {**old, "measurements": {"seeds": [{"fit_seconds": 12, "predict_seconds": 3}]}}
+        path, _ = save_method({1: old, 2: new}, base=tmp_path, experiment="experiment1",
+                              task="pd", dataset="test", method="example")
+        folds = json.loads(path.read_bytes())["folds"]
+        for field in ("fit_time", "predict_time", "hpo_time"):
+            assert folds["1"][field] is None
+            assert folds["2"][field] == new[field]
+        assert folds["1"]["used_hpo"] is True
+        assert folds["1"]["metrics"] == old["metrics"]
+        assert folds["1"]["n_test"] == 2
+
     def test_save_method_round_trip(self, tmp_path: Path):
         import numpy as np
 

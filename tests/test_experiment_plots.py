@@ -85,6 +85,30 @@ def test_calibration_bias_table_averages_fold_probabilities(tmp_path):
     assert table.loc[0, "n_folds"] == 2
 
 
+def test_calibration_summary_without_prediction_archive(tmp_path):
+    from src.utils.result_io import save_method
+
+    def fold(n, observed, predicted):
+        return {
+            "y_true": np.full(n, observed),
+            "metrics": {"ObservedMean": observed, "PredictedMean": predicted,
+                        "CalibrationBias": observed - predicted},
+        }
+
+    _, archive = save_method(
+        {1: fold(2, 1, 0.8), 2: fold(3, 0, 0.1)}, base=tmp_path, experiment="experiment1",
+        task="pd", dataset="example", method="model__HPO",
+    )
+    archive.unlink()
+    df = pd.DataFrame({"dataset": ["example"], "method": ["model"]})
+    row = ep.calibration_bias_table(df, results_root=tmp_path, task="pd").iloc[0]
+    assert row["observed_mean"] == pytest.approx(0.5)
+    assert row["predicted_mean"] == pytest.approx(0.45)
+    assert row["calibration_bias"] == pytest.approx(0.05)
+    assert row["n_observations"] == 5
+    assert row["n_folds"] == 2
+
+
 def test_selected_calibration_summary_has_two_panels_and_requested_order(monkeypatch):
     methods = ["tabpfn_v3_5", "tabicl_v2", "catboost", "LogReg"]
     table = pd.DataFrame({

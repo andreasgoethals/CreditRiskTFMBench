@@ -4,7 +4,7 @@ What this module does
 ---------------------
 TALENT now computes the bread-and-butter classification metrics
 (Accuracy, F1, Precision, Recall, balanced accuracy, LogLoss, AUC) **plus
-calibration metrics (Brier, ECE)** for every classifier, and tunes the
+calibration metrics (Brier, ECE)** for probabilistic classifiers, and tunes the
 decision threshold on the validation split automatically. So this module
 is reduced to credit-risk-specific KPIs that TALENT does not carry:
 
@@ -21,12 +21,9 @@ TALENT's tuned-threshold metrics are surfaced via :func:`enrich_pd_metrics`
 and :func:`enrich_lgd_metrics`, which take a TALENT ``RunResult`` plus the
 ground-truth labels and return the full credit-risk metric dictionary.
 
-Historical helpers
-------------------
-``find_optimal_threshold_f1`` and the local Brier block were deleted --
-TALENT's ``model/lib/threshold.tune_threshold`` and
-``model/lib/calibration.{brier_score, expected_calibration_error}``
-supersede them.
+Signed bias is the observed mean minus the predicted mean. For PD we use
+positive-class probabilities. For LGD we use the same clipped predictions
+as for the other regression metrics.
 """
 
 from __future__ import annotations
@@ -62,6 +59,20 @@ from sklearn.metrics import (
 _LOG_EPS = 1e-15
 # Threshold below which a correlation denominator is treated as 0.
 _CORR_EPS = 1e-10
+_MEAN_METRICS = ("ObservedMean", "PredictedMean", "CalibrationBias")
+
+
+def _prediction_means(y_true: np.ndarray, prediction: np.ndarray) -> dict[str, float]:
+    """Apply TALENT's metric to the predictions used by the benchmark."""
+    from TALENT import benchmark
+
+    if hasattr(benchmark, "mean_prediction_metrics"):
+        return benchmark.mean_prediction_metrics(y_true, prediction)
+
+    # Frozen paper environments predate the TALENT helper.
+    observed = float(np.mean(y_true, dtype=np.float64))
+    predicted = float(np.mean(prediction, dtype=np.float64))
+    return dict(zip(_MEAN_METRICS, (observed, predicted, observed - predicted), strict=True))
 
 
 # ============================================================================
@@ -136,7 +147,8 @@ def calculate_pd_metrics(
     dict
         Keys: ``Accuracy``, ``Balanced_Accuracy``, ``Precision``,
         ``Recall``, ``F1``, ``MCC``, ``AUC``, ``LogLoss``, ``Brier``,
-        ``ECE``, ``Gini``, ``KS``, ``Optimal_Threshold``.
+        ``ECE``, ``Gini``, ``KS``, ``Optimal_Threshold``. With probabilities, also
+        ``ObservedMean``, ``PredictedMean`` and ``CalibrationBias``.
     """
     y_true = np.asarray(y_true).ravel()
     y_pred = np.asarray(y_pred).ravel()
@@ -146,8 +158,8 @@ def calculate_pd_metrics(
         y_prob = np.asarray(y_prob)
         if y_prob.ndim == 2 and y_prob.shape[1] == 2:
             pos_proba = y_prob[:, 1]
-        elif y_prob.ndim == 1:
-            pos_proba = y_prob
+        elif y_prob.ndim == 1 or (y_prob.ndim == 2 and y_prob.shape[1] == 1):
+            pos_proba = y_prob.ravel()
 
     metrics: dict[str, float] = {}
 
@@ -184,6 +196,11 @@ def calculate_pd_metrics(
             metrics["LogLoss"] = float("nan")
     metrics.setdefault("Brier", float("nan"))
     metrics.setdefault("ECE", float("nan"))
+    if pos_proba is not None:
+        if talent_metrics is not None and all(key in talent_metrics for key in _MEAN_METRICS):
+            metrics.update({key: float(talent_metrics[key]) for key in _MEAN_METRICS})
+        else:
+            metrics.update(_prediction_means(y_true, pos_proba))
 
     # Credit-risk specific
     metrics["Gini"] = gini_from_auc(metrics["AUC"])
@@ -272,7 +289,9 @@ def calculate_lgd_metrics(
     y_true = np.asarray(y_true).ravel()
     y_pred = np.asarray(y_pred).ravel()
 
-    metrics: dict[str, float] = {}
+    # TALENT's run metrics describe raw regression outputs. Apply its helper
+    # again after LGD clipping so the bias matches the archived predictions.
+    metrics = _prediction_means(y_true, y_pred)
 
     # Standard regression metrics
     metrics["R2"] = _safe(r2_score, y_true, y_pred)
