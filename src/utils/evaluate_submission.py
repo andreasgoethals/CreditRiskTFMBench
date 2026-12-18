@@ -10,7 +10,7 @@ import numpy as np
 
 from src.methods.contributor import load_method, prepared_folds, run_fold, score_predictions
 from src.utils.check_method import check_method
-from src.utils.config_reader import load_config
+from src.utils.config_reader import candidate_settings
 from src.utils.file_hash import file_hash
 from src.utils.result_io import save_method
 
@@ -80,19 +80,20 @@ def main(argv=None):
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--output", type=Path, required=True, help="New private worker directory")
     args = parser.parse_args(argv)
-    config = load_config("Experiment1")
-    if not config["datasets"][args.task].get(args.dataset):
-        parser.error("Choose an enabled dataset for the selected task")
+    try:
+        split, methods = candidate_settings(args.task, args.dataset)
+    except ValueError as exc:
+        parser.error(str(exc))
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", args.name) or "__" in args.name:
         parser.error("Use a lowercase method identifier without double underscores")
-    if args.name.casefold() in {m.casefold() for m in config["methods"][args.task]}:
+    if args.name.casefold() in {m.casefold() for m in methods}:
         parser.error("The identifier is already registered")
     if args.output.exists():
         parser.error("Choose a fresh output directory for this evaluation")
     digest = file_hash(args.adapter)
     with load_method(args.adapter) as factory:
         check_method(factory, args.task, args.device, score=True)
-        results = evaluate(factory, args.task, args.dataset, config["split"], args.device, digest)
+        results = evaluate(factory, args.task, args.dataset, split, args.device, digest)
     if file_hash(args.adapter) != digest:
         raise ValueError("The adapter changed during evaluation")
     args.output.mkdir(parents=True, exist_ok=False)

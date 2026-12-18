@@ -311,6 +311,27 @@ def _base_config(
     }
 
 
+def candidate_settings(task: str, dataset: str) -> tuple[dict, set[str]]:
+    """Read the fixed Experiment 1 protocol for a worker limited to one approved dataset."""
+    import re
+
+    from src.data.dataset_inventory import row_count
+
+    if task not in ("pd", "lgd") or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", dataset):
+        raise ValueError("Invalid task or dataset identifier")
+    folder = get_config_dir("Experiment1")
+    data = _read_yaml(_experiment_file(folder, "data"))
+    block = data[f"dataset_{task}"]
+    if "min_rows" in block:
+        count = row_count(task, dataset)
+        if count is None or count < int(block["min_rows"]):
+            raise ValueError("The selected dataset is missing or too small")
+    elif not block.get(dataset):
+        raise ValueError("The selected dataset is disabled")
+    methods = _read_yaml(_experiment_file(folder, "methods"))["methods"][task]
+    return data["split"], set(methods)
+
+
 def load_config(experiment_name: str, *, paper_methods: bool = False) -> dict[str, Any]:
     """
     Load and validate the config for a given experiment.

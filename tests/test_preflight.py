@@ -177,9 +177,7 @@ def test_private_candidate_import(tmp_path, monkeypatch, task):
         return _local_folds(task, example_data(track), {**split, "row_limit": 256})
 
     monkeypatch.setattr(evaluate_submission, "prepared_folds", artificial_folds)
-    config = evaluate_submission.load_config("Experiment1")
-    config["datasets"][task] = {"portfolio": True}
-    monkeypatch.setattr(evaluate_submission, "load_config", lambda _: config)
+    monkeypatch.setattr("src.data.dataset_inventory.row_count", lambda task, dataset: 256)
     output = tmp_path / "candidate"
     args = [
         str(Path("examples/creditarena/method.py")),
