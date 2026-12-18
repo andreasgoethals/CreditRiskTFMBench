@@ -1,4 +1,6 @@
-# Select one source per experiment. Method overrides take precedence.
+# Historical source selection for the archive and revision comparison.
+# Current analysis uses the private Experiment 1 release inventory and the
+# Experiment 2 and 3 row plans. Changing this file does not select a release.
 experiment0: {source: archive, methods: {}}
 experiment1:
   source: archive

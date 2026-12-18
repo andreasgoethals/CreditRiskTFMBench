@@ -17,6 +17,15 @@ def _write_pd_oof(path, y_true, y_prob):
     )
 
 
+@pytest.mark.parametrize("experiment", ["experiment2", "experiment3"])
+def test_train_only_summary_does_not_require_legacy_hpo_column(tmp_path, experiment):
+    pd.DataFrame([{"task": "pd", "dataset": "example", "method": "catboost", "metric.AUC": 0.7}]).to_csv(
+        tmp_path / f"{experiment}_per_fold.csv", index=False
+    )
+    rows = ep.load_summary(tmp_path, experiment=experiment, task="pd", aggregated=False, auto_summarize=False)
+    assert rows["metric.AUC"].tolist() == [0.7]
+
+
 def test_frontier_leaders_connect_crowded_points_to_their_own_labels():
     from itertools import combinations
 

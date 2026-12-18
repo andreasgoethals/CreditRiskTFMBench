@@ -430,11 +430,8 @@ def _run_one_point(
         if experiment.lower() not in ("experiment0", "experiment1"):
             raise ValueError("Train-only curves use curve-worker; the packed runner reads historical plans.")
         verify_revision_inputs(results_root, experiment, task, dataset, config)
-    # Experiments 2 & 3 PACK all of a cell's sweep points into one
-    # <method>.json (metrics only), instead of one file per point — otherwise
-    # the sweep exhausts the project-storage inode quota. The SLURM generator
-    # keeps a cell's points in a single array task, so the packed file has a
-    # single writer (no lock needed).
+    # Historical Experiments 2 and 3 pack metrics by cell to conserve inodes.
+    # Each array task owns a shard, so resume checks must search all shards.
     packed = experiment.lower() in ("experiment2", "experiment3")
     if packed:
         already_done = has_complete_packed_point(

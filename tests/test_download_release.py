@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from src.utils.download_release import download_release
@@ -28,7 +29,9 @@ def transfer(tmp_path, monkeypatch):
     fold = {"fit_time": None, "predict_time": None, "metrics": {"CalibrationBias": 0.0}}
     data = dict(task="pd", dataset="german", method="catboost", folds=dict.fromkeys("12345", fold))
     (remote / METRICS).write_text(json.dumps(data))
-    (remote / PREDICTIONS).write_bytes(b"synthetic archive")
+    np.savez(remote / PREDICTIONS, **{
+        f"fold_{k}_{field}": [0, 1] for k in "12345" for field in ("y_true", "y_pred", "y_prob")
+    })
     (remote / PAIR / "other.npz").write_bytes(b"never fetched")
     record = dict(
         task="pd",
@@ -126,6 +129,24 @@ def test_wrong_fold_coverage_rejected_even_when_hash_matches(transfer):
         download_release(HOST, ROOT, output=local)
     assert not (local / METRICS).exists()
     assert not (local / MANIFEST).exists()
+
+
+@pytest.mark.parametrize("bad", [None, [0.1], [float("nan"), 0.9]])
+def test_invalid_predictions_rejected_even_when_hash_matches(transfer, bad):
+    remote, local, _ = transfer
+    with np.load(remote / PREDICTIONS) as archive:
+        arrays = dict(archive)
+    if bad is None:
+        del arrays["fold_5_y_prob"]
+    else:
+        arrays["fold_5_y_prob"] = bad
+    np.savez(remote / PREDICTIONS, **arrays)
+    manifest = json.loads((remote / MANIFEST).read_bytes())
+    manifest["records"][0]["predictions_sha256"] = file_hash(remote / PREDICTIONS)
+    (remote / MANIFEST).write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="prediction archive|y_prob"):
+        download_release(HOST, ROOT, output=local)
+    assert not any((local / path).exists() for path in (MANIFEST, PREDICTIONS, METRICS))
 
 
 def test_changed_remote_manifest_stops_publication(transfer, monkeypatch):

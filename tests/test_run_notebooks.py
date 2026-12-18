@@ -271,6 +271,32 @@ def test_execute_notebook_fails_loudly_if_nothing_was_written(tmp_path, monkeypa
                             kernel_name="python3", out_dir=out_dir)
 
 
+def test_failed_release_verification_cannot_use_stale_summaries(tmp_path, monkeypatch):
+    root = tmp_path / "output"
+    (root / "experiment1/releases").mkdir(parents=True)
+    target = tmp_path / "Experiment1.ipynb"
+    monkeypatch.setattr(rn, "analysis_results_root", lambda: root)
+    monkeypatch.setattr(rn, "discover_notebooks", lambda: [target])
+    monkeypatch.setattr(rn, "_process_notebook", lambda *a, **k: pytest.fail("stale summaries"))
+
+    def failed(command, **kwargs):
+        assert command[-1] == "experiment1"
+        raise rn.subprocess.CalledProcessError(1, command, stderr="Missing result pair")
+
+    monkeypatch.setattr(rn.subprocess, "run", failed)
+    status = rn.run([target], py=Path("python"), do_clear=True, do_execute=True,
+                    do_md=True, md_path=root / "report.md", timeout=1, allow_errors=False,
+                    kernel_name="python3", continue_on_error=False, include_results=False)
+    assert status == 1
+    assert not (root / "report.md").exists()
+
+
+def test_csv_only_analysis_does_not_require_release(tmp_path, monkeypatch):
+    monkeypatch.setattr(rn, "analysis_results_root", lambda: tmp_path)
+    monkeypatch.setattr(rn.subprocess, "run", lambda *a, **k: pytest.fail("no results"))
+    assert not rn.presummarize_experiments(Path("python"), [tmp_path / "Experiment1.ipynb"])
+
+
 # ---------------------------------------------------------------------------
 #  Cloud-sync / AV resilience
 # ---------------------------------------------------------------------------
@@ -307,6 +333,8 @@ class TestTransientIoIsRetried:
     def test_read_gives_up_with_an_actionable_message(self, tmp_path, monkeypatch):
         nb = tmp_path / "N.ipynb"
         nb.write_text("{}", encoding="utf-8")
+        unrelated = tmp_path / "N.ipynb.tmp"
+        unrelated.write_bytes(b"other writer")
         monkeypatch.setattr(Path, "read_text",
                             lambda self, *a, **k: (_ for _ in ()).throw(
                                 OSError(22, "Invalid argument")))
@@ -315,6 +343,7 @@ class TestTransientIoIsRetried:
         with pytest.raises(OSError) as excinfo:
             rn.read_notebook_text(nb)
         msg = str(excinfo.value)
+        assert unrelated.read_bytes() == b"other writer"
         assert "N.ipynb" in msg
         assert "OneDrive" in msg or "Drive" in msg, "must hint at the real cause"
         assert "-j 1" in msg, "must offer the workaround"

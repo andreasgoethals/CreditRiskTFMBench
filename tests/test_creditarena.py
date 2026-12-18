@@ -65,7 +65,9 @@ def test_release_carry_forward_and_pin(tmp_path, result):
     assert release(tmp_path)[key].metrics.parent.name == "v1"
 
 
-@pytest.mark.parametrize("bad_path", ["../a/b/v1", "pd/../b/v1", "pd/a/b/v4", "lgd/a/b/v1"])
+@pytest.mark.parametrize("bad_path", [
+    "../a/b/v1", "pd/../b/v1", "pd/a/b/v4", "lgd/a/b/v1", "pd/a//b/v1", "pd/a/con/v1",
+])
 def test_invalid_manifest(tmp_path, result, bad_path):
     write_manifest(tmp_path, [dict(result, path=bad_path)])
     with pytest.raises(ValueError):
@@ -153,3 +155,40 @@ def test_failed_build_preserves_previous_release(tmp_path, result):
     assert verify_release(tmp_path, "latest") == 1
     assert not (tmp_path / "experiment1/releases/v2.json").exists()
     assert not (tmp_path / "experiment1/results/pd/german/catboost/v2").exists()
+
+
+def test_build_never_replaces_a_concurrently_installed_manifest(tmp_path, result, monkeypatch):
+    from src.utils import releases
+
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps(dict(version="v2", folds=5, records=[result])))
+    target = tmp_path / "experiment1/releases/v2.json"
+    verify = releases._verify
+
+    def install_during_verification(index):
+        verify(index)
+        target.write_bytes(b"concurrent")
+
+    monkeypatch.setattr(releases, "_verify", install_during_verification)
+    with pytest.raises(FileExistsError):
+        releases.build_release(tmp_path, plan)
+    assert target.read_bytes() == b"concurrent"
+
+
+def test_verify_rejects_mismatched_test_targets(tmp_path, result):
+    original = release(tmp_path)[("pd", "0008.german", "catboost")]
+    pair = original.metrics.parents[2] / "other/v1"
+    pair.mkdir(parents=True)
+    data = json.loads(original.metrics.read_bytes())
+    data["method"] = "other"
+    (pair / "metrics.json").write_text(json.dumps(data))
+    with np.load(original.predictions) as archive:
+        arrays = dict(archive)
+    arrays["fold_4_y_true"] = [1, 0]
+    np.savez(pair / "predictions.npz", **arrays)
+    other = dict(result, method="other", path="pd/german/other/v1",
+                 metrics_sha256=file_hash(pair / "metrics.json"),
+                 predictions_sha256=file_hash(pair / "predictions.npz"))
+    write_manifest(tmp_path, [result, other], "v2")
+    with pytest.raises(ValueError, match="Inconsistent test targets"):
+        verify_release(tmp_path, "v2")

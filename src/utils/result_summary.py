@@ -26,6 +26,7 @@ import warnings
 from collections.abc import Iterable
 from pathlib import Path
 from statistics import mean
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from src.utils.paths import experiment_results_dir
@@ -226,7 +227,7 @@ def collect_fold_results(base: Path, experiment: str):
     # A sweep point normally lives in exactly one packed shard, but replicated
     # runs (TABPFN_REPLICATE_PARTITIONS) or overlapping resubmissions can write
     # it to more than one shard file. Dedupe on (task, dataset, method_full,
-    # fold) -- last writer wins -- so a duplicated point doesn't inflate fold
+    # fold), keeping the first occurrence so a duplicate doesn't inflate fold
     # counts or skew the per-method aggregates.
     if rows:
         seen: set = set()
@@ -356,17 +357,20 @@ def summarize_to_csv(
     out_dir.mkdir(parents=True, exist_ok=True)
     per_fold_path = out_dir / f"{experiment}_per_fold.csv"
     per_method_path = out_dir / f"{experiment}_per_method.csv"
-    # Verify inputs before replacing a usable report.
+    # Finish verification, aggregation and both CSV writes before replacing
+    # either report. A failed rebuild must leave the previous tables intact.
     df = collect_fold_results(base, experiment)
-    for _stale in (per_fold_path, per_method_path):
-        _stale.unlink(missing_ok=True)
-
-    if _HAS_POLARS:
-        df.write_csv(per_fold_path)
-        aggregate_by_method(df).write_csv(per_method_path)
-    else:
-        df.to_csv(per_fold_path, index=False)
-        aggregate_by_method(df).to_csv(per_method_path)
+    with TemporaryDirectory(dir=out_dir, prefix=".summary-") as work:
+        folds = Path(work) / per_fold_path.name
+        methods = Path(work) / per_method_path.name
+        if _HAS_POLARS:
+            df.write_csv(folds)
+            aggregate_by_method(df).write_csv(methods)
+        else:
+            df.to_csv(folds, index=False)
+            aggregate_by_method(df).to_csv(methods)
+        folds.replace(per_fold_path)
+        methods.replace(per_method_path)
 
     return [per_fold_path, per_method_path]
 

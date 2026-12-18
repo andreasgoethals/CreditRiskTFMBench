@@ -37,6 +37,7 @@ from src.utils.paths import (  # noqa: E402
     experiment_results_dir,
     figure_root,
 )
+from src.utils.releases import published  # noqa: E402
 
 # The interactive runner and the diagnostics that require separate paired
 # predictions are opt-in. Neither contributes to the main benchmark report.
@@ -171,13 +172,9 @@ def _retry_io(action, path: Path, what: str):
             return action()
         except OSError as exc:
             if attempt == _IO_ATTEMPTS:
-                # Do not leave the sibling temp file behind as debris.
-                tmp = path.with_name(path.name + ".tmp")
-                with suppress(OSError):
-                    tmp.unlink(missing_ok=True)
                 raise OSError(
                     f"could not {what} {path.name} after {_IO_ATTEMPTS} attempts "
-                    f"over ~{_IO_BACKOFF_S * (2 ** _IO_ATTEMPTS - 2):.0f}s "
+                    f"over ~{_IO_BACKOFF_S * (2 ** (_IO_ATTEMPTS - 1) - 1):.0f}s "
                     f"({type(exc).__name__}: {exc}). If this repo sits in a "
                     f"OneDrive/Google Drive folder, pause syncing or exclude it "
                     f"-- or rerun with -j 1."
@@ -200,9 +197,10 @@ def write_notebook_text(path: Path, text: str) -> None:
     that window entirely.
     """
     def _do() -> None:
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, path)
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".notebook-") as work:
+            tmp = Path(work) / "notebook.tmp"
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, path)
 
     with _WRITE_LOCK:                # see _WRITE_LOCK: never two replaces at once
         _retry_io(_do, path, "write")
@@ -428,14 +426,14 @@ def presummarize_experiments(py: Path, targets: Sequence[Path], *,
     experiment1 rebuilds, and under parallel execution it is a write race on the
     shared CSVs. Building them here (in venv subprocesses, so this controller
     stays stdlib-only) and setting ``CREDITRISKTFMBENCH_SKIP_AUTO_SUMMARIZE`` for the
-    kernels fixes both. Experiments with no local result files are skipped (a
-    CSV-only download reads the existing CSVs as-is). Returns True when the
-    pass ran (even if some experiment failed -- failures are reported loudly and
-    the kernels' missing-CSV fallback still applies).
+    kernels fixes both. CSV-only downloads can still read their tables as-is.
+    A release inventory requires verification even if every pair is missing.
+    Stop on a failed rebuild so a stale CSV cannot mask the error.
     """
     root = analysis_results_root()
     todo = [exp for exp in _experiments_of(targets)
-            if next(experiment_results_dir(root, exp).rglob("*.json"), None) is not None]
+            if published(root, exp)
+            or next(experiment_results_dir(root, exp).rglob("*.json"), None) is not None]
     if not todo:
         return False
     code = ("import sys; from src.utils.result_summary import summarize_to_csv; "
@@ -456,11 +454,13 @@ def presummarize_experiments(py: Path, targets: Sequence[Path], *,
             except subprocess.CalledProcessError as exc:
                 failures.append(futs[fut])
                 tail = ((exc.stderr or "") + (exc.stdout or "")).strip().splitlines()[-4:]
-                print(f"   [warn] pre-summarize failed for {futs[fut]}: " + " | ".join(tail))
+                print(f"   Summary failed for {futs[fut]}: " + " | ".join(tail))
     kept = [e for e in todo if e not in failures]
     print(f"summaries: rebuilt {', '.join(kept) or '(none)'} once up front "
           f"({time.perf_counter() - t0:.1f}s)"
           + (f" -- FAILED: {', '.join(failures)}" if failures else ""))
+    if failures:
+        raise RuntimeError(f"Could not rebuild summaries for {', '.join(sorted(failures))}")
     return True
 
 
@@ -608,10 +608,13 @@ def run(targets: list[Path], *, py: Path | None, do_clear: bool, do_execute: boo
     # Build each target experiment's summary CSVs once, up front, and tell the
     # kernels to skip their own per-session refresh (see presummarize_experiments).
     extra_env: dict[str, str] = {}
-    if do_execute and py is not None and presummarize_experiments(
-        py, targets, jobs=max(1, jobs), verbose=verbose
-    ):
-        extra_env["CREDITRISKTFMBENCH_SKIP_AUTO_SUMMARIZE"] = "1"
+    if do_execute and py is not None:
+        try:
+            if presummarize_experiments(py, targets, jobs=max(1, jobs), verbose=verbose):
+                extra_env["CREDITRISKTFMBENCH_SKIP_AUTO_SUMMARIZE"] = "1"
+        except RuntimeError as exc:
+            print(f"{exc}. Stopping before notebook execution.")
+            return 1
 
     def _kwargs(nb_path: Path) -> dict:
         key = _notebook_key(nb_path)
@@ -751,7 +754,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-v", "--verbose", action="store_true",
                     help="stream raw nbconvert/kernel output live (default: quiet, shown only on failure; implies -j 1)")
     ap.add_argument("--no-captions", action="store_true",
-                    help="don't regenerate output/CAPTIONS.md after running")
+                    help="don't regenerate output/figures/CAPTIONS.md after running")
     ap.add_argument("--venv", type=Path, default=DEFAULT_VENV,
                     help=f"project venv whose kernel runs the notebooks (default: {DEFAULT_VENV})")
     ap.add_argument("--python", type=Path, default=None,

@@ -10,6 +10,26 @@ from src.visualizations.experiment1_costs import timing_summary
 from src.visualizations.revision_curves import _paired_gap
 
 
+def test_failed_aggregation_preserves_previous_summaries(tmp_path, monkeypatch):
+    from src.utils import result_summary
+
+    tables = [tmp_path / f"experiment1_per_{name}.csv" for name in ("fold", "method")]
+    for path in tables:
+        path.write_bytes(b"previous")
+    frame = _panel()
+    if result_summary._HAS_POLARS:
+        frame = result_summary.pl.from_pandas(frame)
+    monkeypatch.setattr(result_summary, "collect_fold_results", lambda *args: frame)
+
+    def fail(_frame):
+        raise ValueError("invalid input")
+
+    monkeypatch.setattr(result_summary, "aggregate_by_method", fail)
+    with pytest.raises(ValueError, match="invalid input"):
+        result_summary.summarize_to_csv(tmp_path, "experiment1", tmp_path)
+    assert all(path.read_bytes() == b"previous" for path in tables)
+
+
 def _panel():
     return pd.DataFrame({
         "dataset": list("aaabbbccc"),

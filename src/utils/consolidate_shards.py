@@ -12,9 +12,8 @@ correct. The only downside is cosmetic: the shards accumulate as many small
 files (one per task per resubmission).
 
 This tool consolidates them: for every cell it unions all shard points into the
-canonical ``<method>.json`` (last writer wins on a duplicated point) and deletes
-the shard files, leaving one tidy file per cell. Safe to run repeatedly; a later
-resubmit simply creates fresh shards you can consolidate again.
+canonical ``<method>.json`` (last shard in filename order wins on a duplicated
+point) and deletes the merged shards. Stop writers before consolidating.
 
     python -m src.utils.consolidate_shards --dry-run
     python -m src.utils.consolidate_shards
@@ -34,6 +33,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.utils.paths import results_root as _default_results_root  # noqa: E402
 
 
+def _read_packed(path: Path) -> dict:
+    """Do not replace or retire a file whose contents could not be merged."""
+    try:
+        payload = json.loads(path.read_bytes())
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Cannot read packed results: {path}") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("points"), dict):
+        raise ValueError(f"Expected packed results: {path}")
+    return payload
+
+
 def consolidate_shards(
     results_root: Path | str | None = None,
     experiments: Sequence[str] | None = None,
@@ -43,7 +53,9 @@ def consolidate_shards(
     the shards. Returns ``{cells, shards_merged, shards_deleted}``."""
     from src.utils.paths import writable_results
     root = writable_results(Path(results_root or _default_results_root()))
-    exps = {e.lower() for e in experiments} if experiments else None
+    exps = {e.strip().lower() for e in experiments} if experiments is not None else None
+    if exps is not None and (not exps or "" in exps):
+        raise ValueError("An experiment filter must contain a name")
     report = {"cells": 0, "shards_merged": 0, "shards_deleted": 0}
     if not root.exists():
         return report
@@ -53,7 +65,7 @@ def consolidate_shards(
         parts = sp.relative_to(root).parts
         if len(parts) == 5 and parts[1] == "results":
             parts = (parts[0], *parts[2:])
-        if len(parts) != 4:
+        if len(parts) != 4 or parts[1] not in ("pd", "lgd"):
             continue
         if exps and parts[0].lower() not in exps:
             continue
@@ -62,21 +74,14 @@ def consolidate_shards(
 
     for (cell_dir, base, exp, task, dataset), shards in sorted(cells.items(), key=lambda kv: str(kv[0])):
         canon = cell_dir / f"{base}.json"
-        merged: dict | None = None
         if canon.exists():
-            try:
-                merged = json.loads(canon.read_text())
-            except (OSError, json.JSONDecodeError):
-                merged = None
-        if not isinstance(merged, dict) or "points" not in merged:
+            merged = _read_packed(canon)
+        else:
             merged = {"experiment": exp, "task": task, "dataset": dataset,
                       "method": base, "packed": True, "points": {}}
         for sp in sorted(shards):
-            try:
-                payload = json.loads(sp.read_text())
-            except (OSError, json.JSONDecodeError):
-                continue
-            merged["points"].update(payload.get("points") or {})
+            payload = _read_packed(sp)
+            merged["points"].update(payload["points"])
             if "info" not in merged and isinstance(payload.get("info"), dict):
                 merged["info"] = payload["info"]
             report["shards_merged"] += 1
@@ -95,7 +100,7 @@ def consolidate_shards(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--experiment", nargs="*", help="limit to these experiments (default: all)")
+    ap.add_argument("--experiment", nargs="+", action="extend", help="limit to these experiments (default: all)")
     ap.add_argument("--results-root", type=Path, default=None,
                     help="results root (default: auto-resolved; project storage on the VSC)")
     ap.add_argument("--dry-run", action="store_true", help="report only, change nothing")

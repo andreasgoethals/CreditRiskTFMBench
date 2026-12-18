@@ -34,7 +34,7 @@ import yaml
 
 from src.utils.paths import analysis_results_root, experiment_results_dir
 from src.utils.paths import summary_dir as notebook_summary_dir
-from src.utils.releases import result_paths
+from src.utils.releases import published, result_paths
 
 # Pin the non-interactive Agg backend so the module imports cleanly
 # under SLURM (no ``$DISPLAY``), CI (no Tk), and Jupyter alike. Figures
@@ -861,10 +861,10 @@ def load_summary(
         results_root = analysis_results_root() if summary_dir == notebook_summary_dir(exp) else summary_dir.parent
         exp_dir = experiment_results_dir(results_root, exp)
         cache_key = (exp, results_root.resolve(), summary_dir.resolve())
-        results_present = exp_dir.is_dir() and next(exp_dir.rglob("*.json"), None) is not None
+        results_present = published(results_root, exp) or next(exp_dir.rglob("*.json"), None) is not None
         # Refresh the CSVs ONCE per experiment per session whenever the result
         # files are present -- so simply RUNNING a notebook rebuilds the summaries
-        # from the latest results (old CSVs are deleted first in summarize_to_csv).
+        # from the latest results.
         # A CSV-only download (no result files locally) just reads the CSV as-is.
         # run_notebooks sets CREDITRISKTFMBENCH_SKIP_AUTO_SUMMARIZE after building the
         # CSVs itself ONCE up front: notebooks then skip this refresh, which both
@@ -910,9 +910,10 @@ def load_summary(
     if hpo_mode == "default":
         if exp in ("experiment2", "experiment3"):
             # Select the headline fit when a historical pair contains both variants.
-            group = [k for k in ("task", "dataset", "method", "sweep_axis", "sweep_value") if k in df]
-            has_headline = df["hpo_mode"].eq("HPO").groupby([df[k] for k in group], dropna=False).transform("any")
-            df = df[df["hpo_mode"].eq("HPO") | ~has_headline]
+            if "hpo_mode" in df:
+                group = [k for k in ("task", "dataset", "method", "sweep_axis", "sweep_value") if k in df]
+                has_headline = df["hpo_mode"].eq("HPO").groupby([df[k] for k in group], dropna=False).transform("any")
+                df = df[df["hpo_mode"].eq("HPO") | ~has_headline]
             hpo_mode = None
         else:
             hpo_mode = "HPO" if exp in ("experiment0", "experiment1") else "NO_HPO"

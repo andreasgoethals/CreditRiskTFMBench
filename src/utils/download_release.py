@@ -9,7 +9,7 @@ import re
 import subprocess
 import tempfile
 from dataclasses import replace
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path
 
 from src.utils.file_hash import file_hash
 from src.utils.releases import PAPER_RELEASE, _index, _verify, _version_key
@@ -138,14 +138,6 @@ def download_release(
 
         data = json.loads(manifest.read_bytes())
         index = _index(target, data)
-        for row in data["records"]:
-            raw = row["path"]
-            parts = PurePosixPath(raw)
-            if raw != parts.as_posix() or any(
-                p.endswith(".") or PureWindowsPath(p).is_reserved() for p in parts.parts
-            ):
-                raise ValueError(f"Unsafe release entry: {raw}")
-
         missing = []
 
         def locate(path: Path, sha: str) -> Path:

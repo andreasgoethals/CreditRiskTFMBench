@@ -204,10 +204,7 @@ def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
         figure = BY_PANEL.get(stem)
         if figure and len(figure.panels) == 1:
             return _paper_caption_block(figure)
-    if parts and parts[0].startswith("experiment"):
-        n_folds = _cv_splits(parts[0])
-    else:
-        n_folds = None
+    n_folds = _cv_splits(parts[0]) if parts[0].startswith("experiment") else None
     if n_folds:
         if n_folds == 1:
             for old, new in _SINGLE_SPLIT_REWRITES.items():

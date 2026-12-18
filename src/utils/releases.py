@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import MappingProxyType
+from zipfile import BadZipFile
 
 from src.utils.file_hash import file_hash
 
@@ -56,8 +58,11 @@ def _index(manifest: Path, data: dict):
         key = row["task"], row["dataset"], row["method"]
         relative = PurePosixPath(row["path"])
         if (len(relative.parts) != 4 or relative.parts[0] != key[0] or key[0] not in ("pd", "lgd")
+                or relative.as_posix() != row["path"]
+                or any(part.endswith(".") or PureWindowsPath(part).is_reserved() for part in relative.parts)
                 or not all(re.fullmatch(r"[a-z0-9][a-z0-9._-]*", part) for part in relative.parts)
                 or _version_key(relative.name) > _version_key(version)
+                or type(row["native_fit_predict_timing"]) is not bool
                 or key in index or relative in seen):
             raise ValueError(f"Invalid or duplicate release entry: {key}, {relative}")
         seen.add(relative)
@@ -95,7 +100,29 @@ def verify_release(base: Path, version: str = PAPER_RELEASE) -> int:
     return _verify(release(base, version))
 
 
+def _check_predictions(path, key, test_sets):
+    """Apply the same held-out panel checks to builds, transfers and local verification."""
+    import numpy as np
+
+    task, dataset, _ = key
+    try:
+        with np.load(path, allow_pickle=False) as arrays:
+            for i in range(1, 6):
+                prefix = f"fold_{i}_"
+                y = arrays[prefix + "y_true"].ravel()
+                reference = test_sets.setdefault((task, dataset, i), y)
+                if not len(y) or not np.isfinite(y).all() or not np.array_equal(reference, y):
+                    raise ValueError(f"Inconsistent test targets: {path}, fold {i}")
+                for field in (("y_pred", "y_prob") if task == "pd" else ("y_pred",)):
+                    values = arrays[prefix + field]
+                    if not values.size or len(values) != len(y) or not np.isfinite(values).all():
+                        raise ValueError(f"Invalid {field}: {path}, fold {i}")
+    except (BadZipFile, EOFError, KeyError, TypeError) as exc:
+        raise ValueError(f"Invalid prediction archive: {path}") from exc
+
+
 def _verify(index):
+    test_sets = {}
     for key, result in index.items():
         for path, digest in ((result.metrics, result.metrics_sha256),
                              (result.predictions, result.predictions_sha256)):
@@ -106,11 +133,15 @@ def _verify(index):
         if identity != key or set(payload["folds"]) != set("12345"):
             raise ValueError(f"Wrong identity or fold coverage: {result.metrics}")
         for fold in payload["folds"].values():
-            if fold.get("metrics", {}).get("CalibrationBias") is None:
-                raise ValueError(f"Missing bias: {result.metrics}")
+            bias = fold.get("metrics", {}).get("CalibrationBias")
+            if type(bias) not in (int, float) or not math.isfinite(bias):
+                raise ValueError(f"Missing or invalid bias: {result.metrics}")
             times = (fold.get("fit_time"), fold.get("predict_time"))
             if any((value is not None) != result.timed for value in times):
                 raise ValueError(f"Inconsistent timing coverage: {result.metrics}")
+            if result.timed and any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in times):
+                raise ValueError(f"Invalid timing: {result.metrics}")
+        _check_predictions(result.predictions, key, test_sets)
     return len(index)
 
 
@@ -124,7 +155,6 @@ def build_release(base: Path, plan_path: Path):
     import shutil
     import tempfile
 
-    import numpy as np
     from filelock import FileLock
 
     plan = json.loads(plan_path.read_bytes())
@@ -145,7 +175,6 @@ def build_release(base: Path, plan_path: Path):
             row.setdefault("predictions_sha256", "")
             row.setdefault("native_fit_predict_timing", False)
         _index(staged, plan)
-        test_sets = {}
         pending_pairs = []
         previous = {}
         for row in plan["records"]:
@@ -176,7 +205,6 @@ def build_release(base: Path, plan_path: Path):
                         raise ValueError(f"Conflicting result: {destination}")
                 else:
                     pending_pairs.append((incoming, destination))
-                pair = incoming
             else:
                 if relative.name == version:
                     raise ValueError(f"A new result needs a source: {relative}")
@@ -188,18 +216,6 @@ def build_release(base: Path, plan_path: Path):
                 row.update(metrics_sha256=inherited.metrics_sha256,
                            predictions_sha256=inherited.predictions_sha256,
                            native_fit_predict_timing=inherited.timed)
-                pair = destination
-            with np.load(pair / "predictions.npz", allow_pickle=False) as arrays:
-                for i in range(1, 6):
-                    prefix = f"fold_{i}_"
-                    y = arrays[prefix + "y_true"].ravel()
-                    reference = test_sets.setdefault((row["task"], row["dataset"], i), y)
-                    if not len(y) or not np.array_equal(reference, y):
-                        raise ValueError(f"Inconsistent test targets: {relative}, fold {i}")
-                    for field in (("y_pred", "y_prob") if row["task"] == "pd" else ("y_pred",)):
-                        values = arrays[prefix + field]
-                        if len(values) != len(y) or not np.isfinite(values).all():
-                            raise ValueError(f"Invalid {field}: {relative}, fold {i}")
         # A partial import is never selectable. Exact copies can be reused after interruption.
         staged.write_bytes((json.dumps(plan, indent=2, sort_keys=True) + "\n").encode())
         selected = _index(staged, plan)
@@ -213,7 +229,9 @@ def build_release(base: Path, plan_path: Path):
         for incoming, destination in pending_pairs:
             destination.parent.mkdir(parents=True, exist_ok=True)
             incoming.rename(destination)
-        os.replace(staged, target)
+        # A concurrent downloader does not take the builder's lock. Never
+        # replace a manifest that appeared after the initial existence check.
+        os.link(staged, target)
     return target
 
 

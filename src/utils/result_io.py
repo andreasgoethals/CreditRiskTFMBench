@@ -338,9 +338,8 @@ def has_complete_result(
 #      "points": {"<method>__rowN": {"folds":{...},"aggregates":{...},"n_folds":k}, ...},
 #      "info": {...}}
 #
-# No npz is written (predictions are dropped for these experiments). The SLURM
-# generator keeps all of a cell's points in ONE array task, so the
-# read-modify-write below is a safe single writer -- no file lock needed.
+# These historical sweeps dropped predictions. A cell can span several Slurm
+# tasks. Each task writes its own shard, so no file lock is needed.
 
 def _scalars_payload(method_results: Mapping[int, Mapping[str, Any]]) -> dict[str, Any]:
     """Build the metrics-only ``{folds, aggregates, n_folds}`` block for a result."""

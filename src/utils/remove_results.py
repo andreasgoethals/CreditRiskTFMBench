@@ -45,6 +45,7 @@ import os
 import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 # Make ``src`` importable when run as a plain script from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -56,9 +57,12 @@ _ARRAY_PREFIXES = ("y_true", "y_prob", "y_pred", "val_y_true", "val_y_prob")
 
 def _norm(values: Iterable[str] | None) -> set[str] | None:
     """Lower-cased set of filter values, or ``None`` to mean 'match all'."""
-    if not values:
+    if values is None:
         return None
-    return {str(v).strip().lower() for v in values if str(v).strip()}
+    normalized = {str(v).strip().lower() for v in values}
+    if not normalized or "" in normalized:
+        raise ValueError("An explicit result filter must contain a name")
+    return normalized
 
 
 def _parse_stem(stem: str):
@@ -73,10 +77,8 @@ def _parse_stem(stem: str):
 def _drop_folds_in_place(json_path: Path, fold_set: set[int], dry_run: bool) -> bool:
     """Remove ``fold_set`` from one result file (packed or plain). Returns True
     if anything changed. Rewrites the JSON (+ trims the npz) atomically."""
-    try:
-        payload = json.loads(json_path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return False
+    original = json_path.read_bytes()
+    payload = json.loads(original)
     drop = {str(f) for f in fold_set}
     changed = False
 
@@ -100,27 +102,35 @@ def _drop_folds_in_place(json_path: Path, fold_set: set[int], dry_run: bool) -> 
     if not changed or dry_run:
         return changed
 
-    tmp = json_path.parent / f".{json_path.name}.{os.getpid()}.tmp"
-    tmp.write_text(json.dumps(payload, indent=2))
-    os.replace(tmp, json_path)
-
-    # Trim the matching arrays out of the npz (plain results only).
+    # Stage both files before modifying either. A damaged archive must leave
+    # the original JSON and its fold counts intact for recovery.
     npz_path = json_path.with_suffix(".npz")
-    if npz_path.exists():
+    with TemporaryDirectory(dir=json_path.parent, prefix=".trim-") as work:
+        staged = Path(work) / json_path.name
+        staged.write_text(json.dumps(payload, indent=2))
+        if not npz_path.exists():
+            os.replace(staged, json_path)
+            return True
+        import numpy as np
+        with np.load(npz_path, allow_pickle=False) as npz:
+            keep = {k: npz[k] for k in npz.files
+                    if not any(k == f"fold_{f}_{p}" for f in fold_set for p in _ARRAY_PREFIXES)}
+        tmpz = staged.with_suffix(".npz")
+        if keep:
+            np.savez_compressed(tmpz, **keep)
+        # Publish the reduced fold list first. An interruption can then leave
+        # extra arrays, but no retained fold will lack its predictions.
+        backup = Path(work) / "original.tmp"
+        backup.write_bytes(original)
+        os.replace(staged, json_path)
         try:
-            import numpy as np
-            with np.load(npz_path, allow_pickle=False) as npz:
-                keep = {k: npz[k] for k in npz.files
-                        if not any(k == f"fold_{f}_{p}" for f in fold_set for p in _ARRAY_PREFIXES)}
             if keep:
-                tmpz = npz_path.parent / f".{npz_path.name}.{os.getpid()}.tmp"
-                with open(tmpz, "wb") as fh:
-                    np.savez_compressed(fh, **keep)
                 os.replace(tmpz, npz_path)
             else:
                 npz_path.unlink(missing_ok=True)
-        except Exception:  # noqa: BLE001 -- npz trim is best-effort
-            pass
+        except OSError:
+            os.replace(backup, json_path)
+            raise
     return True
 
 
@@ -146,7 +156,9 @@ def remove_results(
     root = writable_results(Path(results_root or _default_results_root()))
     f_exp, f_task, f_ds, f_meth = (_norm(experiments), _norm(tasks),
                                    _norm(datasets), _norm(methods))
-    fold_set = {int(x) for x in folds} if folds else None
+    fold_set = {int(x) for x in folds} if folds is not None else None
+    if fold_set is not None and not fold_set:
+        raise ValueError("An explicit fold filter must contain a fold number")
 
     report: dict[str, list] = {"removed": [], "fold_trimmed": [], "summaries": []}
     affected_exps: set[str] = set()
@@ -174,7 +186,7 @@ def remove_results(
             if hpo is False and is_hpo:
                 continue
 
-            rel = "/".join(parts)
+            rel = json_path.relative_to(root).as_posix()
             if fold_set is None:
                 report["removed"].append(rel)
                 affected_exps.add(exp.lower())
@@ -192,7 +204,7 @@ def remove_results(
             for suffix in ("_per_fold.csv", "_per_method.csv"):
                 p = sumdir / f"{exp}{suffix}"
                 if p.exists():
-                    report["summaries"].append(f"summaries/{p.name}")
+                    report["summaries"].append(p.relative_to(root).as_posix())
                     if not dry_run:
                         p.unlink(missing_ok=True)
 
@@ -209,14 +221,14 @@ def remove_results(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--experiment", nargs="*", help="e.g. experiment1 experiment2 (default: all)")
-    ap.add_argument("--task", nargs="*", help="pd / lgd (default: both)")
-    ap.add_argument("--dataset", nargs="*", help="dataset dir name(s), e.g. 0003.vehicle_loan")
-    ap.add_argument("--method", nargs="*", help="method base name(s), e.g. dummy tabicl_v2")
+    ap.add_argument("--experiment", nargs="+", action="extend", help="e.g. experiment1 experiment2 (default: all)")
+    ap.add_argument("--task", nargs="+", action="extend", help="pd / lgd (default: both)")
+    ap.add_argument("--dataset", nargs="+", action="extend", help="dataset dir name(s), e.g. 0003.vehicle_loan")
+    ap.add_argument("--method", nargs="+", action="extend", help="method base name(s), e.g. dummy tabicl_v2")
     grp = ap.add_mutually_exclusive_group()
     grp.add_argument("--hpo", action="store_true", help="only the tuned (__HPO) results")
     grp.add_argument("--no-hpo", action="store_true", help="only the untuned results")
-    ap.add_argument("--folds", nargs="*", type=int,
+    ap.add_argument("--folds", nargs="+", action="extend", type=int,
                     help="drop ONLY these fold ids from each matched result (keeps the rest)")
     ap.add_argument("--results-root", type=Path, default=None,
                     help="results root (default: auto-resolved; project storage on the VSC)")
