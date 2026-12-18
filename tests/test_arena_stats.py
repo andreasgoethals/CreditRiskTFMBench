@@ -131,3 +131,56 @@ def test_public_rank_normalization_coverage_and_frontier():
         assert.ok(mod.quality('CalibrationBias',-.01)>mod.quality('CalibrationBias',.03));
     """
     subprocess.run([NODE, "--input-type=module", "-e", script, str(source)], check=True)
+
+
+def test_frontier_navigation_and_notebook_zoom():
+    """Exercise the actual chart math without a browser or private results."""
+    import pandas as pd
+
+    from src.visualizations.experiment_plots import _frontier_zoom_box
+
+    frame = pd.DataFrame({
+        "time": [0.01, 1, 2, 2.4, 3, 5, 6, 8, 10, 400, 900],
+        "y": [0.31, 0.261, 0.242, 0.239, 0.229, 0.24, 0.23, 0.228, 0.25, 0.34, 0.30],
+    })
+    points = [{"x": np.log10(t), "y": y} for t, y in frame.to_numpy()]
+    x0, x1, y0, y1, _ = _frontier_zoom_box(frame, True, maximize=False)
+    runner = """
+        import {readFileSync} from "node:fs";
+        import assert from "node:assert/strict";
+        const source = file => readFileSync(process.argv[1] + '/' + file, 'utf8');
+        const url = text => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
+        const analysis = url(source('analysis.js'));
+        const chart = url(source('frontier.js').replace('./analysis.js', analysis));
+        const {viewport, magnify, detailBounds, ordinate} = await import(chart);
+        const {times} = await import(analysis);
+        const anchor = {x:.15,y:.8};
+        const zoom = magnify(viewport(),4,anchor);
+        for(const [coord,span] of [['x','w'],['y','h']]){
+          assert.ok(Math.abs(zoom[coord]+anchor[coord]*zoom[span]-anchor[coord])<1e-12);
+        }
+        assert.deepEqual(magnify(zoom, .25, anchor),viewport());
+        const pan = magnify(zoom,1,anchor,{x:-100,y:100});
+        assert.deepEqual(pan,{w:.25,h:.25,x:.75,y:0});
+        assert.deepEqual(viewport(-2,3,-4,2),{w:1/64,h:1,x:63/64,y:0});
+        assert.equal(ordinate('AUC',false,false,.75),.25);
+        assert.equal(ordinate('R2',false,false,-.25),1.25);
+        assert.equal(ordinate('RMSE',false,false,.25),.25);
+        assert.equal(ordinate('RMSE',false,true,.25),.75);
+        assert.equal(ordinate('CalibrationBias',false,false,-.02),.02);
+        assert.equal(ordinate('Optimal_Profit',false,false,10),-10);
+        assert.equal(ordinate('AUC',true,false,4),4);
+        const data = {keys:['total_time'],folds:[1,3,200].map(t=>({a:Array(5).fill([t])}))};
+        assert.equal(times(data,[0,1,2],'a','total_time','median'),3);
+        assert.equal(times(data,[0,1,2],'a','total_time','mean'),68);
+        assert.equal(detailBounds([]),undefined);
+        console.log(JSON.stringify(detailBounds(JSON.parse(readFileSync(0,'utf8')))));
+    """
+    result = subprocess.run(
+        [NODE, "--input-type=module", "-e", runner, str(SCRIPT.parent)],
+        input=json.dumps(points),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert json.loads(result.stdout) == pytest.approx([np.log10(x0), np.log10(x1), y0, y1])

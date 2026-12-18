@@ -11,7 +11,7 @@ python -m src.utils.download_release --host USER@login.hpc.kuleuven.be --root /l
 python -m src.utils.check_method --release-root output --version v1
 ```
 
-The downloader checks the SSH return status and both output streams, verifies the inventory and downloads only missing files by batch SFTP. It checks hashes for existing and incoming files before installing the manifest last. It stops on conflicts. The local destination must support hard links. Keep this directory private. It includes individual outcomes and predictions.
+The downloader checks the SSH return status and both output streams, verifies the inventory and downloads only missing files by batch SFTP. It checks hashes for existing and incoming files before installing the manifest last. It stops on conflicts. Building or downloading a release requires a filesystem that supports hard links for publication. Keep this directory private. It includes individual outcomes and predictions.
 
 ## Review and publish
 
@@ -24,7 +24,7 @@ python -m src.utils.arena --version v1 --preview ../creditarena-preview
 python -m http.server 8000 --bind 127.0.0.1 --directory ../creditarena-preview/space
 ```
 
-Open [the preview](http://127.0.0.1:8000). Check all aliases and headers in the sibling `dataset` folder, fold coverage, timing gaps, test statistics and both task views. An empty time is unavailable. Zero search time indicates a skipped search. The Space reports seconds per complete fold. The paper notebooks also calculate inference time per 1,000 observations using private fold sizes.
+Open [the preview](http://127.0.0.1:8000). Check all aliases and headers in the sibling `dataset` folder, fold coverage, timing gaps, test statistics and both task views. An empty time is unavailable. Zero search time indicates a skipped search. The Space reports times per complete fold. The full v1 selection also offers the [published inference medians](../creditarena/inference-v1.json) per 1,000 observations from [Table 9](../output/All_Results.md). The Space cannot recalculate these rates for a subset because fold sizes stay private.
 
 4. Authenticate with `hf auth login` using write access to both CreditArena repositories. Run the following from the checkout after review.
 
@@ -38,6 +38,12 @@ The public Dataset uses Git tags to preserve earlier results. Unchanged files re
 
 ## Interface checks
 
-The [static site](../creditarena/) runs entirely in the browser. The leaderboard averages the five folds first. Ranks and normalization use all methods with complete measurements on the selected datasets. Family and search filters change visibility. The efficiency frontier is recalculated among the displayed methods. The family test selects representatives on the same data it compares, so it is exploratory.
+The [static site](../creditarena/) runs entirely in the browser. The leaderboard averages the five folds first. Ranks and normalization use all methods with complete measurements on the selected datasets. Family and search filters change visibility. The family test selects representatives on the same data it compares, so it is exploratory.
+
+- **Leaderboard** shows the overall position, the selected summary, the number of datasets with rank at most three and the share of fold wins. Ties split a fold win equally. The chart can show min–max whiskers. For one dataset, the range covers the original five folds.
+- **Efficiency frontier** recalculates the frontier among visible methods with complete timings. Performance and time have separate controls. The defaults match the paper’s mean performance and median time across datasets. Lower left is better. The steps show the best performance attainable within a time budget. Time uses a log axis unless you select linear or a time is zero.
+- **Notebook · four panels** pairs each overview with a close-up. The outlined region follows the close-up as you pan and zoom. Use the wheel, pinch or +/− to zoom, drag or press arrow keys to pan and press Home to reset. Select **Locate** to highlight a method or **SVG** to save a chart.
+
+Check that both PD and LGD work on desktop and a narrow screen. Try a metric with missing measurements, a single dataset, the family test, a CSV download and both contribution links. Verify a pinned v1 preview against the public report before refreshing the Space.
 
 Run `python -m pytest tests` from the checkout. Node.js enables the JavaScript numerical checks. The browser has no build tool or third-party script dependency.

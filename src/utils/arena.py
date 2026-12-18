@@ -16,7 +16,17 @@ from src.utils.releases import release, verify_release
 
 ROOT = Path(__file__).resolve().parents[2] / "creditarena"
 HUB = "AndreasG2001/CreditArena"
-ASSETS = ("index.html", "style.css", "app.js", "analysis.js", "stats.js", "brand.svg", "cover.svg")
+ASSETS = (
+    "index.html",
+    "style.css",
+    "app.js",
+    "analysis.js",
+    "stats.js",
+    "frontier.js",
+    "inference-v1.json",
+    "brand.svg",
+    "cover.svg",
+)
 SCORES = {
     "pd": (
         "AUC",

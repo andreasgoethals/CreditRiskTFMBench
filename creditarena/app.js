@@ -1,4 +1,5 @@
 import { analyze, loss, quantile, times, frontier, champions, ranks } from './analysis.js';
+import { plot, markers, ordinate } from './frontier.js';
 import { compare } from './stats.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,12 +34,7 @@ const labels = {
   hpo_time: 'Search time',
 };
 const label = (k) => labels[k] || k;
-const families = {
-  TFM: '#2378d8',
-  'Gradient boosting': '#de731c',
-  'Deep tabular': '#8962ce',
-  'Classical ML': '#008a7a',
-};
+const families = Object.fromEntries(Object.entries(markers).map(([name, [color]]) => [name, color]));
 const dot = (f) => `<span class="family"><i class="dot" style="--c:${families[f]}"></i>${f}</span>`;
 const options = (items, selected) =>
   Object.entries(items)
@@ -81,9 +77,13 @@ let sort = 'score',
   pair = [],
   clock = 'total_time',
   familyTest = false,
-  zoom = 1,
-  center = [0.5, 0.5],
-  focus;
+  plots = [],
+  axis = 'log',
+  annotations = 'best',
+  costAgg = 'median',
+  chart = 'Table',
+  whiskers = true,
+  rates;
 const direction = () =>
   rank
     ? '↓ Lower ranks are better'
@@ -97,13 +97,42 @@ const direction = () =>
 const showValue = (x) => (rank ? fmt(x, 2) : !norm && key.endsWith('_time') ? secs(x) : fmt(x));
 const summary = () =>
   rank
-    ? $('agg').selectedOptions[0].text
+    ? $('agg').selectedOptions[0].text + ' · ' + label(key)
     : `${agg === 'mean' ? 'Mean' : 'Median'} ${norm ? 'normalized ' : ''}${label(key)}`;
 const cols = () => Object.fromEntries(rows.map((r) => [r.id, r.name]));
 const byId = (id) => rows.find((r) => r.id === id);
 const family = () => $('family').value;
 const metricDirection = (k) => (k === 'CalibrationBias' ? '≈ 0' : loss(k) ? '↓' : '↑');
 
+const metricGroups = {
+  pd: {
+    Discrimination: ['AUC', 'Gini', 'KS', 'H_Measure'],
+    'Precision–recall': ['AP', 'AP_adjusted', 'AP_minus_baseline'],
+    'Probability & calibration': ['Brier', 'LogLoss', 'ECE', 'CalibrationBias'],
+    Classification: ['Accuracy', 'Balanced_Accuracy', 'F1', 'MCC', 'Precision', 'Recall'],
+    'Cost & return': ['Expected_Loss_Normalized', 'Optimal_Profit'],
+  },
+  lgd: {
+    'Goodness of fit': ['R2', 'Explained_Variance'],
+    'Prediction error': ['MAE', 'MedAE', 'MAPE', 'MaxError', 'RMSE', 'MSE'],
+    Association: ['Pearson_Corr', 'Spearman_Corr'],
+    Calibration: ['CalibrationBias'],
+  },
+};
+function metrics(selected) {
+  const groups = { ...metricGroups[task] };
+  if (view !== 'frontier') groups['Compute time'] = ['total_time', 'fit_time', 'predict_time', 'hpo_time'];
+  $('metric').innerHTML = Object.entries(groups)
+    .map(([group, items]) => {
+      const fields = items
+        .filter((k) => data.keys.includes(k))
+        .map((k) => [k, label(k) + ' ' + metricDirection(k)]);
+      return fields.length
+        ? `<optgroup label="${group}">${options(Object.fromEntries(fields), selected)}</optgroup>`
+        : '';
+    })
+    .join('');
+}
 function reset(t) {
   familyTest = false;
   task = t;
@@ -114,12 +143,12 @@ function reset(t) {
   sort = 'score';
   ascending = false;
   pair = [];
-  zoom = 1;
-  focus = null;
+
   clock = 'total_time';
-  $('metric').innerHTML = options(
-    Object.fromEntries(data.keys.map((k) => [k, label(k) + ' ' + metricDirection(k)])),
-  );
+  axis = 'log';
+  costAgg = 'median';
+  annotations = 'best';
+  metrics();
   $('agg').value = 'mean';
   $('scale').value = 'raw';
   $('family').innerHTML = options({
@@ -132,6 +161,11 @@ function reset(t) {
 }
 function render() {
   if (!data) return;
+  for (const g of plots) g.destroy();
+  plots = [];
+  $('tip').hidden = true;
+  metrics($('metric').value);
+
   const fixed = ['tests', 'pair'].includes(view);
   key = $('metric').value;
   agg = fixed ? 'mean' : $('agg').value;
@@ -153,7 +187,24 @@ function render() {
   }
   rows = analyze(data, sets, key, agg, norm);
   const places = ranks(rows.map((r) => r.score));
-  rows.forEach((r, i) => (r.place = places[i]));
+  rows.forEach((r, i) => {
+    r.place = places[i];
+    r.position = rows.findIndex((a) => a.score === r.score) + 1;
+    r.top = r.r.filter((x) => x <= 3).length;
+    r.rawValue = r.raw[0];
+  });
+  if (
+    !['score', 'wins', 'name', 'family'].includes(sort) &&
+    !(
+      (sort === 'rawValue' && rank && single()) ||
+      (sort === 'top' && !single()) ||
+      (sort === 'value' && !(rank && single()))
+    )
+  ) {
+    sort = 'score';
+    ascending = false;
+  }
+
   visible = rows.filter((r) => fixed || !family() || r.family === family());
   const hint = fixed
     ? 'Using the original five-fold mean for each dataset.'
@@ -172,47 +223,86 @@ function render() {
     return;
   }
   ({ board, frontier: efficiency, matrix: heatmap, pair: duel, tests: statistics })[view]();
+  if (key === 'hpo_time')
+    panel.insertAdjacentHTML(
+      'afterbegin',
+      note(
+        'Zero search time means tuning was skipped. Tied methods receive the average of their positions.',
+      ),
+    );
   if (rows.length < Object.keys(data.methods).length)
     panel.insertAdjacentHTML(
-      'beforeend',
+      'afterbegin',
       note(
-        'Only methods with all five measurements on each selected dataset are eligible. Missing entries never count as zero.',
+        rows.length +
+          ' of ' +
+          Object.keys(data.methods).length +
+          ' methods have complete measurements. Missing values never count as zero.',
       ),
     );
   if (key === 'Optimal_Profit')
     panel.insertAdjacentHTML(
-      'beforeend',
+      'afterbegin',
       note(
         'Profit is a retrospective total at the best threshold on each test fold, in the benchmark’s relative cost units. It is not a forecast of deployed profit.',
       ),
     );
   if (key === 'MAPE')
     panel.insertAdjacentHTML(
-      'beforeend',
+      'afterbegin',
       note(
         'MAPE is a percentage. Exact zeros are excluded. Values close to zero can make the percentage very large.',
       ),
     );
   if (key === 'CalibrationBias')
     panel.insertAdjacentHTML(
-      'beforeend',
+      'afterbegin',
       note(
         'Bias = observed minus predicted. Positive values indicate underprediction. Ranks use distance to zero. Opposite signs can cancel in signed averages.',
       ),
     );
 }
+
+const noun = (n, s) => n + ' ' + s + (n === 1 ? '' : 's');
+function badge(r) {
+  const metals = [
+    ['#ffce42', '#ad6601'],
+    ['#c4d2e0', '#66788b'],
+    ['#e7995b', '#90431e'],
+  ];
+  const medal = r.place <= 3 ? metals[r.position - 1] : null;
+  const crown = medal
+    ? `<svg aria-hidden="true" viewBox="0 0 32 19" fill="${medal[0]}" stroke="${medal[1]}" stroke-width="1.25" stroke-linejoin="round"><path d="M5 14 2 5l8 4 6-7 6 7 8-4-3 9z"/><rect x="5" y="14" width="22" height="3.5" rx="1.5"/><circle cx="2" cy="5" r="1.5"/><circle cx="16" cy="2" r="1.5"/><circle cx="30" cy="5" r="1.5"/><path d="M14 10l2-3 2 3-2 2z" stroke="none" fill="white"/></svg>`
+    : '';
+  return `<td class="place"><span>${crown}${r.place}</span></td>`;
+}
+const single = () => sets.length === 1;
+const spread = (r) =>
+  single()
+    ? data.folds[sets[0]][r.id].map((f) => f[data.keys.indexOf(key)])
+    : r.values.filter(Number.isFinite);
+const spreadValue = (x) => (single() ? (key.endsWith('_time') ? secs(x) : fmt(x)) : showValue(x));
+const spreadLabel = () => (single() ? 'Fold range · original' : 'Dataset range');
 function board() {
   const title = `${task === 'pd' ? 'Default' : 'Loss'} prediction`;
+  const switcher = `<div class="seg switch" role="group" aria-label="Leaderboard view">${['Table', 'Bars'].map((name, i) => `<button data-chart="${name}" aria-pressed="${chart === name}"><svg width="15" height="14" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" fill="none">${i ? '<path stroke-width="3" d="M1 3h14M1 8h10M1 13h6"/>' : '<path stroke-width="1.5" d="M1 2h14v12H1zM1 6h14M1 10h14M6 2v12"/>'}</svg>${name}</button>`).join('')}</div>`;
   panel.innerHTML =
     head(
       title,
       `${summary()} · ${direction()} · Select a method for fold scores`,
-      '<input type="search" aria-label="Find a method" placeholder="Find a method…" id="search"><button id="csv">↓ CSV</button>',
+      switcher +
+        '<input type="search" aria-label="Find a method" placeholder="Find a method…" id="search"><button id="csv">↓ CSV</button>',
     ) +
     '<div id="ranking"></div>' +
     note(
-      'The dot marks the summary, the thick line the middle 50% of dataset values, and the thin line the full range. Fold wins split equally between tied methods. Search and family filters keep the original field and ranks.',
+      'Positions and fold wins use all eligible methods, including hidden families. Ties share the fold win equally.' +
+        (!single() ? ' Top 3 counts datasets where the method ranks third or better.' : ''),
     );
+  for (const b of $$('[data-chart]'))
+    b.onclick = () => {
+      chart = b.dataset.chart;
+      render();
+    };
   $('search').value = query;
   $('search').oninput = (e) => {
     query = e.target.value;
@@ -228,56 +318,105 @@ function sorted() {
     .filter((r) => r.name.toLowerCase().includes(query.toLowerCase().trim()))
     .sort((a, b) => (ascending ? 1 : -1) * order(a, b));
 }
+function bars(shown) {
+  const canRange = !single() || (!rank && !norm);
+  const range = whiskers && canRange;
+  const vals = rows.flatMap((r) => (range ? spread(r) : [r.value]));
+  const lo = Math.min(0, ...vals),
+    hi = Math.max(0, ...vals);
+  const pos = (x) => (100 * (x - lo)) / (hi - lo || 1),
+    zero = pos(0);
+  const marks = [...new Set([lo, hi])]
+    .map(
+      (x) =>
+        `<span style="left:${pos(x)}%;transform:translateX(-${pos(x)}%)">${x === 0 ? '0' : showValue(x)}</span>`,
+    )
+    .join('');
+  const header = `<th class="place">#</th><th class="left">Method</th><th class="barfield"><div class="bar-axis">${marks}</div></th><th>${rank && !single() ? 'Rank' : 'Score'}</th>`;
+  const items = shown.map((r) => {
+    const values = spread(r),
+      a = Math.min(...values),
+      b = Math.max(...values);
+    const detail =
+      `${r.name} · ${r.family}&#10;${summary()}: ${showValue(r.value)}` +
+      (range ? `&#10;${spreadLabel()}: ${showValue(a)} to ${showValue(b)}` : '');
+    return `<tr data-id="${r.id}" data-tip="${detail}">${badge(r)}<td class="left">${method(r)}</td><td class="barfield"><div class="bar-track" style="--zero:${zero}%"><b style="left:${Math.min(zero, pos(r.value))}%;width:${Math.abs(pos(r.value) - zero)}%;background:${families[r.family]}"></b>${range ? `<i style="left:${pos(a)}%;width:${pos(b) - pos(a)}%"></i>` : ''}</div></td><td class="val">${single() && rank ? spreadValue(r.raw[0]) : showValue(r.value)}</td></tr>`;
+  });
+  $('ranking').innerHTML =
+    `<div class="bar-key">${Object.keys(families)
+      .filter((f) => shown.some((r) => r.family === f))
+      .map(dot)
+      .join(
+        '',
+      )}${canRange ? `<label><input id="whiskers" type="checkbox" ${range ? 'checked' : ''}/> ${spreadLabel()} (min–max)</label>` : ''}<button id="order" class="plain">${sort === 'score' ? (ascending ? 'Last first ↑' : 'Best first ↓') : 'Sort by position'}</button></div>` +
+    table(header, items, 'bars');
+  if (canRange)
+    $('whiskers').onchange = (e) => {
+      whiskers = e.target.checked;
+      bars(shown);
+    };
+  $('order').onclick = () => {
+    ascending = sort === 'score' ? !ascending : false;
+    sort = 'score';
+    rankTable();
+  };
+}
 function rankTable() {
   const shown = sorted();
   if (!shown.length) {
     $('ranking').textContent = 'No matching methods. Clear the search or change family.';
     return;
   }
-  const range = rows.flatMap((r) => r.values).filter(Number.isFinite),
+  if (chart === 'Bars') return bars(shown);
+  const range = rows.flatMap(spread),
     min = Math.min(...range),
     max = Math.max(...range);
   const pos = (x) => (max === min ? 50 : (100 * (x - min)) / (max - min));
   const th = (k, t, cls = '') =>
     `<th class="${cls}" ${k === sort ? 'aria-sort="' + (ascending ? 'ascending' : 'descending') + '"' : ''}><button class="sort" data-sort="${k}">${t} ${k === sort ? (ascending ? '↑' : '↓') : '↕'}</button></th>`;
+  const title = rank && !single() ? 'Rank' : norm ? 'Scaled' : label(key);
   const header =
     th('score', '#', 'place') +
     th('name', 'Method', 'left') +
     th('family', 'Family', 'left optional') +
-    `<th class="plot optional"><div class="head" style="margin:0"><span>${showValue(min)}</span> <span>Dataset range</span> <span>${showValue(max)}</span></div></th>` +
-    th('value', rank ? 'Rank' : norm ? 'Scaled' : label(key)) +
-    (!rank ? th('avgRank', 'Avg. rank', 'optional') : '') +
+    `<th class="plot optional"><div class="head"><span>${spreadValue(min)}</span> <span>${spreadLabel()}</span> <span>${spreadValue(max)}</span></div></th>` +
+    th(single() && rank ? 'rawValue' : 'value', title, 'metric-col') +
+    (single() ? '' : th('top', 'Top 3', 'optional')) +
     th('wins', 'Fold wins');
-  $('ranking').innerHTML = table(
-    header,
-    shown.map((r) => {
-      const a = r.values.filter(Number.isFinite),
-        [lo, q1, q3, hi] = [0, 0.25, 0.75, 1].map((p) => pos(quantile(a, p)));
-      return `<tr data-id="${r.id}"><td class="place"><span class="${r.place <= 3 ? 'medal' : ''}">${r.place}</span></td><td class="left">${method(r)}</td><td class="left optional">${dot(r.family)}</td>
-   <td class="plot optional" data-tip="${r.name} · ${summary()} = ${showValue(r.value)}&#10;Range ${showValue(Math.min(...a))} to ${showValue(Math.max(...a))}"><div class="range" style="--c:${families[r.family]}"><i style="left:${lo}%;width:${hi - lo}%"></i><b style="left:${q1}%;width:${q3 - q1}%"></b><em style="left:${pos(r.value)}%"></em></div></td>
-   <td class="val">${showValue(r.value)}</td>${rank ? '' : '<td class="optional">' + fmt(r.avgRank, 2) + '</td>'}<td>${pct(r.wins)}</td></tr>`;
-    }),
-  );
+  $('ranking').innerHTML =
+    table(
+      header,
+      shown.map((r) => {
+        const a = spread(r),
+          [lo, q1, q3, hi] = [0, 0.25, 0.75, 1].map((p) => pos(quantile(a, p)));
+        const value = rank && single() ? spreadValue(r.raw[0]) : showValue(r.value);
+        return `<tr data-id="${r.id}">${badge(r)}<td class="left">${method(r)}</td><td class="left optional">${dot(r.family)}</td>
+   <td class="plot optional" data-tip="${r.name} · ${summary()} = ${showValue(r.value)}&#10;${spreadLabel()} ${spreadValue(Math.min(...a))} to ${spreadValue(Math.max(...a))}"><div class="range" style="--c:${families[r.family]}"><i style="left:${lo}%;width:${hi - lo}%"></i><b style="left:${q1}%;width:${q3 - q1}%"></b><em style="left:${pos(single() ? r.raw[0] : r.value)}%"></em></div></td>
+   <td class="val">${value}</td>${single() ? '' : `<td class="optional">${r.top} / ${sets.length}</td>`}<td>${pct(r.wins)}</td></tr>`;
+      }),
+      'leaders',
+    ) +
+    `<p class="note optional">The dot marks the ${single() ? 'five-fold mean' : 'summary'}, the thick line the middle 50% and the thin line the full range.</p>`;
 }
 function download() {
   const numbers = sorted().map((r) => [
     r.name,
     r.family,
     r.place,
-    r.value,
-    ...(agg === 'meanRank' ? [] : [r.avgRank]),
+    single() && rank ? r.raw[0] : r.value,
+    ...(single() ? [] : [r.top]),
     r.wins,
-    ...r.values,
+    ...(single() ? spread(r) : r.values),
   ]);
   const csv = [
     [
       'Method',
       'Family',
       'Position',
-      rank ? summary() + ' (' + label(key) + ')' : summary(),
-      ...(agg === 'meanRank' ? [] : ['Mean rank']),
+      single() && rank ? label(key) : summary(),
+      ...(single() ? [] : ['Top 3 datasets']),
       'Fold win share',
-      ...sets,
+      ...(single() ? [1, 2, 3, 4, 5].map((i) => sets[0] + ' fold ' + i + ' (original)') : sets),
     ],
     ...numbers,
   ]
@@ -290,6 +429,9 @@ function download() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function details(id, only) {
+  const timing =
+    view === 'frontier' ? (['both', 'notebook', 'rate'].includes(clock) ? 'median' : costAgg) : agg;
+
   const r = byId(id),
     j = data.keys.indexOf(key);
   if (!r) return;
@@ -308,9 +450,9 @@ function details(id, only) {
       `<h3>${label(key)} · original fold scores${key.endsWith('_time') ? ' in seconds' : ''}</h3>` +
       table(header, rows, 'details') +
       note('Ranks compare the five-fold means across eligible methods. Scroll across to see all folds.') +
-      `<h3>Compute per fold</h3><div class="cards">${['total_time', 'predict_time', 'fit_time', 'hpo_time'].map((k) => card(label(k), secs(times(data, only ? [only] : sets, id, k, agg)))).join('')}</div>` +
+      `<h3>Compute per fold</h3><div class="cards">${['total_time', 'predict_time', 'fit_time', 'hpo_time'].map((k) => card(label(k), secs(times(data, only ? [only] : sets, id, k, timing)))).join('')}</div>` +
       note(
-        `${agg.startsWith('median') ? 'Median' : 'Mean'} across ${only ? 'this dataset' : 'selected datasets'}. Missing times appear as dashes.`,
+        `${timing.startsWith('median') ? 'Median' : 'Mean'} across ${only ? 'this dataset' : 'selected datasets'}. Missing times appear as dashes.`,
       ) +
       `<button class="primary" id="versus">Compare with another method →</button>`,
   );
@@ -332,7 +474,7 @@ function heatmap() {
   panel.innerHTML =
     head(
       'Performance by dataset',
-      `${summary()} determines row order. Darker cells indicate better results within each column.`,
+      `${summary()} determines row order. Darker cells are better. Scroll sideways and select a dataset heading to rank methods or a score to see its five folds.`,
     ) +
     table(
       '<th class="left stick">Method</th>' + names,
@@ -341,9 +483,6 @@ function heatmap() {
           `<tr><td class="left stick">${method(r)}</td>${r.values.map((x, i) => `<td class="heat" data-cell="${sets[i]}" style="--pct:${x == null ? 0 : 4 + 36 * (1 - (r.r[i] - 1) / Math.max(1, rows.length - 1))}%" data-id="${r.id}"><button class="plain" data-tip="${r.name} · ${data.datasets[sets[i]]}&#10;Rank ${r.r[i]} · ${label(key)} ${fmt(r.raw[i])}">${showValue(x)}</button></td>`).join('')}</tr>`,
       ),
       'matrix',
-    ) +
-    note(
-      'Scroll sideways for more datasets. Select a column heading for that dataset’s leaderboard, or a cell for its five fold scores.',
     );
 }
 
@@ -380,13 +519,13 @@ function duel() {
       'Head to head',
       `Five-fold mean ${label(key)}${key.endsWith('_time') ? ' in seconds' : ''} on each dataset · ${direction()}`,
     ) +
-    `<div class="inline">${pick(1, a)}<b>vs</b>${pick(2, b)}</div><h3>${diff.filter((x) => x > 0).length} wins for ${a.name} · ${diff.filter((x) => x < 0).length} for ${b.name} · ${diff.filter((x) => x === 0).length} ties</h3>` +
+    `<div class="inline">${pick(1, a)}<b>vs</b>${pick(2, b)}</div><h3>${noun(diff.filter((x) => x > 0).length, 'win')} for ${a.name} · ${diff.filter((x) => x < 0).length} for ${b.name} · ${noun(diff.filter((x) => x === 0).length, 'tie')}</h3>` +
     table(
-      `<th class="left">Dataset</th><th class="duelist">${a.name}</th><th class="plot optional">← Advantage →</th><th class="duelist">${b.name}</th><th>Gap</th>`,
+      `<th class="left">Dataset</th><th class="duelist">${a.name}</th><th class="plot optional">← Advantage →</th><th class="duelist">${b.name}</th><th>Abs. gap</th>`,
       sets.map(
         (d, i) =>
-          `<tr><td class="left"><button class="plain" data-dataset="${d}">${data.datasets[d]}</button></td><td>${fmt(a.raw[i], 4)}</td>
- <td class="plot optional" data-tip="${diff[i] === 0 ? 'Tie' : (diff[i] > 0 ? a : b).name + ' leads by ' + fmt(Math.abs(diff[i]), 5)}"><div class="range" style="--c:${diff[i] > 0 ? '#1666d4' : '#dc681b'}"><b style="left:${50 - (50 * Math.max(0, diff[i])) / max}%;width:${(50 * Math.abs(diff[i])) / max}%"></b><i style="left:50%;height:16px;width:1px;background:#627792"></i></div></td><td>${fmt(b.raw[i], 4)}</td><td class="val">${fmt(Math.abs(diff[i]), 4)}</td></tr>`,
+          `<tr><td class="left"><button class="plain" data-dataset="${d}">${data.datasets[d]}</button></td><td class="${diff[i] > 0 ? 'winner' : ''}">${fmt(a.raw[i], 4)}</td>
+ <td class="plot optional" data-tip="${diff[i] === 0 ? 'Tie' : (diff[i] > 0 ? a : b).name + ' leads by ' + fmt(Math.abs(diff[i]), 5)}"><div class="range" style="--c:${diff[i] > 0 ? '#1666d4' : '#dc681b'}"><b style="left:${50 - (50 * Math.max(0, diff[i])) / max}%;width:${(50 * Math.abs(diff[i])) / max}%"></b><i style="left:50%;height:16px;width:1px;background:#627792"></i></div></td><td class="${diff[i] < 0 ? 'winner' : ''}">${fmt(b.raw[i], 4)}</td><td class="val">${fmt(Math.abs(diff[i]), 4)}</td></tr>`,
       ),
       'duel',
     ) +
@@ -402,17 +541,23 @@ function duel() {
 }
 function statistics() {
   const group = familyTest ? champions(rows, task) : rows;
-  const toggle = `<div class="tools seg"><button data-test="all" aria-pressed="${!familyTest}">All methods</button><button data-test="family" aria-pressed="${familyTest}">Family representatives</button></div>`;
+  const toggle = `<div class="tools seg"><button data-test="all" aria-pressed="${!familyTest}">All methods</button><button data-test="family" aria-pressed="${familyTest}">Family representatives · exploratory</button></div>`;
   const title = head(
     'Statistical tests',
-    `Within-dataset ranks by ${label(key)} · ${sets.length} datasets · ${group.length} methods`,
+    `Within-dataset ranks by ${label(key)} · ${noun(sets.length, 'dataset')} · ${group.length} methods`,
     toggle,
   );
   if (sets.length < 2 || group.length < 2 || group.length > 100 || (familyTest && group.length !== 4)) {
     panel.innerHTML =
       title +
       note(
-        'Choose at least two datasets and a metric with complete results for the comparison. The family test requires all four representatives.',
+        sets.length < 2
+          ? 'Select at least two datasets to compare ranks.'
+          : familyTest && group.length !== 4
+            ? 'Only ' +
+              group.length +
+              ' of four representatives have complete data. Choose another metric or compare all eligible methods.'
+            : 'Select a metric with between two and 100 eligible methods.',
       );
     return;
   }
@@ -427,39 +572,86 @@ function statistics() {
     title +
     `<div class="cards">${card('Iman–Davenport F (' + df1 + ', ' + df2 + ')', statistic === Infinity ? '∞' : fmt(statistic))}${card('p-value', p < 0.0001 ? '&lt; 0.0001' : fmt(p, 4))}${card('Friedman χ²', fmt(result.friedman, 2))}${card('Nemenyi critical difference · α = 0.05', fmt(cd, 2))}</div>` +
     note(explanation) +
-    `<h3>${p < 0.05 ? 'Evidence against equal performance' : 'No rejection at the 5% level'}</h3>` +
+    `<h3>Overall · ${p < 0.05 ? 'Evidence against equal performance' : 'No rejection at the 5% level'}</h3>` +
     note(
-      'Two methods clear the Nemenyi threshold when their mean ranks differ by more than the critical difference. The shaded band extends one critical difference from the leader.',
+      'Below, each gap compares the method’s mean rank with that of ' +
+        list[0].name +
+        '. A gap above the critical difference (CD) clears the Nemenyi threshold.',
     ) +
     table(
-      '<th class="left">Method</th><th>Mean rank</th><th class="plot">1 → ' +
+      '<th class="left">Method</th><th>Mean rank</th><th class="plot optional">1 → ' +
         total +
-        '</th><th>Gap to best</th><th>Exceeds CD?</th>',
+        '</th><th>Gap</th><th>Above CD?</th>',
       list.map(
         (r) =>
-          `<tr data-id="${r.id}"><td class="left">${method(r)}</td><td class="val">${fmt(r.mr, 2)}</td><td class="plot"><div class="range" style="--c:${families[r.family]}"><b style="left:${(100 * (list[0].mr - 1)) / (total - 1)}%;width:${(100 * Math.min(total - list[0].mr, cd)) / (total - 1)}%;background:#c2d0e0"></b><em style="left:${(100 * (r.mr - 1)) / (total - 1)}%"></em></div></td><td>${fmt(r.mr - list[0].mr, 2)}</td><td>${r === list[0] ? '—' : r.mr - list[0].mr > cd ? 'Yes' : 'No'}</td></tr>`,
+          `<tr data-id="${r.id}"><td class="left">${method(r)}</td><td class="val">${fmt(r.mr, 2)}</td><td class="plot optional"><div class="range" style="--c:${families[r.family]}"><b style="left:${(100 * (list[0].mr - 1)) / (total - 1)}%;width:${(100 * Math.min(total - list[0].mr, cd)) / (total - 1)}%;background:#c2d0e0"></b><em style="left:${(100 * (r.mr - 1)) / (total - 1)}%"></em></div></td><td>${fmt(r.mr - list[0].mr, 2)}</td><td>${r === list[0] ? '—' : r.mr - list[0].mr > cd ? 'Yes' : 'No'}</td></tr>`,
       ),
+      'statistics',
     );
 }
+
 function efficiency() {
-  const phases = ['total_time', 'predict_time', 'fit_time', 'hpo_time'];
-  const timed = visible
-    .map((r) => ({ ...r, cost: times(data, sets, r.id, clock, agg) }))
-    .filter((r) => r.cost != null);
-  const tools = `<select aria-label="Compute measure" id="clock">${options(Object.fromEntries(phases.map((k) => [k, label(k)])), clock)}</select><button data-zoom="2" aria-label="Zoom in">＋</button><button data-zoom=".5" aria-label="Zoom out">−</button><button data-zoom="0">Fit</button>`;
-  panel.innerHTML = head(
-    'Efficiency frontier',
-    `${summary()} · ${direction()} · ${timed.length} of ${visible.length} methods with comparable timing`,
-    tools,
-  );
-  $('clock').onchange = (e) => {
-    clock = e.target.value;
-    zoom = 1;
-    render();
+  const published = release.version === 'v1' && sets.length === Object.keys(data.datasets).length && rates;
+  const measures = {
+    total_time: 'Total compute',
+    predict_time: 'Inference',
+    fit_time: 'Fit',
+    hpo_time: 'Search',
   };
-  if (rank && rows.length === 1) {
-    panel.insertAdjacentHTML('beforeend', note('At least two ranked methods are needed.'));
-    return;
+  if (published)
+    Object.assign(measures, {
+      rate: 'Inference / 1,000',
+      both: 'Total + inference / 1,000',
+      notebook: 'Notebook · four panels',
+    });
+  if (!measures[clock]) clock = 'total_time';
+  const notebook = clock === 'notebook';
+  const withRate = ['rate', 'both', 'notebook'].includes(clock);
+  const phases = notebook || clock === 'both' ? ['total_time', 'rate'] : [clock];
+  const timing = withRate ? 'median' : costAgg;
+  const name = (k) => (k === 'rate' ? 'Inference per 1,000 observations' : measures[k] + ' per fold');
+  const title = (k) => (timing === 'mean' ? 'Mean ' : 'Median ') + name(k).toLowerCase();
+  function points(k) {
+    return visible
+      .map((r) => ({
+        ...r,
+        y: ordinate(key, rank, norm, r.value),
+        cost: k === 'rate' ? rates[task][r.id] : times(data, sets, r.id, k, timing),
+      }))
+      .filter((r) => Number.isFinite(r.cost));
+  }
+  const panels = phases.map(points);
+  const timed = panels[0];
+  const zero = timed.some((r) => r.cost === 0);
+  const control = (id, title, items, sel, disabled = false) =>
+    `<label>${title}<select id="${id}" ${disabled ? 'disabled' : ''}>${options(items, sel)}</select></label>`;
+  const yTitle = rank
+    ? summary()
+    : norm
+      ? '1 − ' + summary()
+      : key === 'CalibrationBias'
+        ? '|' + summary() + '|'
+        : key === 'Optimal_Profit'
+          ? '−' + summary()
+          : loss(key)
+            ? summary()
+            : '1 − ' + summary();
+  panel.innerHTML =
+    head(
+      'Efficiency frontier',
+      `${timed.length} of ${visible.length} methods with complete timing · Lower left is better. The steps trace the best performance within each time budget.`,
+    ) +
+    `<div class="plot-controls">${control('clock', 'Compute measure', measures, clock)}${control('costAgg', 'Time across datasets', { median: 'Median', mean: 'Mean' }, timing, withRate)}${control('axis', 'Time axis', { log: 'Logarithmic', linear: 'Linear' }, zero ? 'linear' : axis, zero)}${control('labels', 'Method labels', { best: notebook ? 'Automatic' : 'Frontier', all: 'All that fit', none: 'Off' }, annotations)}</div>`;
+  for (const [id, set] of [
+    ['clock', (v) => (clock = v)],
+    ['costAgg', (v) => (costAgg = v)],
+    ['axis', (v) => (axis = v)],
+    ['labels', (v) => (annotations = v)],
+  ]) {
+    $(id).onchange = (e) => {
+      set(e.target.value);
+      render();
+    };
   }
   if (!timed.length) {
     panel.insertAdjacentHTML(
@@ -468,151 +660,87 @@ function efficiency() {
     );
     return;
   }
-  const efficient = frontier(timed),
-    front = new Set(efficient.map((r) => r.id));
-  if (timed.every((r) => r.cost === 0)) {
-    panel.insertAdjacentHTML(
-      'beforeend',
-      note(
-        'No search time was recorded because tuning was skipped for all eligible methods. Choose inference or total compute time for a useful comparison.',
-      ) +
-        table(
-          '<th class="left">Method</th><th>' + summary() + '</th><th>Search time</th>',
-          timed.map(
-            (r) => `<tr><td class="left">${method(r)}</td><td>${showValue(r.value)}</td><td>0 s</td></tr>`,
-          ),
-        ),
-    );
-    return;
-  }
-  const log = timed.every((r) => r.cost > 0);
-  const project = (r) => (log ? Math.log10(r.cost) : r.cost);
-  const transform = (xs, mid, lower = -Infinity, upper = Infinity) => {
-    const lo = Math.min(...xs),
-      hi = Math.max(...xs),
-      width = (hi - lo || Math.max(Math.abs(lo) * 0.1, 0.01)) * 1.18;
-    const start = Math.max(lower, (lo + hi - width) / 2),
-      end = Math.min(upper, (lo + hi + width) / 2);
-    const span = (end - start || 0.1) / zoom;
-    const offset = Math.min(end - span, Math.max(start, start + (end - start) * mid - span / 2));
-    return {
-      to: (x) => (x - offset) / span,
-      from: (p) => offset + p * span,
-      mid: (offset + span / 2 - start) / (end - start),
-    };
-  };
-  if (zoom === 1) center = [0.5, 0.5];
-  const tx = transform(timed.map(project), center[0], log ? -Infinity : 0);
-  const bounded =
-    norm || ['AUC', 'F1', 'AP', 'Recall', 'Accuracy', 'Balanced_Accuracy', 'Precision'].includes(key);
-  const ty = transform(
-    timed.map((r) => r.value),
-    center[1],
-    rank ? 1 : bounded || key.endsWith('_time') ? 0 : -Infinity,
-    rank ? rows.length : bounded ? 1 : Infinity,
-  );
-  center = [tx.mid, ty.mid];
-  const x = (r) => 94 + 885 * tx.to(project(r)),
-    y = (r) => 363 - 330 * ty.to(r.value);
-  const dotText = (r) =>
-    `${r.name} · ${secs(r.cost)}&#10;${summary()} ${showValue(r.value)}${front.has(r.id) ? ' · Frontier' : ''}`;
-  let svg = '';
-  for (let i = 0; i <= 5; i++) {
-    const a = 94 + 177 * i,
-      b = 363 - 66 * i,
-      v = tx.from(i / 5);
-    svg += `<path d="M${a} 33V363 M94 ${b}H979" stroke="#e2e8ef" fill="none"/><text x="${a}" y="385" text-anchor="middle">${secs(log ? 10 ** v : v)}</text><text x="84" y="${b + 4}" text-anchor="end">${showValue(ty.from(i / 5))}</text>`;
-  }
-  if (!rank && !norm && key === 'CalibrationBias' && ty.from(0) < 0 && ty.from(1) > 0) {
-    const zero = 363 - 330 * ty.to(0);
-    svg += `<path d="M94 ${zero}H979" stroke="#74879d" stroke-dasharray="3 4"/><text x="982" y="${zero + 4}">Zero</text>`;
-  }
-  const points = timed.filter((r) => x(r) >= 94 && x(r) <= 979 && y(r) >= 33 && y(r) <= 363);
-  const labels = [],
-    boxes = points.map((r) => [x(r) - 9, y(r) - 9, 18, 18]);
-  const free = (a, b) =>
-    a[0] > b[0] + b[2] || b[0] > a[0] + a[2] || a[1] > b[1] + b[3] || b[1] > a[1] + a[3];
-  for (const r of points
-    .slice()
-    .sort(
-      (a, b) =>
-        Number(b.id === focus) - Number(a.id === focus) ||
-        Number(front.has(b.id)) - Number(front.has(a.id)),
-    )) {
-    if (!front.has(r.id) && r.id !== focus && points.length > 12) continue;
-    const w = 8 * r.name.length + 10;
-    for (const [dx, dy] of [
-      [12, -10],
-      [-w - 10, -9],
-      [12, 24],
-      [-w - 10, 25],
-      [-w / 2, -27],
-      [-w / 2, 40],
-      [18, 1],
-    ]) {
-      const u = x(r) + dx,
-        v = y(r) + dy,
-        box = [u - 3, v - 15, w + 4, 21];
-      if (u < 75 || u + w > 1048 || v < 16 || v > 365 || !boxes.every((b) => free(box, b))) continue;
-      boxes.push(box);
-      labels.push(
-        `<g data-id="${r.id}"><path d="M${x(r)} ${y(r)}L${Math.max(u, Math.min(x(r), u + w - 5))} ${v - 4}" stroke="#59728b"/><text x="${u}" y="${v}" class="label">${r.name}</text></g>`,
-      );
-      break;
-    }
-  }
-  const layer = (r) => (r.id === focus ? 2 : front.has(r.id) ? 1 : 0);
-  const circles = points
-    .slice()
-    .sort((a, b) => layer(a) - layer(b))
+  const legend = Object.entries(markers)
+    .filter(([f]) => timed.some((r) => r.family === f))
     .map(
-      (r) =>
-        `<g tabindex="0" role="button" aria-label="${r.name}" data-id="${r.id}" data-tip="${dotText(r)}"><circle cx="${x(r)}" cy="${y(r)}" r="${r.id === focus ? 11 : front.has(r.id) ? 8 : 6.5}" stroke="${r.id === focus ? '#152942' : 'white'}" stroke-width="2" fill="${families[r.family]}"/></g>`,
-    );
+      ([f, [color, mark]]) =>
+        `<span class="family"><svg width="16" height="16" viewBox="-8 -8 16 16" fill="${color}" aria-hidden="true">${mark}</svg>${f}</span>`,
+    )
+    .join('');
+  const fronts = panels.map((a) => new Set(frontier(a).map((r) => r.id)));
+  const allZero = timed.every((r) => r.cost === 0);
+  const info = zero
+    ? note('A zero means tuning was skipped. The time axis is linear because zero has no logarithm.')
+    : '';
+  const extra = withRate
+    ? note(
+        (notebook ? 'The box in each overview follows the corresponding detail panel. ' : '') +
+          'Inference per 1,000 observations uses the published v1 median across all datasets. Choose inference per fold for other selections or a mean.',
+      )
+    : '';
+  const layout = panels.flatMap((a, i) =>
+    notebook
+      ? [
+          { i, detail: false },
+          { i, detail: true },
+        ]
+      : [{ i, detail: false }],
+  );
+  const charts = layout.map((k, i) => `<section class="plot-panel" id="chart${i}"></section>`).join('');
+  const header =
+    '<th class="left">Method</th><th>' +
+    summary() +
+    '</th>' +
+    phases.map((k) => `<th>${title(k)}</th>${allZero ? '' : '<th>Frontier</th>'}`).join('');
+  const costs = panels.map((a) => new Map(a.map((r) => [r.id, r.cost])));
+  const records = timed.map(
+    (r) =>
+      `<tr><td class="left">${method(r)}</td><td class="val">${showValue(r.value)}</td>${phases.map((k, i) => `<td>${secs(costs[i].get(r.id))}</td>${allZero ? '' : `<td>${fronts[i].has(r.id) ? '<strong>Yes</strong>' : 'No'}</td>`}`).join('')}${allZero ? '' : `<td><button class="plain" data-locate="${r.id}" aria-label="Locate ${r.name} in chart">Locate ↗</button></td>`}</tr>`,
+  );
   panel.insertAdjacentHTML(
     'beforeend',
-    `<div class="inline">${[...new Set(timed.map((r) => r.family))].map(dot).join('')}<span class="family">┄ Efficient methods</span></div>
- <figure><svg id="chart" viewBox="0 0 1050 430" aria-label="${summary()} against ${label(clock)}"><defs><clipPath id="window"><rect x="94" y="33" width="885" height="330"/></clipPath></defs>${svg}
- <text class="label" x="94" y="17">${summary()}</text><text class="label" x="537" y="420" text-anchor="middle">${label(clock)} per fold · ${log ? 'log' : 'linear'} scale</text>
- <polyline clip-path="url(#window)" fill="none" stroke="var(--a)" stroke-dasharray="6 4" stroke-width="2" points="${efficient.map((r) => x(r) + ',' + y(r)).join(' ')}"/>${labels.join('')}${circles.join('')}</svg></figure>` +
-      note(
-        'Select empty space to zoom or a dot for details. Scroll sideways on narrow screens. The frontier includes methods no other displayed method beats on time or quality while matching or improving the other. Missing times are excluded. Total = search + fit + test inference. A skipped search counts as zero.',
-      ) +
-      table(
-        '<th class="left">Method</th><th>' +
-          summary() +
-          '</th><th>' +
-          label(clock) +
-          '</th><th>On frontier</th><th>Locate</th>',
-        timed.map(
-          (r) =>
-            `<tr><td class="left">${method(r)}</td><td>${showValue(r.value)}</td><td>${secs(r.cost)}</td><td>${front.has(r.id) ? 'Yes' : '—'}</td><td><button data-locate="${r.id}">Show</button></td></tr>`,
-        ),
-      ),
+    allZero
+      ? note('All methods skipped tuning. Choose inference or total compute for a timing comparison.')
+      : info + `<div class="bar-key">${legend}</div><div class="plots">${charts}</div>` + extra,
   );
-  $('chart').onclick = (e) => {
-    if (e.target.closest('[data-id]')) return;
-    const box = $('chart').getBoundingClientRect();
-    center = [
-      center[0] + ((((e.clientX - box.left) * 1050) / box.width - 94) / 885 - 0.5) / zoom,
-      center[1] + ((363 - ((e.clientY - box.top) * 430) / box.height) / 330 - 0.5) / zoom,
-    ];
-    zoom = Math.min(16, zoom * 2);
-    render();
-  };
-  panel.querySelectorAll('[data-locate]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        focus = b.dataset.locate;
-        zoom = 1;
-        render();
-        $('chart')
-          .querySelector('[data-id="' + CSS.escape(focus) + '"] circle')
-          ?.scrollIntoView({ block: 'center', inline: 'center' });
+  panel.insertAdjacentHTML(
+    'beforeend',
+    `<h3>${summary()} · ${direction()}</h3>` +
+      table(header + (allZero ? '' : '<th>Plot</th>'), records, 'costs'),
+  );
+  if (allZero) return;
+  for (const [index, { i, detail }] of layout.entries()) {
+    const a = panels[i];
+    const overview = detail ? plots[index - 1] : null;
+    plots.push(
+      plot($('chart' + index), a, {
+        detail,
+        overview: notebook && !detail,
+        onViewport: overview?.mark,
+        title: detail ? 'Frontier detail · ' + (i === 0 ? 'total' : 'inference') : title(phases[i]),
+        xTitle: name(phases[i]),
+        yTitle,
+        log: axis === 'log' && !zero,
+        mode: annotations,
+        open: details,
+        metric: summary(),
+        format: showValue,
+        seconds: secs,
+        floor: rank ? 1 : !norm && key === 'Optimal_Profit' ? -Infinity : Math.min(0, ...a.map((r) => r.y)),
+        ceiling: norm ? 1 : Infinity,
+        filename: `CreditArena-${release.version}-${task}-${key}-${phases[i]}${detail ? '-detail' : ''}`,
       }),
-  );
+    );
+  }
+  for (const b of $$('[data-locate]'))
+    b.onclick = () => {
+      for (const g of plots) g.locate(b.dataset.locate);
+      $('chart0').scrollIntoView({
+        block: 'center',
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+    };
 }
-
 function draw() {
   for (const canvas of $$('canvas')) {
     const b = canvas.parentElement,
@@ -691,16 +819,15 @@ $('pick').onclick = () => {
   $('apply').onclick = () => {
     sets = boxes.filter((b) => b.checked).map((b) => b.value);
     $('modal').close();
-    zoom = 1;
     render();
   };
 };
 $('join').onclick = () =>
   dialog(
-    'Propose a contribution',
+    'Propose a method or dataset',
     `<p>Suggest a public resource with a link, or discuss your own work privately. The maintainers run the official evaluations.</p>
 <div class="cards">${['method', 'dataset'].map((kind) => `<div class="card"><h3>Propose a ${kind}</h3><p>${kind === 'method' ? 'Share the paper, code or checkpoint and the task it supports.' : 'Share the source, terms of use and definition of the outcome.'}</p><p>${link(repo + '/issues/new?template=' + kind + '.yml', 'Public proposal')}</p><a href="mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20private%20${kind}">Private enquiry ↗</a></div>`).join('')}</div>
-<p>Keep private code, credentials and borrower records out of issues and email. Agree on access with the maintainers first.</p><h3>Test locally with Experiment 0</h3><p>Check a Python adapter on synthetic portfolios for PD, LGD or both. You can also validate a dataset on your own machine.</p>${link(repo + '/blob/main/docs/CONTRIBUTING.md', 'Open the contribution guide')}`,
+<p>Keep private code, credentials and borrower records out of issues and email. First agree on access with the maintainers at andreas.goethals@kuleuven.be.</p><h3>Optional checks with Experiment 0</h3><p>Try a Python adapter on synthetic PD or LGD portfolios, or validate a CSV on your own machine. No code or data upload is required.</p>${link(repo + '/blob/main/docs/CONTRIBUTING.md', 'Open the contribution guide')} · ${link(repo + '/blob/main/docs/CONTRIBUTING.md#try-your-adapter-locally', 'Test a method')} · ${link(repo + '/blob/main/docs/CONTRIBUTING.md#check-a-csv-locally', 'Validate a CSV')}`,
   );
 $('guide').onclick = () =>
   dialog(
@@ -708,7 +835,7 @@ $('guide').onclick = () =>
     `<h3>1 · Choose a prediction task</h3><p>PD predicts whether a borrower defaults. LGD estimates the share lost following default. AUC and R² are the primary scores. Arrows mark which direction is better.</p>
 <h3>2 · Choose how to compare</h3><p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
 <p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. A rank or score always uses the complete eligible field, even when you hide model families.</p>
-<h3>3 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. Only methods with complete measurements are compared. Empty timings are unavailable. A zero search time means tuning was skipped.</p>
+<h3>3 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. The frontier plots prediction error or rank against time. For AUC and R² it uses one minus the score, so lower and farther left is better. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method. Only methods with complete measurements are compared. Empty timings are unavailable. A zero search time means tuning was skipped.</p>
 <p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
   );
 $('close').onclick = () => $('modal').close();
@@ -721,28 +848,38 @@ for (const b of $$('[data-go]'))
 for (const b of $$('[data-view]'))
   b.onclick = () => {
     view = b.dataset.view;
-    zoom = 1;
     render();
   };
 for (const s of $$('#filters select'))
   s.onchange = () => {
-    zoom = 1;
     sort = 'score';
     ascending = false;
     render();
   };
 panel.onclick = (e) => {
-  const b = e.target.closest('[data-sort],[data-test],[data-id],[data-dataset],[data-zoom]');
+  const b = e.target.closest('[data-sort],[data-test],[data-id],[data-dataset]');
   if (!b) return;
   const d = b.dataset;
   if (d.sort) {
-    ascending = sort === d.sort ? !ascending : ['name', 'family', 'avgRank'].includes(d.sort);
+    ascending =
+      sort === d.sort
+        ? !ascending
+        : ['name', 'family'].includes(d.sort) ||
+          (d.sort === 'value' && (rank || (!norm && loss(key)))) ||
+          (d.sort === 'rawValue' && loss(key));
     sort = d.sort;
     rankTable();
   } else if (d.test) {
     familyTest = d.test === 'family';
     render();
   } else if (d.dataset) {
+    if (view === 'pair') {
+      $('family').value = '';
+      $('agg').value = 'mean';
+      $('scale').value = 'raw';
+    }
+    sort = 'score';
+    ascending = false;
     sets = [d.dataset];
     view = 'board';
     query = '';
@@ -750,16 +887,6 @@ panel.onclick = (e) => {
   } else if (d.id) {
     $('tip').hidden = true;
     details(d.id, d.cell);
-  } else if (d.zoom) {
-    zoom = Math.min(16, Math.max(1, zoom * Number(d.zoom)));
-    focus = null;
-    render();
-  }
-};
-panel.onkeydown = (e) => {
-  if (['Enter', ' '].includes(e.key) && e.target.matches('g[data-id]')) {
-    e.preventDefault();
-    details(e.target.dataset.id);
   }
 };
 document.onpointermove = (e) => {
@@ -800,6 +927,7 @@ async function selectVersion(version) {
 }
 async function start() {
   release = await read('release.json');
+  rates = await read('inference-v1.json').catch(() => null);
   const versions = Object.keys(release.versions || { [release.version]: release.revision }).reverse();
   if (versions.length > 1) {
     $('tag').innerHTML =
