@@ -1,12 +1,13 @@
 """Exercise the same public preflight that contributors and maintainers run."""
 
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.methods.contributor import load_method, run_fold, score_predictions
+from src.methods.contributor import load_method, predictions, run_fold, score_predictions
 from src.utils.check_method import check_method, main, read_dataset
 
 
@@ -21,6 +22,81 @@ def test_example_runs_without_talent_or_private_loaders(monkeypatch, capsys):
     main([])
     output = capsys.readouterr().out
     assert "PD passed 2 folds" in output and "LGD passed 2 folds" in output
+
+
+@pytest.mark.parametrize(("task", "target"), [("pd", "default"), ("lgd", "loss")])
+def test_documented_single_task_csv_examples(task, target, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "TALENT.benchmark", None)
+    sample = Path(__file__).resolve().parents[1] / "examples/creditarena" / f"synthetic_{task}.csv"
+    args = ["--task", task, "--dataset", str(sample), "--target", target]
+    main([*args, "--validate-only"])
+    assert f"{task.upper()} CSV passed input checks" in capsys.readouterr().out
+    main(args)
+    message = capsys.readouterr().out
+    assert message.startswith(f"{task.upper()} passed 2 folds")
+    assert len(message.splitlines()) == 1
+
+
+def test_rare_default_csv_can_be_validated_without_loading_code(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "rare.csv"
+    path.write_text("product,y\n" + "private_label,0\n" * 999 + "private_label,1\n" * 4)
+    args = ["--task", "pd", "--dataset", str(path), "--target", "y"]
+    with pytest.raises(SystemExit):
+        main(args)
+    failure = capsys.readouterr().err
+    assert "--validate-only" in failure and "private_label" not in failure
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("A CSV-only check must not import or fit a method")
+
+    monkeypatch.setattr("src.utils.check_method.load_method", unexpected)
+    main([*args, "--validate-only"])
+    message = capsys.readouterr().out
+    assert "No folds or scores" in message and "private_label" not in message
+    for extra in (["--score"], ["adapter.py"]):
+        with pytest.raises(SystemExit):
+            main([*args, "--validate-only", *extra])
+    path.write_text("x,y\n0,0\n1,1\n")
+    with pytest.raises(SystemExit):
+        main([*args, "--validate-only"])
+    assert "duplicates the target" in capsys.readouterr().err
+
+
+def test_adapter_executes_current_source_even_with_a_stale_cache(tmp_path):
+    import os
+    import py_compile
+
+    from src.utils.file_hash import file_hash
+
+    path = tmp_path / "model.py"
+    path.write_text("class CreditArenaMethod: version = 1")
+    original = file_hash(path)
+    timestamp = path.stat().st_mtime
+    py_compile.compile(
+        str(path), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP
+    )
+    path.write_text("class CreditArenaMethod: version = 2")
+    os.utime(path, (timestamp, timestamp))
+    with pytest.raises(ValueError, match="changed"), load_method(path, expected_sha256=original):
+        pytest.fail("A modified adapter must fail before import")
+    with load_method(path, expected_sha256=file_hash(path)) as factory:
+        assert factory.version == 2
+
+
+def test_common_adapter_shape_errors_have_actionable_guidance():
+    class Adapter:
+        def predict_proba(self, X):
+            return np.full((len(X), 2), 0.5)
+
+        def predict(self, X):
+            return 0.1
+
+    with pytest.raises(ValueError, match="probability for class 1"):
+        predictions(Adapter(), "pd", [1, 2])
+    with pytest.raises(ValueError, match="one-element vector"):
+        predictions(Adapter(), "lgd", [1])
+    with pytest.raises(ValueError, match="--task pd or --task lgd"):
+        predictions(object(), "pd", [1])
 
 
 def test_reviewed_adapter_receives_only_predictors_and_cannot_mutate_scoring_inputs(tmp_path):
@@ -110,6 +186,8 @@ def test_local_dataset_is_capped_and_never_appears_in_console(tmp_path, task, ca
     ("data", "task", "reason"),
     [
         ("a,a,y\n1,0,1", "pd", "distinct"),
+        ("a;y\n1;0", "pd", "comma-separated"),
+        ("a,Y\n1,0", "pd", "Match --target"),
         ("x,y\n0,0\n1,1", "pd", "duplicates"),
         ("x,y\n3,0\n4,0.5", "pd", "0 or 1"),
         ("x,y\n3,-0.01\n4,0.5", "lgd", "LGD"),
@@ -166,7 +244,6 @@ def test_registered_method_preflight_requires_each_requested_fit(monkeypatch, ou
 @pytest.mark.parametrize("task", ["pd", "lgd"])
 def test_private_candidate_import(tmp_path, monkeypatch, task):
     import json
-    from pathlib import Path
 
     from src.utils import evaluate_submission
     from src.utils.check_method import _local_folds, example_data

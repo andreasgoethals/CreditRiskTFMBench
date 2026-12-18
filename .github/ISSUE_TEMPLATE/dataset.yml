@@ -5,12 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        This issue is public. For confidential proposals, follow the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md). Never post borrower data, credentials or private code.
+        **This issue is public.** For a confidential dataset, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#propose-a-dataset) instead. Do not attach files, borrower records, screenshots, private links or credentials.
+
+        A public link and short description are enough. One task is fine. [Checking a CSV locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#check-a-csv-locally) is optional.
   - type: input
     id: source
     attributes:
       label: Public source
-      description: Link to a dataset or data provider.
+      description: Link to a public dataset page or provider. Include the version if known.
     validations:
       required: true
   - type: dropdown
@@ -26,7 +28,13 @@ body:
   - type: textarea
     id: details
     attributes:
-      label: Details
-      description: Describe the target, feature availability, access terms and relevance to credit risk.
+      label: What does the dataset measure?
+      description: Describe one row, when predictors are available, and the default horizon or loss definition. Mention any access or publication restrictions you know of.
+      placeholder: Each row describes a loan at origination. The target records whether it defaults within 12 months. The provider lists research use terms on the source page.
     validations:
       required: true
+  - type: textarea
+    id: splits
+    attributes:
+      label: Overlap and split requirements
+      description: If known, mention repeated borrowers, post-outcome features, overlap with other datasets or a required time or group split.

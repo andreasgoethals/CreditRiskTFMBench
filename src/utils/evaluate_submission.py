@@ -91,7 +91,7 @@ def main(argv=None):
     if args.output.exists():
         parser.error("Choose a fresh output directory for this evaluation")
     digest = file_hash(args.adapter)
-    with load_method(args.adapter) as factory:
+    with load_method(args.adapter, expected_sha256=digest) as factory:
         check_method(factory, args.task, args.device, score=True)
         results = evaluate(factory, args.task, args.dataset, split, args.device, digest)
     if file_hash(args.adapter) != digest:

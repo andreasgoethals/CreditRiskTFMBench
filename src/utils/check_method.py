@@ -1,4 +1,4 @@
-"""Run the CreditArena Experiment 0 preflight locally. Nothing is uploaded."""
+"""Check a local CSV or run CreditArena Experiment 0. Only run trusted Python adapters."""
 
 from __future__ import annotations
 
@@ -41,8 +41,10 @@ def read_dataset(path: Path, target: str, task: str):
         header = next(csv.reader(stream), [])
     if not header or any(not name.strip() for name in header) or len(set(header)) != len(header):
         raise ValueError("CSV column names must be distinct and nonempty")
-    if target not in header or len(header) < 2:
-        raise ValueError("Provide the target column name and at least one predictor")
+    if len(header) < 2:
+        raise ValueError("Use a comma-separated CSV with a target and at least one predictor")
+    if target not in header:
+        raise ValueError("Match --target to the CSV header exactly, including case and spaces")
     frame = pd.read_csv(path, encoding="utf-8-sig")
     if not isinstance(frame.index, pd.RangeIndex):
         raise ValueError("Unexpected columns before the first named field")
@@ -81,7 +83,20 @@ def _local_folds(task, data, settings):
         stratify=task == "pd",
     )
     frame, y = frame.iloc[sample], y[sample]
-    for train, val, test in feeder._iter_fold_indices(y):
+    # A valid portfolio can have too few defaults in the capped sample. Do
+    # not resample or alter the split just to make the smoke test pass.
+    limit = settings["row_limit"]
+    hint = f"Too few examples for {task.upper()} folds in the sample of up to {limit} rows. "
+    if task == "pd":
+        hint += "Each split needs both defaults and non-defaults. "
+    hint += "Use --validate-only to check the full CSV without fitting a model."
+    if task == "pd" and np.unique(y, return_counts=True)[1].min() < settings["cv_splits"]:
+        raise ValueError(hint)
+    try:
+        folds = list(feeder._iter_fold_indices(y))
+    except ValueError as exc:
+        raise ValueError(hint) from exc
+    for train, val, test in folds:
         yield {
             part: (frame.iloc[rows].reset_index(drop=True), y[rows])
             for part, rows in (("train", train), ("val", val), ("test", test))
@@ -105,10 +120,11 @@ def check_method(factory, task, device="cpu", *, data=None, prepared=False, scor
         y_train = parts["train"][1]
         y_val = parts["val"][1]
         test, y_test = parts["test"]
+        hint = " Use --validate-only to check just the CSV." if data is not None else ""
         if task == "pd" and any(len(np.unique(y)) != 2 for _, y in parts.values()):
-            raise ValueError("Both classes must occur in every PD split. Supply more examples.")
+            raise ValueError("Both classes must occur in every PD split." + hint)
         if task == "lgd" and len(np.unique(y_test)) < 2:
-            raise ValueError("Each test fold needs varying LGD outcomes to measure R²")
+            raise ValueError("Each test fold needs varying LGD outcomes to measure R²." + hint)
         for frame, _ in parts.values():
             for col in frame.select_dtypes(include="category"):
                 frame[col] = frame[col].cat.remove_unused_categories()
@@ -149,7 +165,12 @@ def main(argv=None):
         type=Path,
         help="Trusted Python adapter. Defaults to the example random forest.",
     )
-    parser.add_argument("--task", choices=("pd", "lgd", "both"), default="both")
+    parser.add_argument(
+        "--task",
+        choices=("pd", "lgd", "both"),
+        default="both",
+        help="Defaults to both tasks. Choose pd or lgd for a CSV or single-task adapter.",
+    )
     parser.add_argument("--device", default="cpu")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--dataset", type=Path, help="Local CSV with named columns")
@@ -160,9 +181,16 @@ def main(argv=None):
     parser.add_argument("--version", help="Release version, e.g. v1")
     parser.add_argument("--target", help="Outcome column of the local CSV")
     parser.add_argument(
+        "--validate-only",
+        action="store_true",
+        help="Check all rows of a local CSV without loading an adapter or splitting the data.",
+    )
+    parser.add_argument(
         "--score", action="store_true", help="Also test benchmark metrics (requires TALENT)"
     )
     args = parser.parse_args(argv)
+    if args.validate_only and (not args.dataset or args.method or args.score):
+        parser.error("--validate-only requires a local --dataset without an adapter or --score")
     if args.release_root:
         if args.method or args.target or args.task != "both" or args.score or not args.version:
             parser.error("Use --release-root with --version to verify all methods and both tasks")
@@ -178,6 +206,9 @@ def main(argv=None):
     example = Path(__file__).resolve().parents[2] / "examples/creditarena/method.py"
     try:
         data = read_dataset(args.dataset, args.target, args.task) if args.dataset else None
+        if args.validate_only:
+            print(f"{args.task.upper()} CSV passed input checks. No folds or scores were computed.")
+            return
         with load_method(args.method or example) as factory:
             for task in ("pd", "lgd") if args.task == "both" else (args.task,):
                 results = check_method(
@@ -187,7 +218,7 @@ def main(argv=None):
                     f"{task.upper()} passed {len(results)} folds with validation, test and "
                     "single-row predictions." + (" Scoring passed." if args.score else "")
                 )
-    except (ValueError, FileNotFoundError, ImportError) as error:
+    except (ValueError, OSError, ImportError, TypeError) as error:
         parser.error(str(error))
 
 

@@ -5,7 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        This issue is public. For confidential proposals, follow the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md). Never post borrower data, credentials or private code.
+        **This issue is public.** For a confidential method, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#propose-a-method) instead. Do not attach borrower records, private code, weights, credentials or private links.
+
+        A public link and short description are enough. One task is fine. [Testing an adapter locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#try-your-adapter-locally) is optional.
   - type: input
     id: source
     attributes:
@@ -26,7 +28,13 @@ body:
   - type: textarea
     id: details
     attributes:
-      label: Details
-      description: What makes the method relevant? Include the version, license and resource requirements if known.
+      label: Why include this method?
+      description: What would the comparison tell us? Include a specific version or checkpoint if you have one in mind.
+      placeholder: The classifier handles missing values directly and may be useful for thin credit files. I suggest the baseline in the paper.
     validations:
       required: true
+  - type: textarea
+    id: implementation
+    attributes:
+      label: Running the method
+      description: If known, mention license, dependencies, CPU or GPU needs, offline support, tuning and possible pretraining overlap. A link to public setup instructions is welcome.

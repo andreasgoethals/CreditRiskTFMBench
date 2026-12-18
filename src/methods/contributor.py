@@ -9,25 +9,32 @@ from __future__ import annotations
 import importlib.util
 import sys
 from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
 
 
 @contextmanager
-def load_method(path: Path):
+def load_method(path: Path, *, expected_sha256: str | None = None):
     """Import a trusted local file and restore the caller's import path afterwards."""
     path = path.resolve(strict=True)
     spec = importlib.util.spec_from_file_location("creditarena_submission", path)
     if path.suffix != ".py" or spec is None or spec.loader is None:
         raise ValueError("Provide a Python source file")
+    # A same-size edit within one second can leave a valid-looking .pyc.
+    # Always execute the source bytes that were checked for this evaluation.
+    source = path.read_bytes()
+    if expected_sha256 is not None and sha256(source).hexdigest() != expected_sha256:
+        raise ValueError("The adapter changed before evaluation")
+    code = compile(source, str(path), "exec", dont_inherit=True)
     module = importlib.util.module_from_spec(spec)
     original_path = sys.path.copy()
     previous = sys.modules.get(spec.name)
     try:
         sys.path.insert(0, str(path.parent))
         sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+        exec(code, module.__dict__)
         factory = getattr(module, "CreditArenaMethod", None)
         if not callable(factory):
             raise ValueError("Define a CreditArenaMethod class")
@@ -69,12 +76,23 @@ def predictions(model, task, features):
     name = {"pd": "predict_proba", "lgd": "predict"}[task]
     predict = getattr(model, name, None)
     if not callable(predict):
-        raise ValueError(f"{task}: implement {name}(X)")
+        raise ValueError(
+            f"{task}: implement {name}(X). For a single-task adapter, "
+            "select its supported task with --task pd or --task lgd."
+        )
     size = len(features)
     output = predict(features)
     values = np.asarray(output)
     if values.shape != (size,) or values.dtype.kind not in "iuf":
-        raise ValueError(f"{task}: expected a numeric vector of length {size}, got {values.shape}")
+        hint = ""
+        if task == "pd" and values.shape == (size, 2):
+            hint = " Return only the probability for class 1, for example predict_proba(X)[:, 1]."
+        elif size == 1 and values.ndim == 0:
+            hint = " Keep a one-element vector for a single row."
+        raise ValueError(
+            f"{task}: {name}(X) must return a numeric vector of shape ({size},), "
+            f"got {values.shape} with dtype {values.dtype}." + hint
+        )
     if not np.isfinite(values).all():
         raise ValueError(f"{task}: predictions contain NaN or infinity")
     if task == "pd" and ((values < 0) | (values > 1)).any():
