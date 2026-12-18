@@ -4,22 +4,36 @@ You can suggest a resource you found or contribute your own work. **One task is 
 
 | I have… | Public proposal | Confidential enquiry | Optional local check |
 |---|---|---|---|
-| A model, paper or implementation | [Open a method issue](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=method.yml) | [Email about a method](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20private%20method) | [Test an adapter](#try-your-adapter-locally) |
-| A credit risk dataset | [Open a dataset issue](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=dataset.yml) | [Email about a dataset](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20private%20dataset) | [Check a CSV](#check-a-csv-locally) |
+| A model, paper or implementation | [Open a method issue](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=method.yml) | [Email about a method](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20%C2%B7%20confidential%20method%20enquiry) | [Test an adapter](#try-your-adapter-locally) |
+| A credit risk dataset | [Open a dataset issue](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=dataset.yml) | [Email about a dataset](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20%C2%B7%20confidential%20dataset%20enquiry) | [Check a CSV](#check-a-csv-locally) |
 
-For a public suggestion, a link and a short explanation are enough. GitHub issues are public. For confidential work, send only a general description and restrictions to **andreas.goethals@kuleuven.be**. Leave out records, samples, identifiers, private links, code, weights and credentials. Agree on access, transfer, execution and retention before sharing anything sensitive.
+On [CreditArena](https://huggingface.co/spaces/AndreasG2001/CreditArena), choose **Contribute a method** or **Contribute a dataset**. For a public suggestion, sign in to GitHub, give the issue a descriptive title and complete the source, task and description fields. You can leave the technical details blank. Anyone can read the issue.
+
+For a confidential enquiry, choose **Start email** or **Copy the email template**. Review the draft and send it from your own email account. Send only a general description and restrictions to **andreas.goethals@kuleuven.be**. Leave out records, samples, identifiers, private links, code, weights and credentials. Agree on access, transfer, execution and retention before sharing anything sensitive.
 
 ## Propose a method
 
 [Open a public proposal](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=method.yml) with the paper, code or checkpoint, the supported task and why it would make a useful comparison. If known, include the version, license, dependencies, memory needs, CPU or GPU requirements and whether it runs offline.
 
-For a [private implementation](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20private%20method), describe how maintainers could review and run it and what they could publish. A reviewed fixed-setting adapter can run without adding it to TALENT. Mention any tuning needs or possible overlap between pretraining and evaluation data.
+For a [private implementation](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20%C2%B7%20confidential%20method%20enquiry), describe how maintainers could review and run it and what they could publish. A reviewed fixed-setting adapter can run without adding it to TALENT. Mention any tuning needs or possible overlap between pretraining and evaluation data.
+
+**First email about a method**
+
+- Task and reason to include the method
+- Environment, hardware, offline operation and tuning needs, if known
+- Who can review and run the code, where it may run and which results may be published
 
 ## Propose a dataset
 
 [Open a public proposal](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=dataset.yml) with the source and terms of use. Explain what one row represents, when predictors become available, and how the outcome is measured. For PD, include the default definition and horizon. For LGD, include the loss calculation and recovery period. Flag repeat borrowers, overlapping portfolios and any required grouping or chronological split.
 
-For a [confidential dataset](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20private%20dataset), describe the portfolio in broad terms, where evaluation is allowed and whether the owner permits publication of fold-level metrics. Even aggregate measures can reveal portfolio statistics.
+For a [confidential dataset](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20%C2%B7%20confidential%20dataset%20enquiry), describe the portfolio in broad terms, where evaluation is allowed and whether the owner permits publication of fold-level metrics. Even aggregate measures can reveal portfolio statistics.
+
+**First email about a dataset**
+
+- Task, type of portfolio and point in time when predictions are made
+- Outcome and default horizon or recovery period
+- Who may access the data, where evaluation can run and which results may be published
 
 ## What happens next
 
@@ -41,7 +55,7 @@ After [setup](#optional-local-checks), try the [example random forest](../exampl
 python -m src.utils.check_method --task both
 ```
 
-Copy the example outside the checkout, replace the estimator and run the command for your task. Replace the path with your copy. Only run trusted adapters. Python executes their code with your account's permissions.
+Copy the example outside the checkout, replace the estimator and run the command for your task. Run only the command for the task your copy supports. Only run trusted adapters. Python executes their code with your account's permissions.
 
 ```bash
 python -m src.utils.check_method ../my_method.py --task pd
@@ -69,11 +83,16 @@ python -m src.utils.check_method --task pd --dataset examples/creditarena/synthe
 python -m src.utils.check_method --task lgd --dataset examples/creditarena/synthetic_lgd.csv --target loss --validate-only
 ```
 
-To check your file, replace the path and target name. Keep confidential files outside the checkout. Use a comma-separated UTF-8 file with unique, nonempty headers, one outcome and at least one predictor. Remove identifiers, other outcomes and information unavailable at prediction time. Include both 0 and 1 for PD or varying loss fractions in [0, 1] for LGD. The checker rejects missing outcomes, empty predictor columns, numeric infinities and exact outcome copies. Individual predictor values can be missing.
+To check your file, replace the path and target name. Keep confidential files outside the checkout. Use a comma-separated UTF-8 file with unique, nonempty headers, one outcome and at least one predictor. Match the target header exactly. Each record must have the same number of fields. Leave missing predictors empty, keeping the delimiters. Quote fields containing commas or line breaks. The checker uses pandas’ default missing-value markers, including `NA`. Remove identifiers, other outcomes and information unavailable at prediction time. Include both 0 and 1 for PD or varying loss fractions in [0, 1] for LGD. The checker rejects missing outcomes, empty predictor columns, numeric infinities and exact outcome copies. Individual predictor values can be missing.
 
 Omit `--validate-only` to also fit the example adapter after removing the target. This uses up to 256 rows in two folds. Rare defaults may leave too few examples for both classes in every partition. A file can pass input checks even when that fit is infeasible. Neither check establishes that borrowers are independent or rules out leakage.
 
 ## Maintainer checks
+
+For each candidate, record the source and version, supported tasks, approval to use the resource, permitted publication fields and the evaluation decision. Keep confidential review records outside the public repository.
+
+- **Methods**. Pin the implementation and checkpoint. Check resource requirements, offline execution and possible overlap with the evaluation datasets. Use a reviewed adapter for a fixed private method or integrate a public model with TALENT.
+- **Datasets**. Agree on the target, prediction date, eligible features, sample rules and split requirements. Perform a separate leakage and overlap review. Prepare the approved inputs through the [data workflow](../README.md#data-and-reproducibility) and verify the full method roster. If the required split differs from the benchmark protocol, resolve that difference before admitting the dataset.
 
 After reviewing the implementation, test it with the [prepared inputs](../config/experiment0/preflight.yaml) for its supported task. Registered TALENT methods use the regular experiment runner. The [cluster guide](VSC_RUN.md) covers hardware and publication checks.
 

@@ -37,17 +37,42 @@ def example_data(task: str):
 
 def read_dataset(path: Path, target: str, task: str):
     """Validate a proposed CSV before separating its outcome and predictors."""
+    # pandas can pad a truncated row with NaNs. Check record boundaries
+    # first so an omitted delimiter cannot shift values between columns.
     with path.open(encoding="utf-8-sig", newline="") as stream:
-        header = next(csv.reader(stream), [])
-    if not header or any(not name.strip() for name in header) or len(set(header)) != len(header):
-        raise ValueError("CSV column names must be distinct and nonempty")
-    if len(header) < 2:
-        raise ValueError("Use a comma-separated CSV with a target and at least one predictor")
-    if target not in header:
-        raise ValueError("Match --target to the CSV header exactly, including case and spaces")
-    frame = pd.read_csv(path, encoding="utf-8-sig")
-    if not isinstance(frame.index, pd.RangeIndex):
-        raise ValueError("Unexpected columns before the first named field")
+        try:
+            records = csv.reader(stream, strict=True)
+            header = next(records, [])
+            names = [name.strip() for name in header]
+            if (
+                not names
+                or not all(names)
+                or len(set(names)) != len(header)
+                or any("\x00" in name for name in header)
+            ):
+                raise ValueError("CSV column names must be distinct and nonempty")
+            if len(header) < 2:
+                raise ValueError(
+                    "Use a comma-separated CSV with a target and at least one predictor"
+                )
+            if target not in header:
+                raise ValueError(
+                    "Match --target to the CSV header exactly, including case and spaces"
+                )
+            for row in records:
+                if not row:
+                    continue
+                if len(row) != len(header) or any("\x00" in cell for cell in row):
+                    raise ValueError(
+                        f"Check CSV fields at line {records.line_num}. "
+                        "Use an empty field for a missing value and keep all delimiters."
+                    )
+        except csv.Error as exc:
+            raise ValueError(f"Check CSV quoting at line {records.line_num}") from exc
+        stream.seek(0)
+        frame = pd.read_csv(stream)
+    if list(frame.columns) != header or not isinstance(frame.index, pd.RangeIndex):
+        raise ValueError("The parsed fields do not match the CSV header")
     y = pd.to_numeric(frame.pop(target), errors="coerce").to_numpy(dtype=float)
     if not np.isfinite(y).all() or len(np.unique(y)) < 2:
         raise ValueError("The target must be finite, numeric and nonconstant")
@@ -59,13 +84,18 @@ def read_dataset(path: Path, target: str, task: str):
         raise ValueError("Use task pd or lgd, with LGD outcomes in [0, 1]")
     for name in frame:
         column = frame[name]
+        if not pd.api.types.is_numeric_dtype(column):
+            column = column.mask(column.astype("string").str.fullmatch(r"\s*", na=False))
+            # Blank fields can cause pandas to infer a numeric column as text.
+            try:
+                column = pd.to_numeric(column)
+            except (TypeError, ValueError):
+                column = column.astype("category")
+            frame[name] = column
         if column.isna().all():
             raise ValueError("Remove predictors with no observed values")
-        if pd.api.types.is_numeric_dtype(column):
-            if np.isinf(column).any():
-                raise ValueError("Predictors cannot contain infinite values")
-        else:
-            frame[name] = column.astype("category")
+        if pd.api.types.is_numeric_dtype(column) and np.isinf(column).any():
+            raise ValueError("Predictors cannot contain infinite values")
         if np.array_equal(column.to_numpy(), y):
             raise ValueError("A predictor duplicates the target")
     return frame, y
@@ -218,6 +248,10 @@ def main(argv=None):
                     f"{task.upper()} passed {len(results)} folds with validation, test and "
                     "single-row predictions." + (" Scoring passed." if args.score else "")
                 )
+    except SyntaxError as error:
+        parser.error(
+            f"Check Python syntax at line {error.lineno} of the adapter or an imported file"
+        )
     except (ValueError, OSError, ImportError, TypeError) as error:
         parser.error(str(error))
 

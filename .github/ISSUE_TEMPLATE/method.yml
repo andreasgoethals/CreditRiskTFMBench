@@ -1,4 +1,4 @@
-name: Propose a method
+name: Contribute a method
 description: Suggest a public method for CreditArena.
 title: "[Method] "
 body:
@@ -7,7 +7,7 @@ body:
       value: |
         **This issue is public.** For a confidential method, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#propose-a-method) instead. Do not attach borrower records, private code, weights, credentials or private links.
 
-        A public link and short description are enough. One task is fine. [Testing an adapter locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#try-your-adapter-locally) is optional.
+        Add the method name to the title. Give a public link, choose a task and add a short description. One task is fine. [Testing an adapter locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#try-your-adapter-locally) is optional.
   - type: input
     id: source
     attributes:

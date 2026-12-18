@@ -1,4 +1,4 @@
-name: Propose a dataset
+name: Contribute a dataset
 description: Suggest a public dataset for CreditArena.
 title: "[Dataset] "
 body:
@@ -7,7 +7,7 @@ body:
       value: |
         **This issue is public.** For a confidential dataset, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#propose-a-dataset) instead. Do not attach files, borrower records, screenshots, private links or credentials.
 
-        A public link and short description are enough. One task is fine. [Checking a CSV locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#check-a-csv-locally) is optional.
+        Add the dataset name to the title. Give a public link, choose a task and add a short description. One task is fine. [Checking a CSV locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#check-a-csv-locally) is optional.
   - type: input
     id: source
     attributes:

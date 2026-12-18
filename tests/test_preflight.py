@@ -186,6 +186,11 @@ def test_local_dataset_is_capped_and_never_appears_in_console(tmp_path, task, ca
     ("data", "task", "reason"),
     [
         ("a,a,y\n1,0,1", "pd", "distinct"),
+        ("a, a,y\n1,0,1", "pd", "distinct"),
+        ("y,x,z\n0,1,foo\n1,3", "pd", "line 3"),
+        ("y,x\n0,1,2\n1,3,4", "pd", "line 2"),
+        ('y,x\n0,"a\n1,b', "pd", "quoting"),
+        ("y,x\n0,  \n1, ", "pd", "no observed"),
         ("a;y\n1;0", "pd", "comma-separated"),
         ("a,Y\n1,0", "pd", "Match --target"),
         ("x,y\n0,0\n1,1", "pd", "duplicates"),
@@ -200,6 +205,14 @@ def test_bad_proposed_datasets_are_rejected(tmp_path, data, task, reason):
     path.write_text(data)
     with pytest.raises(ValueError, match=reason):
         read_dataset(path, "y", task)
+
+
+def test_local_csv_supports_quoted_commas_newlines_and_explicit_empty_fields(tmp_path):
+    path = tmp_path / "synthetic.csv"
+    path.write_text('y,x,z\n0,"a,b",1\n1,"a\nb",\n1,foo,  \n', encoding="utf-8-sig", newline="")
+    frame, y = read_dataset(path, "y", "pd")
+    assert len(y) == 3 and list(frame["x"]) == ["a,b", "a\nb", "foo"]
+    assert frame["z"].isna().sum() == 2
 
 
 def test_explicit_version_and_complete_release_required(monkeypatch, tmp_path, capsys):
@@ -299,3 +312,23 @@ def test_private_candidate_import(tmp_path, monkeypatch, task):
     assert verify_release(tmp_path / "private", "v2") == 1
     with pytest.raises(SystemExit):
         evaluate_submission.main(args)
+
+
+@pytest.mark.parametrize("kind", ["method", "dataset"])
+def test_public_contribution_forms_match_the_documented_routes(kind):
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    form = yaml.safe_load((root / ".github/ISSUE_TEMPLATE" / f"{kind}.yml").read_bytes())
+    guide = (root / "docs/CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert f"issues/new?template={kind}.yml" in guide
+    assert f"## Propose a {kind}" in guide
+    intro = form["body"][0]["attributes"]["value"]
+    assert "This issue is public" in intro and f"#propose-a-{kind}" in intro
+    required = {
+        item["id"]: item for item in form["body"] if item.get("validations", {}).get("required")
+    }
+    assert set(required) == {"source", "task", "details"}
+    assert required["task"]["attributes"]["options"] == [
+        "Probability of default (PD)", "Loss given default (LGD)", "Both",
+    ]
