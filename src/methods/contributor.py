@@ -40,6 +40,30 @@ def load_method(path: Path):
             sys.modules[spec.name] = previous
 
 
+def prepared_folds(task, dataset, split):
+    """Use the same split and preprocessing as the registered TALENT adapters."""
+    import pandas as pd
+
+    from src.data.data_feeder import DataFeeder
+    from src.utils.paths import find_processed_dir
+
+    if find_processed_dir(task, dataset) is None:
+        raise FileNotFoundError(f"Prepare {dataset} first")
+    feeder = DataFeeder(task=task, dataset=dataset, **split)
+    for (numeric, categorical, labels), _ in feeder.prepare().values():
+        parts = {}
+        for part in ("train", "val", "test"):
+            columns = {}
+            if numeric is not None:
+                columns.update({f"num_{i}": col for i, col in enumerate(numeric[part].T)})
+            if categorical is not None:
+                columns.update(
+                    {f"cat_{i}": pd.Categorical(col) for i, col in enumerate(categorical[part].T)}
+                )
+            parts[part] = (pd.DataFrame(columns), np.asarray(labels[part]).ravel())
+        yield parts
+
+
 def predictions(model, task, features):
     """Require one finite prediction in input order for each row."""
     name = {"pd": "predict_proba", "lgd": "predict"}[task]
@@ -69,6 +93,7 @@ def run_fold(
     device,
     params=None,
     check_single=False,
+    timings=None,
 ):
     """Run one adapter with training and validation labels and unlabeled test features."""
     model = factory(task=task, seed=seed, device=device, params=dict(params or {}))
@@ -76,9 +101,18 @@ def run_fold(
         raise ValueError("Implement fit(X_train, y_train, X_val, y_val)")
     x_train, y_train = train
     x_val, y_val = validation
-    model.fit(x_train.copy(), y_train.copy(), x_val.copy(), y_val.copy())
-    validation_scores = predictions(model, task, x_val.copy())
-    estimates = predictions(model, task, test_features.copy())
+
+    def call(phase, fn, *args):
+        if timings is None:
+            return fn(*args)
+        from TALENT.benchmark.measurement import elapsed_call
+
+        value, timings[phase] = elapsed_call(phase, device, fn, *args)
+        return value
+
+    call("fit_seconds", model.fit, x_train.copy(), y_train.copy(), x_val.copy(), y_val.copy())
+    validation_scores = call("validation_predict_seconds", predictions, model, task, x_val.copy())
+    estimates = call("predict_seconds", predictions, model, task, test_features.copy())
     if check_single:
         predictions(model, task, test_features.iloc[:1].copy())
     return validation_scores, estimates

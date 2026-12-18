@@ -105,3 +105,29 @@ def test_arena_rejects_incomplete_panels():
         ]
     )
     assert all(isinstance(error, str) for error in results)
+
+
+def test_public_rank_normalization_coverage_and_frontier():
+    source = SCRIPT.with_name("analysis.js")
+    script = """
+        import {readFileSync} from "node:fs";
+        import assert from "node:assert/strict";
+        const mod = await import("data:text/javascript;base64," + readFileSync(process.argv[1],"base64"));
+        const make = xs=>xs.map(x=>[x, x===0?null:x]);
+        const data = {keys:['R2','fit_time'], methods:{a:{name:'A'},b:{name:'B'},c:{name:'C'}},
+         folds:{one:{a:make([0,2,2,2,4]),b:make([2,2,2,2,2]),c:make([1,1,1,1,1])},
+         two:{a:make([6,6,6,6,6]),b:make([3,3,3,3,3]),c:make([3,3,3,3,3])}}};
+        const analyze=(agg, norm=false)=>mod.analyze(data,['one','two'],'R2',agg,norm);
+        const rows=analyze('mean');
+        assert.equal(rows[0].value,4);
+        assert.equal(rows[0].wins,.75);
+        assert.equal(rows[1].wins,.25);
+        assert.deepEqual(analyze('meanRank').map(r=>r.value),[1.25,2,2.75]);
+        assert.deepEqual(analyze('median',true).map(r=>r.value),[1,.5,0]);
+        assert.equal(mod.times(data,['one','two'],'a','fit_time','median'),null);
+        assert.deepEqual(mod.analyze(data,['one','two'],'fit_time','mean',false).map(r=>r.id),['c','b']);
+        assert.deepEqual(mod.frontier([{cost:1,score:2},{cost:3,score:1},{cost:4,score:3}]),
+                         [{cost:1,score:2},{cost:4,score:3}]);
+        assert.ok(mod.quality('CalibrationBias',-.01)>mod.quality('CalibrationBias',.03));
+    """
+    subprocess.run([NODE, "--input-type=module", "-e", script, str(source)], check=True)

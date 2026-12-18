@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.methods.contributor import load_method, run_fold, score_predictions
+from src.methods.contributor import load_method, prepared_folds, run_fold, score_predictions
 from src.utils.config_reader import load_config
 
 
@@ -88,29 +88,6 @@ def _local_folds(task, data, settings):
         }
 
 
-def _prepared_folds(task, config):
-    """Reuse the benchmark's capped data preparation for reviewed implementations."""
-    from src.data.data_feeder import DataFeeder
-    from src.utils.paths import find_processed_dir
-
-    (dataset,) = config["datasets"][task]
-    if find_processed_dir(task, dataset) is None:
-        raise FileNotFoundError(f"Prepare {dataset} first or omit --prepared for synthetic data")
-    feeder = DataFeeder(task=task, dataset=dataset, **config["split"])
-    for (numeric, categorical, labels), _ in feeder.prepare().values():
-        parts = {}
-        for part in ("train", "val", "test"):
-            columns = {}
-            if numeric is not None:
-                columns.update({f"num_{i}": col for i, col in enumerate(numeric[part].T)})
-            if categorical is not None:
-                columns.update(
-                    {f"cat_{i}": pd.Categorical(col) for i, col in enumerate(categorical[part].T)}
-                )
-            parts[part] = (pd.DataFrame(columns), np.asarray(labels[part]).ravel())
-        yield parts
-
-
 def check_method(factory, task, device="cpu", *, data=None, prepared=False, score=False):
     """Check a fresh method on each fold. Test labels stay with the evaluator."""
     if task not in ("pd", "lgd") or (data is not None and prepared):
@@ -118,7 +95,8 @@ def check_method(factory, task, device="cpu", *, data=None, prepared=False, scor
     config = load_config("Experiment0")
     split = config["split"]
     if prepared:
-        folds = _prepared_folds(task, config)
+        (dataset,) = config["datasets"][task]
+        folds = prepared_folds(task, dataset, split)
     else:
         folds = _local_folds(task, data if data is not None else example_data(task), split)
 

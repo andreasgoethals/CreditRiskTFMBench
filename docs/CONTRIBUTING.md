@@ -60,6 +60,18 @@ For a new registered-method run, select a fresh `TABPFN_RESULTS_ROOT`. A skipped
 
 The [adapter interface](../src/methods/contributor.py) supplies test features only. The evaluator retains test outcomes and computes scores. Python code runs in the caller's process, so this interface alone cannot prevent access to other files. Restrict execution to reviewed code and use an isolated environment with only approved inputs, no credentials and no external network access for confidential evaluations.
 
+### Evaluate a reviewed private method
+
+For a fixed-setting adapter, use an isolated worker with the full benchmark environment. Give the worker access only to the approved dataset. Choose a new method identifier and a fresh private output directory for each dataset.
+
+```bash
+python -m src.utils.evaluate_submission /private/adapter.py --task pd --dataset 0008.german --name candidate_v1 --output /private/workers/candidate_v1/german
+```
+
+This command first runs the synthetic Experiment 0 scoring check. It then uses the five Experiment 1 folds for the named dataset, measures fit and prediction through TALENT, and writes a candidate JSON and NPZ pair. Keep the NPZ private. The evaluator records the SHA-256 of the supplied file. Retain the complete environment, checkpoint and dependency versions separately. For methods requiring a hyperparameter search, agree on the tuning protocol with the maintainers and integrate it through TALENT before evaluation.
+
+### Verify a release
+
 Before publishing a release, verify its private manifest and retained result files. Replace `output` and `v1` with the selected results root and release.
 
 ```bash

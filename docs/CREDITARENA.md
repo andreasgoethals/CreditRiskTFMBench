@@ -15,7 +15,7 @@ The downloader checks the SSH return status and both output streams, verifies th
 
 ## Review and publish
 
-1. Test new methods or datasets with [Experiment 0](CONTRIBUTING.md). Use a new [private release](VSC_RUN.md#prepare-another-private-release) for any official change. Keep distinct checkpoint versions as separate methods. Include each method on every dataset for its task.
+1. Test new methods or datasets with [Experiment 0](CONTRIBUTING.md). For reviewed fixed-setting adapters, follow the [private method procedure](CONTRIBUTING.md#evaluate-a-reviewed-private-method). Use a new [private release](VSC_RUN.md#prepare-another-private-release) for any official change. Keep distinct checkpoint versions as separate methods. Include each method on every dataset for its task.
 2. Check disclosure permissions and register only public aliases, labels and families in [catalog.json](../creditarena/catalog.json). Review the measurement lists in [arena.py](../src/utils/arena.py). Some combinations of aggregate measures reveal portfolio statistics such as prevalence. Require permission for this level of disclosure before uploading.
 3. Build a preview in a new directory outside the checkout. Serve only the generated Space folder.
 

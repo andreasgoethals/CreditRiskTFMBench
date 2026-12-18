@@ -161,3 +161,66 @@ def test_registered_method_preflight_requires_each_requested_fit(monkeypatch, ou
     assert result.exit_code == {"done": 0, "missing": 2, "skip": 1, "fail": 1}[outcome], (
         result.output
     )
+
+
+@pytest.mark.parametrize("task", ["pd", "lgd"])
+def test_private_candidate_import(tmp_path, monkeypatch, task):
+    import json
+    from pathlib import Path
+
+    from src.utils import evaluate_submission
+    from src.utils.check_method import _local_folds, example_data
+    from src.utils.releases import build_release, verify_release
+
+    def artificial_folds(track, dataset, split):
+        assert dataset == "portfolio" and task == track
+        return _local_folds(task, example_data(track), {**split, "row_limit": 256})
+
+    monkeypatch.setattr(evaluate_submission, "prepared_folds", artificial_folds)
+    config = evaluate_submission.load_config("Experiment1")
+    config["datasets"][task] = {"portfolio": True}
+    monkeypatch.setattr(evaluate_submission, "load_config", lambda _: config)
+    output = tmp_path / "candidate"
+    args = [
+        str(Path("examples/creditarena/method.py")),
+        "--task",
+        task,
+        "--dataset",
+        "portfolio",
+        "--name",
+        "candidate",
+        "--output",
+        str(output),
+    ]
+    evaluate_submission.main(args)
+    (source,) = output.rglob("candidate.json")
+    payload = json.loads(source.read_text())
+    assert payload["n_folds"] == 5
+    with np.load(source.with_suffix(".npz"), allow_pickle=False) as arrays:
+        for i, fold in payload["folds"].items():
+            values = (
+                arrays[f"fold_{i}_y_prob"][:, 1] if task == "pd" else arrays[f"fold_{i}_y_pred"]
+            )
+            assert fold["metrics"]["CalibrationBias"] == pytest.approx(
+                (arrays[f"fold_{i}_y_true"] - values).mean()
+            )
+            assert fold["fit_time"] > 0 and fold["predict_time"] > 0
+    plan = {
+        "version": "v2",
+        "folds": 5,
+        "records": [
+            {
+                "task": task,
+                "dataset": "portfolio",
+                "method": "candidate",
+                "path": f"{task}/portfolio/candidate/v2",
+                "source": str(source.relative_to(tmp_path)),
+            }
+        ],
+    }
+    spec = tmp_path / "plan.json"
+    spec.write_text(json.dumps(plan))
+    build_release(tmp_path / "private", spec)
+    assert verify_release(tmp_path / "private", "v2") == 1
+    with pytest.raises(SystemExit):
+        evaluate_submission.main(args)
