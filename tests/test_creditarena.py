@@ -1,0 +1,154 @@
+"""Private release lookup and data-free checks for method authors."""
+
+import json
+
+import numpy as np
+import pytest
+
+from src.utils.check_method import check_method, predictions
+from src.utils.config_reader import load_config
+from src.utils.file_hash import file_hash
+from src.utils.releases import release, result_paths, verify_release
+from src.utils.result_io import load_method, save_method
+from src.utils.result_summary import collect_fold_results
+
+
+def write_manifest(root, records, version="v1"):
+    path = root / "experiment1/releases" / f"{version}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(dict(version=version, folds=5, records=records)))
+
+
+@pytest.fixture
+def result(tmp_path):
+    pair = tmp_path / "experiment1/results/pd/german/catboost/v1"
+    pair.mkdir(parents=True)
+    metrics = pair / "metrics.json"
+    predictions_file = pair / "predictions.npz"
+    fold = {"fit_time": None, "predict_time": None, "metrics": {"AUC": 0.8, "CalibrationBias": 0.0}}
+    metrics.write_text(json.dumps(dict(task="pd", dataset="0008.german", method="catboost__HPO",
+                                       folds=dict.fromkeys("12345", fold))))
+    np.savez(predictions_file, **{f"fold_{k}_{field}": [0, 1] for k in "12345"
+                                 for field in ("y_true", "y_pred", "y_prob")})
+    record = dict(task="pd", dataset="0008.german", method="catboost", path="pd/german/catboost/v1",
+                  metrics_sha256=file_hash(metrics), predictions_sha256=file_hash(predictions_file),
+                  native_fit_predict_timing=False)
+    write_manifest(tmp_path, [record])
+    return record
+
+
+def test_private_release_roundtrip(tmp_path, result):
+    assert verify_release(tmp_path) == 1
+    key = dict(base=tmp_path, experiment="Experiment1", task="pd", dataset=result["dataset"], method="catboost")
+    assert result_paths(**key)[1].name == "predictions.npz"
+    loaded = load_method(**key)
+    assert set(loaded) == {1, 2, 3, 4, 5}
+    assert loaded[1]["fit_time"] is None
+    np.testing.assert_array_equal(loaded[1]["y_prob"], [0, 1])
+    assert len(collect_fold_results(tmp_path, "Experiment1")) == 5
+    with pytest.raises(ValueError, match="immutable"):
+        save_method(loaded, **key)
+    result_paths(**key)[1].write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="Checksum"):
+        verify_release(tmp_path)
+    from src.utils.results_checking import audit_experiment
+    assert audit_experiment("Experiment1", tmp_path).malformed == [("pd", "0008.german", "catboost__HPO")]
+
+
+def test_release_carry_forward_and_pin(tmp_path, result):
+    key = ("pd", "0008.german", "catboost")
+    write_manifest(tmp_path, [result], "v2")
+    write_manifest(tmp_path, [dict(result, path="pd/german/catboost/v10")], "v10")
+    assert release(tmp_path, "v2")[key] == release(tmp_path)[key]
+    assert release(tmp_path, "latest")[key].metrics.parent.name == "v10"
+    assert release(tmp_path)[key].metrics.parent.name == "v1"
+
+
+@pytest.mark.parametrize("bad_path", ["../a/b/v1", "pd/../b/v1", "pd/a/b/v4", "lgd/a/b/v1"])
+def test_invalid_manifest(tmp_path, result, bad_path):
+    write_manifest(tmp_path, [dict(result, path=bad_path)])
+    with pytest.raises(ValueError):
+        release(tmp_path)
+
+
+def test_public_preflight_does_not_require_private_datasets(monkeypatch):
+    from src.data import dataset_inventory
+    from src.utils.cli import _build_task_list
+
+    def unexpected(*args):
+        raise AssertionError("Should not enumerate private datasets")
+
+    monkeypatch.setattr(dataset_inventory, "datasets_with_min_rows", unexpected)
+    cfg = load_config("Experiment0", revision_preflight=True)
+    assert cfg["datasets"] == {"pd": {"0001.gmsc": True}, "lgd": {"0007.lgd_lendingclub": True}}
+    assert cfg["split"]["cv_splits"] == cfg["tuning"]["n_trials"] == 2
+    assert cfg["split"]["row_limit"] == 256
+    for name, expected in (("LogReg", ["pd"]), ("LinearRegression", ["lgd"]), ("xgboost", ["pd", "lgd"])):
+        assert [c["task"] for c in _build_task_list(cfg, method_filter=name)] == expected
+
+
+@pytest.mark.parametrize("task", ["pd", "lgd"])
+def test_single_task_adapters(task):
+    calls = []
+
+    class Adapter:
+        def __init__(self, **options):
+            assert options["task"] == task
+
+        def fit(self, X_train, y_train, X_val, y_val):
+            assert len(X_train) == len(y_train) and len(X_val) == len(y_val)
+            assert len(X_train) + len(X_val) == 128
+            calls.append(task)
+
+    setattr(Adapter, "predict_proba" if task == "pd" else "predict", lambda self, x: np.full(len(x), 0.2))
+    check_method(Adapter, task)
+    assert calls == [task, task]
+
+
+@pytest.mark.parametrize("bad", [[-0.1], [1.01], [np.nan], [np.inf], [[0.1, 0.9]], [], ["0.9"]])
+def test_bad_probabilities(bad):
+    class BadModel:
+        def predict_proba(self, X):
+            return bad
+
+    with pytest.raises(ValueError):
+        predictions(BadModel(), "pd", [0])
+
+
+def test_import_new_pair_and_reuse_untouched_pair(tmp_path, result):
+    from src.utils.releases import build_release
+
+    key = ("pd", "0008.german", "catboost")
+    original = release(tmp_path)[key]
+    data = json.loads(original.metrics.read_bytes())
+    data["method"] = "new_model__HPO"
+    (tmp_path / "worker.json").write_text(json.dumps(data))
+    (tmp_path / "worker.npz").write_bytes(original.predictions.read_bytes())
+    new = dict(task="pd", dataset="0008.german", method="new_model",
+               path="pd/german/new-model/v2", source="worker.json")
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps(dict(version="v2", folds=5, records=[result, new])))
+    manifest = build_release(tmp_path, plan)
+    assert b"\r" not in manifest.read_bytes()
+    assert verify_release(tmp_path, "v2") == 2
+    assert release(tmp_path, "v2")[key].metrics == original.metrics
+    assert len(release(tmp_path)) == 1
+    assert not (tmp_path / "experiment1/results/pd/german/catboost/v2").exists()
+    with pytest.raises(FileExistsError):
+        build_release(tmp_path, plan)
+
+
+def test_failed_build_preserves_previous_release(tmp_path, result):
+    from src.utils.releases import build_release
+
+    original = release(tmp_path)[("pd", "0008.german", "catboost")]
+    (tmp_path / "worker.json").write_bytes(original.metrics.read_bytes())
+    (tmp_path / "worker.npz").write_bytes(original.predictions.read_bytes())
+    broken = dict(result, source="worker.json", path="pd/german/catboost/v2", method="different")
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps(dict(version="v2", folds=5, records=[broken])))
+    with pytest.raises(ValueError, match="identity"):
+        build_release(tmp_path, plan)
+    assert verify_release(tmp_path, "latest") == 1
+    assert not (tmp_path / "experiment1/releases/v2.json").exists()
+    assert not (tmp_path / "experiment1/results/pd/german/catboost/v2").exists()

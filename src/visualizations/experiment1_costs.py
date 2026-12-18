@@ -1,21 +1,18 @@
 """Measured computational costs of Experiment 1 foundation and reference models."""
 
 import json
-import os
-from pathlib import Path
 from textwrap import fill
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-import yaml
 from matplotlib.colors import LogNorm
 
 from src.data.dataset_names import display_name as dataset_name
 from src.data.dataset_names import sort_key
 from src.methods.method_names import display_name
-from src.utils.paths import PROJECT_ROOT, experiment_results_dir, staging_root
+from src.utils.releases import release
 from src.utils.result_summary import _native_timing, benchmark_medians, dataset_averages
 from src.visualizations.experiment_plots import (
     VALIDATION_PHASE,
@@ -28,33 +25,11 @@ from src.visualizations.experiment_plots import (
 )
 
 
-def timing_input_roots(analysis_root):
-    """Read the revision measurements selected for this snapshot, including on read-only storage."""
-    snapshot = Path(analysis_root)
-    override = os.environ.get("TABPFN_TIMING_ROOT")
-    if override:
-        root = Path(override)
-        if not root.is_dir():
-            raise FileNotFoundError(root)
-        return [root, snapshot]
-    manifest = snapshot / "revision_sources.json"
-    if manifest.exists():
-        selected = json.loads(manifest.read_text(encoding="utf-8")).get("new")
-        return [Path(selected), snapshot] if selected and Path(selected).is_dir() else [snapshot]
-    stage = staging_root()
-    default = stage / "results" if stage else PROJECT_ROOT / "output"
-    return [Path(os.environ.get("TABPFN_RESULTS_ROOT", default)), snapshot]
-
-
-def load_cost_panel(task, datasets, roots, *, expected_folds=5):
-    """Read complete native timing records, taking the first eligible copy of each result."""
-    config = PROJECT_ROOT / "config" / "experiment1"
-    policy = yaml.safe_load((config / "timing_sources.yaml").read_text())["experiment1"]
-    roster = {method for method, source in policy["methods"].items() if source == "new"}
-    roster.update(policy.get("additional_methods", ()))
-    available = yaml.safe_load((config / "methods.yaml").read_text())["methods"][task]
-    versioned = yaml.safe_load((config / "versioned_methods.yaml").read_text())[task]
-    methods = sorted(roster & (set(available) | set(versioned)), key=display_name)
+def load_cost_panel(task, datasets, root, *, expected_folds=5):
+    """Use only the native timings in the same release as the performance scores."""
+    index = release(root)
+    methods = sorted({m for (t, _, m), pair in index.items() if t == task and pair.timed},
+                     key=display_name)
     datasets = sorted(set(datasets), key=sort_key)
     columns = ["dataset", "method", "fold_id", "hardware", "used_hpo", "timing_source",
                "fit_time", "predict_time", "hpo_time", VALIDATION_PHASE, "seconds_per_1000",
@@ -62,33 +37,30 @@ def load_cost_panel(task, datasets, roots, *, expected_folds=5):
     data = []
     for dataset in datasets:
         for method in methods:
-            for root in dict.fromkeys(map(Path, roots)):
-                # The headline configuration is tuned where applicable. Frozen models
-                # have the same five folds in their default and HPO-named copies.
-                path = experiment_results_dir(root, "experiment1") / task / dataset / (method + "__HPO.json")
-                if not path.is_file():
-                    continue
-                folds = json.loads(path.read_text(encoding="utf-8")).get("folds", {})
-                if set(folds) != {str(i) for i in range(1, expected_folds + 1)}:
-                    continue
-                rows = []
-                for fold_id, fold in folds.items():
-                    phases = _native_timing(fold)
-                    if phases["fit_time"] is None or phases["predict_time"] is None:
-                        break
-                    seeds = fold["measurements"]["seeds"]
-                    devices = {s.get("cuda_device_name") or s.get("configured_device") or "unknown" for s in seeds}
-                    sizes = {s.get("query_rows") for s in seeds}
-                    query_rows = sizes.pop() if len(sizes) == 1 else None
-                    rows.append({
-                        **phases, "dataset": dataset, "method": method, "fold_id": int(fold_id),
-                        "hardware": " / ".join(sorted(devices)), "used_hpo": fold.get("used_hpo"),
-                        "seconds_per_1000": phases["predict_time"] * 1000 / query_rows if query_rows else None,
-                        **{"metric." + k: v for k, v in fold["metrics"].items() if k in ("AUC", "R2")},
-                    })
-                if len(rows) == expected_folds:
-                    data.extend(rows)
+            pair = index[task, dataset, method]
+            if not pair.timed:
+                continue
+            path = pair.metrics
+            folds = json.loads(path.read_text(encoding="utf-8")).get("folds", {})
+            if set(folds) != {str(i) for i in range(1, expected_folds + 1)}:
+                continue
+            rows = []
+            for fold_id, fold in folds.items():
+                phases = _native_timing(fold)
+                if phases["fit_time"] is None or phases["predict_time"] is None:
                     break
+                seeds = fold["measurements"]["seeds"]
+                devices = {s.get("cuda_device_name") or s.get("configured_device") or "unknown" for s in seeds}
+                sizes = {s.get("query_rows") for s in seeds}
+                query_rows = sizes.pop() if len(sizes) == 1 else None
+                rows.append({
+                    **phases, "dataset": dataset, "method": method, "fold_id": int(fold_id),
+                    "hardware": " / ".join(sorted(devices)), "used_hpo": fold.get("used_hpo"),
+                    "seconds_per_1000": phases["predict_time"] * 1000 / query_rows if query_rows else None,
+                    **{"metric." + k: v for k, v in fold["metrics"].items() if k in ("AUC", "R2")},
+                })
+            if len(rows) == expected_folds:
+                data.extend(rows)
     panel = pd.DataFrame(data, columns=columns)
     grouped = panel.groupby("method")
     coverage = pd.DataFrame(index=pd.Index(methods, name="method"))

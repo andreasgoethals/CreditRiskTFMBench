@@ -1,4 +1,4 @@
-# Historical pilot roster. The revision preflight selects its roster from experiment1/paper_methods.yaml.
+# Historical pilot roster. The two-fold developer check has a separate preflight configuration.
 
 methods:
 

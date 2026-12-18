@@ -15,7 +15,7 @@ from src.utils.cli import _fit_point
 from src.utils.config_reader import load_config
 from src.utils.paths import experiment_results_dir, writable_results
 from src.utils.result_io import load_method, save_method
-from src.utils.revision_results import verify_revision_inputs
+from src.utils.run_identity import verify_revision_inputs
 
 
 def _digest(data):

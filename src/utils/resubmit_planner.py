@@ -61,7 +61,7 @@ def find_missing_work_items(
     for cell in (_build_task_list(config) if cells is None else cells):
         key = (cell["task"], cell["dataset"])
         if skip_completed and revision and key not in checked:
-            from src.utils.revision_results import verify_revision_inputs
+            from src.utils.run_identity import verify_revision_inputs
             if (experiment_results_dir(root, exp) / key[0] / key[1]).is_dir():
                 verify_revision_inputs(root, exp, *key, config, record=False)
             checked.add(key)

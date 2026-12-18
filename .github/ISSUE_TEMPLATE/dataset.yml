@@ -1,0 +1,32 @@
+name: Propose a dataset
+description: Suggest a public dataset for CreditArena.
+title: "[Dataset] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. For confidential proposals, follow the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/CONTRIBUTING.md). Never post borrower data, credentials or private code.
+  - type: input
+    id: source
+    attributes:
+      label: Public source
+      description: Link to a dataset or data provider.
+    validations:
+      required: true
+  - type: dropdown
+    id: task
+    attributes:
+      label: Prediction task
+      options:
+        - Probability of default (PD)
+        - Loss given default (LGD)
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Describe the target, feature availability, access terms and relevance to credit risk.
+    validations:
+      required: true

@@ -22,23 +22,25 @@ The host launcher uses `TABPFN_STAGING_ROOT` when set. Otherwise it accepts an e
 
 Run the following commands from the DATA checkout. The leading profile selects the container and result destination together.
 
-| Use | Profile for `bash scripts/vsc.sh` | Runtime specification | Result directory on PROJECT |
+| Use | Profile for `bash scripts/vsc.sh` | Runtime specification | Default worker directory on PROJECT with v1 installed |
 |---|---|---|---|
 | Historical paper deployment | No profile argument | [Paper lock](config/vsc/runtime.json) · [Installed packages](config/vsc/requirements.txt) | `results/` |
-| Experiment 0 revision preflight and earlier revision methods | `--revision` | [Preflight runtime](config/vsc/revision-runtime.json) | `output/` |
-| New Experiment 1 foundation models | `--tfm-revision` | [TFM runtime](config/vsc/tfm-runtime.json) · [Installed packages](config/vsc/tfm-requirements.txt) | `results_dir` in the TFM runtime lock |
-| Versioned Experiment 1 additions | `--versioned-tfm` | [Checkpoints and runtime](config/vsc/curve-runtime.json) · [PD and LGD methods](config/experiment1/versioned_methods.yaml) | `revisions/ed63e85/output/` |
-| Timing reruns of earlier foundation models and baselines | `--timing` | [Timing image specification](config/vsc/revision-runtime.json) | `revisions/paper-method-timing/output/` |
+| Experiment 0 preflight and earlier revision methods | `--revision` | [Preflight runtime](config/vsc/revision-runtime.json) | `workers/preflight/output/` or `workers/revision/output/` |
+| New Experiment 1 foundation models | `--tfm-revision` | [TFM runtime](config/vsc/tfm-runtime.json) · [Installed packages](config/vsc/tfm-requirements.txt) | `workers/tfm/output/` |
+| Versioned Experiment 1 additions | `--versioned-tfm` | [Checkpoints and runtime](config/vsc/curve-runtime.json) · [PD and LGD methods](config/experiment1/versioned_methods.yaml) | `workers/versioned/output/` |
+| Timing reruns of earlier foundation models and baselines | `--timing` | [Timing image specification](config/vsc/revision-runtime.json) | `workers/timing/output/` |
 
 The locks identify the deployed images and their hashes. Model access and checkpoints must be in place before offline compute jobs start. Keep weights and dependencies tied to the intended runtime. The `local` and `hpc` package extras describe installations, while the lock files record what ran. Historical installations that use `scripts/run_all_experiments.sh` or a writable environment have their own paths and runtime requirements.
 
 ### Validate the environment
 
 ```bash
-bash scripts/vsc.sh --revision experiment Experiment0 --no-submit
+bash scripts/vsc.sh --revision experiment Experiment0 --method LogReg --task pd --no-submit
 ```
 
-The revision preflight selects one PD and one LGD dataset, at most 256 rows each, from the archived benchmark roster. It runs two folds and uses two Optuna trials for tunable methods. The two-epoch budget applies to methods that use it. Replace `--no-submit` with `--submit` to launch. Check predictions, publication receipts and timing on the target hardware. A successful small run establishes that a method can load and predict at that size. The full dataset can require substantially more time and GPU memory.
+Select one registered method with `--method`. The [Experiment 0 preflight](config/experiment0/preflight.yaml) uses GMSC for PD and LendingClub LGD for regression. Omit `--task` to check the selected method on both supported tasks, or specify `pd` or `lgd`. Only the requested prepared datasets are needed. The check uses up to 256 rows before splitting, two folds, two Optuna trials for tunable methods and two epochs where applicable. These results remain separate from the historical pilot and the official benchmark.
+
+Review the plan before switching to `--submit`. Check prediction shapes, publication receipts, timing and memory requirements. A larger public test may be needed for resource estimates. Authors of external methods can first run the [synthetic local checks](CONTRIBUTING.md#try-your-adapter-locally).
 
 ### Run Experiment 1
 
@@ -52,37 +54,38 @@ Use `bash scripts/vsc.sh --versioned-tfm experiment Experiment1 --no-submit` for
 
 ## Timing the paper methods
 
-Use `bash scripts/vsc.sh --timing experiment Experiment1 --no-submit` to preview the [cost comparison](config/experiment1/timing_methods.yaml). The profile uses the revision image and writes to `revisions/paper-method-timing/output` on PROJECT. The comparison uses the original task rosters, folds and trial budgets. New plans use one result per method and dataset. The frozen November timing plans still publish both historical variants for CatBoost and logistic regression. Linear regression and the frozen predictors have no search stage. The current Experiment 1 planner pins GPU tasks to H100 and keeps CPU reference methods on CPU. For frozen legacy planners, disable GPU spreading and pooling explicitly before submission.
+Use `bash scripts/vsc.sh --timing experiment Experiment1 --no-submit` to preview the [cost comparison](config/experiment1/timing_methods.yaml). The profile uses the revision image and writes to the timing worker directory on PROJECT. The comparison uses the original task rosters, folds and trial budgets. New plans use one result per method and dataset. The frozen November timing plans still publish both historical variants for CatBoost and logistic regression. Linear regression and the frozen predictors have no search stage. The current Experiment 1 planner pins GPU tasks to H100 and keeps CPU reference methods on CPU. For frozen legacy planners, disable GPU spreading and pooling explicitly before submission.
 
-Result files use TALENT's `fit_time`, `predict_time` and `hpo_time`, all in seconds. A fit may include model setup and context preparation. Historical records may lack a comparable phase measurement even after the field rename. To rename old result keys in a quiescent tree, preview with `python scripts/migrate_fit_time.py ROOT`, then supply `--backup DIRECTORY` to keep recoverable originals. Prediction arrays and scores keep their original values.
+Result files use TALENT's `fit_time`, `predict_time` and `hpo_time`, all in seconds. A fit may include model setup and context preparation. Leave unavailable times empty.
 Current runtimes also record `validation_predict_time` for validation performed outside the search. Comparisons with earlier native timing records use the common measured phases. A complete four-phase total requires a validation measurement or an explicit zero for a skipped validation prediction.
 
 The Experiment 1 XGBoost search bounds `min_child_weight` to `[0.01, 10]` to avoid trials that preclude tree splits. The LightGBM search enables subsampling with `subsample_freq=1` so its sampled `subsample` values take effect. TALENT runs 20 Optuna trials per fold, optimizing validation AUC for PD and validation R² for LGD. The benchmark applies the corrected search settings to the pinned image and uses the allocated CPU cores for each fit. Preview each CPU sweep with `bash scripts/vsc.sh --timing experiment Experiment1 --method xgboost --no-submit` or `--method lightgbm`. Set `TABPFN_RESULTS_ROOT` to a separate PROJECT directory until the new results are verified.
 
-After collection, place complete JSON/NPZ pairs alongside the other revision methods in the local output tree. Use [the timing comparison source policy](config/experiment1/timing_sources.yaml) when building the new analysis snapshot. Collect the headline `__HPO.json` and `__HPO.npz` pair for each selected method. Previously submitted two-point plans still require both outputs for publication. The default source policy predates the full timing comparison. Use the explicit policy below to reproduce the reports on main.
-
 ## Reproduce the notebook analyses
 
-On the workstation, place verified measurements under `output/<experiment>/results/`. Keep Experiment 2 and 3 row plans under `output/<experiment>/manifests/context/` and `prevalence/`, respectively. The assembler selects Experiment 1 files by method, checks their five held-out target arrays against the reference, and records the sources in `revision_sources.json`. The curve analyses check the saved plan fingerprints and require all planned folds and draws for each displayed dataset, method and setting.
+The workstation and wICE PROJECT use the same relative layout. The private Experiment 1 inventory at `output/experiment1/releases/v1.json` identifies each dataset, method, measured timing status, relative path and both SHA-256 checksums. The path is relative to `output/experiment1/results/`. Each directory contains `metrics.json` and `predictions.npz` for all five folds. Keep both files together in private storage. Never upload this tree to GitHub or Hugging Face.
 
-In PowerShell, choose a **new directory** for each snapshot. Run these commands from the repository root with the workstation environment active.
+For a new workstation, transfer the inventory and the pairs it references, preserving their paths. Check the inventory digest against the source separately. Run these commands from the repository root with the workstation environment active.
 
 ```powershell
-$view = Join-Path 'analysis' (Get-Date -Format 'yyyyMMdd-HHmmss')
-python -m src.utils.revision_results archive/results output $view --policy config/experiment1/timing_sources.yaml
-$env:TABPFN_ANALYSIS_ROOT = (Resolve-Path $view).Path
+python -m src.utils.releases output --version v1
 python -m src.utils.run_notebooks --python (Get-Command python).Source
 ```
 
-The snapshot must contain both the historical inputs and their selected replacements where required for target checks. The assembler records a source for each pilot and benchmark cell. For the expanded comparison, verify 644 PD and 280 LGD results, each with five folds. The audit compares this mixed roster with the configured task lists, including timing refits and versioned additions. The earlier single-split pilot predates the addition of TabPFN-3.5 to its configuration. Its 21 absent entries and seven metric flags are confined to that pilot.
+The paper release contains 644 PD and 280 LGD pairs. Its 399 evaluations without reliable timing retain empty fields. The notebooks verify the release before regenerating the fold and method tables in `output/experiment1/summaries/v1/`. The paper pilot reads `archive/results/experiment0/`. It predates the addition of TabPFN-3.5 to its configuration. Its 21 absent entries and seven metric flags belong to that pilot. Keep the train-only measurements for Experiments 2 and 3 in their own result directories and their row plans in `output/experiment2/manifests/context/` and `output/experiment3/manifests/prevalence/`.
 
-The runner executes 12 general notebooks, including the coverage audit, and four paper notebooks. It leaves the interactive model-fitting example out of the default run. Under `<view>/output/` it writes executed copies to `notebooks/<group>/`, PDFs to `figures/<group>/<notebook>/`, and reports to `All_Results.md` and `figures/CAPTIONS.md`. Set `TABPFN_OUTPUT_ROOT` to an absolute directory named `output` to redirect reports and figures. The per-fold summaries remain with the selected inputs.
+The default run executes 12 general and four paper notebooks. The optional `paper/Benchmark_diagnostics` also requires the paired predictions described in that notebook. `general/Individual_Method_Runner` fits an example model. Select either by name with `python -m src.utils.run_notebooks NAME --no-md --no-captions`. Use `--update-notebooks` to refresh tracked notebooks. Inspect outputs for private paths and identifiers before committing. Without that flag executed copies go to `output/notebooks/<group>/`.
 
-Run `python -m src.utils.run_notebooks --list` to see notebook identifiers. A group or a qualified name such as `paper/Experiment1` selects a partial run. The `--update-notebooks` option replaces the source notebooks with executed copies. Before publishing, check for local paths and private identifiers, especially if the dataset registry is unavailable.
+Set `TABPFN_ANALYSIS_ROOT` to an alternative complete output tree and `TABPFN_OUTPUT_ROOT` to redirect reports. Clear worker overrides such as `TABPFN_RESULTS_ROOT` before rebuilding the paper. The notebook inventory stays pinned to v1.
 
-On Windows, a synchronisation client can briefly lock a newly assembled directory. If the final rename reports `WinError 5`, choose a fresh analysis directory on a local disk outside the synchronised folder and rerun the same commands. The snapshot contains its inputs and can be moved back after the run.
+### Prepare another private release
 
-For an interim snapshot only, add `--allow-pending` to the assembly command. Archived Experiment 1 results explicitly selected for replacement are omitted until the corresponding new result is available. The manifest can identify missing replacements for known cells. For final coverage, also compare the files against every expected dataset and method in the submission plans. A newly introduced method can have no corresponding archived cell.
+A worker writes a resumable JSON/NPZ pair in a separate work directory. Its original method stem and protocol identity stay intact. Review the intended roster, source receipts, split identity, tuning and runtime before importing. Keep the plan private. Use a copy of the preceding inventory as a starting point, change the top-level `version` and list the **entire** approved roster in `records`. Retain `folds: 5`.
+
+- Leave an unchanged record's `path` at its original version. Its files and checksums are reused.
+- For a new evaluation, specify `task`, internal `dataset`, internal `method`, a new `path` such as `pd/german/catboost/v2`, and `source` pointing to the worker JSON relative to the plan. The matching NPZ must have the same stem. Give distinct model checkpoints separate method IDs.
+
+Run `python -m src.utils.releases output --build PRIVATE_PLAN.json` on the system holding the verified worker files. The importer validates fold coverage, identities, held-out targets across methods, predictions, bias, timing and checksums before making the inventory selectable. A sealed version cannot be replaced. Verify the named release on both systems before retiring any worker files. Only copy new pairs and the new inventory. Keep an independent recovery copy. This command never publishes data externally.
 
 ## Planning work on wICE
 
@@ -111,7 +114,7 @@ Inspect CPU and MaxRSS for the job steps and GPU memory messages in worker stder
 1. **Find the accepted job IDs.** Submission receipts are in `output/manifests/submissions/` on DATA. If a submission was interrupted, reconcile its receipt with Slurm before trying again.
 2. **Check the result itself.** An Experiment 1 completion comprises a JSON record with all expected folds and an NPZ prediction archive. The revision worker checks expected prediction members and archive integrity before writing `output/<experiment>/manifests/publications/<job>_<array>.json` on DATA. This receipt records the plan hash, image, workspace and output location.
 3. **Resume compatible work.** Reuse the same results directory for the same observations, splits, method settings and runtime. The directory identifies the experiment, task and dataset. The method filename retains the historical `__HPO` suffix for the headline result. The fold field `used_hpo` records whether a search actually ran. They do not encode every scientific setting. A different protocol needs a separate results directory. A completed method can be skipped, while an interrupted fit may need to restart its cross-validation.
-4. **Collect the analysis inputs.** Download JSON and NPZ files together, preserving their relative paths and verifying hashes. Build the mixed-source snapshot and run the notebooks on the workstation. See [Reproduce the notebook analyses](#reproduce-the-notebook-analyses) for source selection and report locations.
+4. **Collect the analysis inputs.** Download JSON and NPZ files together, preserving their relative paths and verifying hashes. Verify the private release and run the notebooks on the workstation. See [Reproduce the notebook analyses](#reproduce-the-notebook-analyses) for source selection and report locations.
 5. **Retire only the failed attempt's artifacts.** Confirm job ownership, terminal state, other consumers, durable publication and recovery copies. Retain valid results and submission receipts. Remove only the identified job's disposable files and owned temporary workspace.
 
 ### Recovering a long Experiment 1 fit by outer fold

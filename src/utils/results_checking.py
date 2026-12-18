@@ -1,6 +1,6 @@
 """Audit expected combinations, fold coverage and metric anomalies.
 
-The coverage notebook uses the assembled source policy for Experiment 1.
+The coverage notebook uses the pinned release inventory for Experiment 1.
 Curve audits match per-fit receipts to the saved fold and draw schedules.
 A file outside the selected roster can be valid for another campaign.
 """
@@ -18,8 +18,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from src.utils.paths import experiment_results_dir
-from src.utils.paths import results_root as _default_results_root
+from src.utils.paths import analysis_results_root as _default_results_root
+from src.utils.paths import report_dir
+from src.utils.releases import published, release
 
 Combo = tuple[str, str, str]  # (task, dataset, name)
 
@@ -62,58 +63,25 @@ def base_method(name: str) -> str:
     return name.split("__", 1)[0]
 
 
-def _mixed_benchmark_points(rule: dict) -> tuple[set, int]:
-    """A refit changes the source of a paper method, not its eligibility.
-
-    Use the planned task rosters, independent of the files that happened to
-    arrive. A timing-only launch config omits the retained and versioned fits.
-    """
-    import yaml
-
-    from src.utils.config_reader import get_config_dir
-    from src.utils.result_io import build_method_name
-
-    points, cv = expected_points("Experiment1", paper_methods=True, revision_preflight=False)
-    directory = get_config_dir("Experiment1")
-    enabled = yaml.safe_load((directory / "methods.yaml").read_text(encoding="utf-8"))["methods"]
-    versioned = yaml.safe_load((directory / "versioned_methods.yaml").read_text(encoding="utf-8"))
-    selected = {m for m, source in rule.get("methods", {}).items() if source == "new"}
-    additions = set(rule.get("additional_methods", []))
-    for task, dataset in {(t, d) for t, d, _ in points}:
-        eligible = {name for name, flag in enabled[task].items() if flag}
-        eligible.update(versioned[task])
-        for method in additions | (eligible & selected):
-            points.add((task, dataset, build_method_name(method, {"HPO": True})))
-    return points, cv
-
-
 def _expected_for_tree(experiment: str, base: Path) -> tuple[set, int]:
-    manifest_path = base / "revision_sources.json"
-    if not manifest_path.is_file():
-        archived = base.parent.name == "archive"
-        return expected_points(experiment, paper_methods=archived,
-                               revision_preflight=False if archived else None)
-    manifest = json.loads(manifest_path.read_bytes())
-    exp = experiment.lower()
-    if "policy" not in manifest:
-        # The original overlay format retained the paper roster and recorded
-        # individual additions and replacements without a complete revision plan.
-        points, cv = expected_points(experiment, paper_methods=True, revision_preflight=False)
-        for relative in manifest.get("added_cells", []):
-            exp_name, task, dataset, filename = Path(relative).parts
-            if exp_name == exp:
-                points.add((task, dataset, Path(filename).stem))
-        return points, cv
-    rule = manifest["policy"][exp]
-    default, methods = rule["source"], rule.get("methods", {})
-    if exp == "experiment1" and default == "archive":
-        return _mixed_benchmark_points(rule)
-    expected = set()
-    for source in sorted({default, *methods.values()}):
-        points, cv = expected_points(experiment, paper_methods=source == "archive",
-                                     revision_preflight=source == "new")
-        expected.update(p for p in points if methods.get(base_method(p[2]), default) == source)
-    return expected, cv
+    if published(base, experiment):
+        return {(t, d, m + "__HPO") for t, d, m in release(base)}, 5
+    archived = report_dir(base, experiment).parent.parent.name == "archive"
+    return expected_points(experiment, paper_methods=archived,
+                           revision_preflight=False if archived else None)
+
+
+def _files(base, experiment, suffix):
+    if published(base, experiment):
+        for (task, dataset, method), pair in release(base).items():
+            path = pair.metrics if suffix == "json" else pair.predictions
+            if path.is_file():
+                yield task, dataset, method + "__HPO", path
+        return
+    for path in sorted(report_dir(base, experiment).glob(f"*/*/*.{suffix}")):
+        task, dataset = path.parts[-3:-1]
+        if task in ("pd", "lgd"):
+            yield task, dataset, path.stem, path
 
 
 def sweep_axis(name: str) -> tuple[str, float] | None:
@@ -212,15 +180,16 @@ class Audit:
     # -- convenience summaries -------------------------------------------
     def summary(self) -> pd.DataFrame:
         n_complete = len(self.present - {key for key, _ in self.incomplete})
+        source = "release" if published(self.results_root, self.experiment) else "config"
         rows = [
-            ("expected (from config)", len(self.expected)),
+            (f"expected (from {source})", len(self.expected)),
             ("present on disk", len(self.present)),
             ("complete (>= cv folds)", n_complete),
             ("MISSING (expected, absent)", len(self.missing)),
             ("INCOMPLETE (< cv folds)", len(self.incomplete)),
             ("MALFORMED / unreadable", len(self.malformed)),
             ("ANOMALOUS metrics", len(self.anomalies)),
-            ("STALE (on disk, not in config)", len(self.unexpected)),
+            (f"STALE (on disk, not in {source})", len(self.unexpected)),
         ]
         return pd.DataFrame(rows, columns=["check", "count"]).set_index("check")
 
@@ -343,28 +312,28 @@ def audit_experiment(experiment: str, results_root: Path | str | None = None) ->
 
     existing: dict[Combo, dict] = {}
     malformed: list[Combo] = []
-    # scan_results already skips JSONs it can't parse (logged); to surface
-    # malformed files we re-walk and try to parse, catching failures.
-    exp_dir = experiment_results_dir(base, exp)
-    if exp_dir.exists():
-        for jp in exp_dir.rglob("*.json"):
-            parts = jp.relative_to(exp_dir).parts
-            if len(parts) != 3 or parts[0] not in ("pd", "lgd"):
-                continue  # summaries/ etc.
-            task, dataset, method_file = parts
-            name = method_file[:-5]
-            try:
-                payload = json.loads(jp.read_text())
-            except Exception:
+    index = release(base) if published(base, exp) else None
+    for task, dataset, name, jp in _files(base, exp, "json"):
+        if index is not None:
+            from src.utils.file_hash import file_hash
+
+            pair = index[task, dataset, base_method(name)]
+            if (not pair.predictions.is_file() or file_hash(jp) != pair.metrics_sha256
+                    or file_hash(pair.predictions) != pair.predictions_sha256):
                 malformed.append((task, dataset, name))
                 continue
-            # Packed file (Exp 2/3): one <method>.json holds many sweep points
-            # under "points"; expand each into its own logical result.
-            if isinstance(payload, dict) and "points" in payload:
-                for point_name, entry in (payload.get("points") or {}).items():
-                    existing[(task, dataset, point_name)] = entry
-            else:
-                existing[(task, dataset, name)] = payload
+        try:
+            payload = json.loads(jp.read_text())
+        except Exception:
+            malformed.append((task, dataset, name))
+            continue
+        # Packed file (Exp 2/3): one <method>.json holds many sweep points
+        # under "points"; expand each into its own logical result.
+        if isinstance(payload, dict) and "points" in payload:
+            for point_name, entry in (payload.get("points") or {}).items():
+                existing[(task, dataset, point_name)] = entry
+        else:
+            existing[(task, dataset, name)] = payload
 
     present = set(existing)
     missing = expected - present
@@ -622,12 +591,9 @@ def evaluation_set_mismatches(
     Returns one row per (group, distinct shape), empty when everything agrees.
     """
     root = Path(results_root) if results_root else _default_results_root()
-    exp_dir = experiment_results_dir(root, experiment)
     groups: dict[tuple[str, str, str], dict[tuple[int, ...], list[str]]] = {}
 
-    for npz_path in sorted(exp_dir.glob("*/*/*.npz")):
-        task, dataset = npz_path.parts[-3], npz_path.parts[-2]
-        name = npz_path.stem
+    for task, dataset, name, npz_path in _files(root, experiment, "npz"):
         if "shard" in name:                      # a shard holds part of a cell
             continue
         axis = sweep_axis(name)

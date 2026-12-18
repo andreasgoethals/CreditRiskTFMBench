@@ -34,8 +34,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.utils.paths import (  # noqa: E402
     PROJECT_ROOT,
     analysis_results_root,
-    experiment_results_dir,
     figure_root,
+    report_dir,
 )
 
 # The interactive runner and the diagnostics that require separate paired
@@ -435,7 +435,7 @@ def presummarize_experiments(py: Path, targets: Sequence[Path], *,
     """
     root = analysis_results_root()
     todo = [exp for exp in _experiments_of(targets)
-            if experiment_results_dir(root, exp).is_dir() and next(experiment_results_dir(root, exp).glob("*/*/*.json"), None) is not None]
+            if next(report_dir(root, exp).rglob("*.json"), None) is not None]
     if not todo:
         return False
     code = ("import sys; from src.utils.result_summary import summarize_to_csv; "

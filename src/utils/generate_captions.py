@@ -1043,13 +1043,17 @@ def generate_captions(
         body: list[str] = []
         for group_dir in sorted(p for p in grouped_root.iterdir() if p.is_dir()):
             group_name = group_dir.name
+            if group_name not in {"general", "paper"} and not exps:
+                continue
             if exps and group_name.lower() not in exps:
                 continue
             if group_name == "paper" and any(group_dir.rglob("*.pdf")):
                 body.append("## Paper figures\n")
             for nb_dir in sorted(p for p in group_dir.rglob("*") if p.is_dir() and any(p.glob("*.pdf"))):
                 rel = nb_dir.relative_to(grouped_root).as_posix()
-                body += _grouped_section(rel, nb_dir)
+                # Response-letter diagnostics have their own captions outside the paper index.
+                if rel != "paper/Benchmark_diagnostics":
+                    body += _grouped_section(rel, nb_dir)
             if any(group_dir.glob("*.pdf")):
                 body += _grouped_section(group_name, group_dir)
 

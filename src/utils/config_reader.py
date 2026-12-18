@@ -318,7 +318,7 @@ def load_config(experiment_name: str, *, paper_methods: bool = False,
     Dispatches to a single generic implementation driven by
     :data:`_EXPERIMENT_REGISTRY`. Each experiment can declare additional
     required parameters via an :class:`ExperimentSpec`. ``paper_methods``
-    selects the original Experiment 1 roster for archive audits and preflight.
+    selects the original Experiment 1 roster for archive audits.
     An explicit ``revision_preflight`` lets offline audits reproduce Experiment 0
     from its saved source selection regardless of the current execution profile.
     """
@@ -336,15 +336,20 @@ def load_config(experiment_name: str, *, paper_methods: bool = False,
     if revision_preflight is None:
         revision_preflight = os.environ.get("TABPFN_REVISION") == "1"
     if experiment_name == "Experiment0" and revision_preflight:
-        config = load_config("Experiment1", paper_methods=True)
+        # No discovery of the full private benchmark for a two-dataset check.
+        directory = get_config_dir("Experiment1")
+        data = _read_yaml(_experiment_file(directory, "data"))
+        training = _read_yaml(_experiment_file(directory, "training"))
+        roster = _read_yaml(_experiment_file(directory, "methods"))["methods"]
+        check = _read_yaml(get_config_dir("Experiment0") / "preflight.yaml")
+        for task in ("pd", "lgd"):
+            data["dataset_" + task] = {check["datasets"][task]: True}
+        config = _base_config(data, {"methods": {task: dict.fromkeys(names, True)
+                                                  for task, names in roster.items()}}, training)
         config["preflight"] = True
-        for task, datasets in config["datasets"].items():
-            if not datasets:
-                raise ValueError(f"Revision preflight needs an enabled {task} dataset")
-            config["datasets"][task] = {sorted(datasets)[0]: True}
         config["split"].update(cv_splits=2, row_limit=256)
         config["training"].update(max_epochs=2, early_stopping_patience=2)
-        config["tuning"]["n_trials"] = 2
+        config["tuning"].update(n_trials=2, boosting_search_spaces=training.get("boosting_search_spaces", {}))
         return config
 
     spec = _EXPERIMENT_REGISTRY[experiment_name]

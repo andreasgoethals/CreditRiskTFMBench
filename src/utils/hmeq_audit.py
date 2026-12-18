@@ -10,7 +10,7 @@ from sklearn.metrics import roc_auc_score
 from threadpoolctl import threadpool_limits
 
 from src.data.data_feeder import DataFeeder
-from src.utils.paths import experiment_results_dir, find_processed_dir, raw_task_dirs
+from src.utils.paths import find_processed_dir, raw_task_dirs
 
 DATASET = "0013.hmeq"
 
@@ -48,7 +48,7 @@ def audit_hmeq(results_root):
         label = "observed" if present else "missing"
         quality[label + "_debtinc_rows"] = len(group)
         quality[label + "_debtinc_default_rate"] = group.BAD.mean()
-    result_dir = experiment_results_dir(Path(results_root), "experiment1") / "pd" / DATASET
+    from src.utils.releases import result_paths
     partial_hashes = [
         pd.util.hash_pandas_object(x.drop(columns=key), index=False).to_numpy() for key in x
     ]
@@ -80,7 +80,7 @@ def audit_hmeq(results_root):
                 scores.append({"fold": fold, "model": model, "auc": roc_auc_score(y[te], values)})
 
             for method in ("tabpfn_v3_5", "LogReg", "catboost"):
-                predictions = result_dir / f"{method}__HPO.npz"
+                predictions = result_paths(Path(results_root), "experiment1", "pd", DATASET, method + "__HPO")[1]
                 if not predictions.is_file():
                     continue
                 with np.load(predictions) as arr:

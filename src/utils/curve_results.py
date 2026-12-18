@@ -19,7 +19,6 @@ from src.utils.paths import (
     PROJECT_ROOT,
     analysis_results_root,
     experiment_results_dir,
-    results_root,
 )
 
 _PROTOCOLS = {
@@ -32,10 +31,7 @@ _COLUMNS = ["dataset", "method", "setting", "score"]
 def _source(root):
     if root is not None:
         return Path(root)
-    selected = analysis_results_root()
-    if (selected / "revision_sources.json").is_file():
-        return selected
-    return results_root() if selected.name == "results" and selected.parent.name == "archive" else selected
+    return analysis_results_root()
 
 
 def curve_plans(protocol, task, *, root=None):
@@ -261,11 +257,6 @@ def selected_curve_protocol(base, experiment):
     if exp not in ("experiment2", "experiment3"):
         return None
     protocol, name = ("fixed_context", "context") if exp == "experiment2" else ("fixed_prevalence", "prevalence")
-    manifest = base / "revision_sources.json"
-    if manifest.is_file():
-        rule = json.loads(manifest.read_bytes()).get("policy", {}).get(exp, {})
-        if rule.get("protocol") == protocol:
-            return protocol
     if (base / exp / "manifests" / name).is_dir():
         return protocol
     return None

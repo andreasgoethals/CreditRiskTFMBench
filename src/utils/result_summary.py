@@ -7,9 +7,9 @@ Walks the JSON+npz layout produced by
 * ``<experiment>_per_method.csv`` -- one row per (dataset, method) with
   mean / std / median across folds.
 
-Reads ``output/<experiment>/results/<task>/<dataset>/`` and the historical
-``<base>/<experiment>/<task>/<dataset>/`` layout. Experiment 1 may append
-``__HPO`` to a method name. The historical Experiments 2 and 3 store several sweep points
+Released Experiment 1 files are selected by the private release inventory.
+The method identifier retains its original HPO suffix. Historical Experiments
+2 and 3 store several sweep points
 inside one packed JSON file or shard. The resulting table includes a method,
 sweep axis and sweep value so readers can select the intended comparison.
 Current train-only curves use src.utils.curve_results to read per-fit NPZ files.
@@ -28,7 +28,8 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from src.utils.paths import experiment_results_dir
+from src.utils.paths import report_dir
+from src.utils.releases import PAPER_RELEASE, published, release
 
 logger = logging.getLogger(__name__)
 
@@ -41,18 +42,18 @@ except ImportError:  # pragma: no cover
 
 
 def _iter_method_files(base: Path, experiment: str) -> Iterable[Path]:
-    """Yield every ``<method>.json`` under ``<base>/<experiment>/<task>/<dataset>/``.
-
-    The layout has exactly four path components below ``base``
-    (``<experiment>/<task>/<dataset>/<method>.json``). Anything deeper
-    (e.g. ``summaries/`` or ``.checkpoints/``) is ignored.
-    """
-    root = experiment_results_dir(base, experiment)
+    """Read the selected private release or an unpublished experiment."""
+    if published(base, experiment):
+        from src.utils.releases import verify_release
+        verify_release(base)
+        for pair in release(base).values():
+            yield pair.metrics
+        return
+    root = report_dir(base, experiment)
     if not root.exists():
         return
-    for path in root.glob("*/*/*.json"):
+    for path in sorted(root.glob("*/*/*.json")):
         rel = path.relative_to(root).parts
-        # Expect: (<experiment>, <task>, <dataset>, "<method>.json")
         if rel[0] not in ("pd", "lgd"):
             continue
         if experiment.lower() == "experiment1" and not path.stem.endswith("__HPO") and path.with_name(path.stem + "__HPO.json").is_file():
@@ -175,7 +176,7 @@ def _rows_from_point(method_stem: str, point: dict[str, Any], task: str, dataset
         yield row
 
 
-def _rows_from_method_file(path: Path, base: Path) -> Iterable[dict[str, Any]]:
+def _rows_from_method_file(path: Path) -> Iterable[dict[str, Any]]:
     """Yield one row per fold inside ``<method>.json``.
 
     Handles both layouts: a plain single result (top-level ``folds``) and a
@@ -191,6 +192,8 @@ def _rows_from_method_file(path: Path, base: Path) -> Iterable[dict[str, Any]]:
         logger.warning("Skipping malformed JSON: %s", path)
         return
 
+    if path.name == "metrics.json":
+        task, dataset, method_stem = payload["task"], payload["dataset"], payload["method"]
     if isinstance(payload, dict) and "points" in payload:
         for point_name, entry in (payload.get("points") or {}).items():
             yield from _rows_from_point(point_name, entry, task, dataset)
@@ -215,12 +218,9 @@ def collect_fold_results(base: Path, experiment: str):
                                  draws=entry.draws, used_hpo=False, sweep_axis=axis,
                                  sweep_value=entry.setting, result_source="new", **{metric: entry.score}))
     else:
-        manifest = base / "revision_sources.json"
-        origins = json.loads(manifest.read_bytes()).get("cells", {}) if manifest.is_file() else {}
-        default = "archive" if base.parent.name == "archive" else ("new" if base.name == "output" else None)
+        origin = PAPER_RELEASE if published(base, experiment) else None
         for path in _iter_method_files(base, experiment):
-            origin = origins.get(path.relative_to(base).as_posix(), default)
-            for row in _rows_from_method_file(path, base):
+            for row in _rows_from_method_file(path):
                 row["result_source"] = origin
                 rows.append(row)
     # A sweep point normally lives in exactly one packed shard, but replicated
@@ -356,12 +356,10 @@ def summarize_to_csv(
     out_dir.mkdir(parents=True, exist_ok=True)
     per_fold_path = out_dir / f"{experiment}_per_fold.csv"
     per_method_path = out_dir / f"{experiment}_per_method.csv"
-    # Delete the old summaries FIRST so a stale CSV can never survive (e.g. a
-    # removed method must vanish, not linger), then rebuild from the result tree.
+    # Verify inputs before replacing a usable report.
+    df = collect_fold_results(base, experiment)
     for _stale in (per_fold_path, per_method_path):
         _stale.unlink(missing_ok=True)
-
-    df = collect_fold_results(base, experiment)
 
     if _HAS_POLARS:
         df.write_csv(per_fold_path)

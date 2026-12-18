@@ -1,4 +1,4 @@
-"""Regression tests for the mixed benchmark and published curve tables."""
+"""Regression tests for the private release and published curve tables."""
 
 import pandas as pd
 import pytest
@@ -7,18 +7,20 @@ from src.utils import results_checking
 from src.visualizations.revision_curves import _mean_curve, curve_table
 
 
-def test_refits_keep_their_task_and_missing_additions_are_expected(monkeypatch):
-    paper = {("pd", "a", "LogReg__HPO"), ("lgd", "b", "LinearRegression__HPO")}
-    monkeypatch.setattr(results_checking, "expected_points", lambda *a, **kw: (paper.copy(), 5))
-    rule = {"source": "archive", "methods": {"LogReg": "new", "causilo_v1_0": "new"},
-            "additional_methods": ["seldon"]}
-    expected, folds = results_checking._mixed_benchmark_points(rule)
-    assert folds == 5
-    assert expected == paper | {
-        (task, ds, method + "__HPO")
-        for task, ds in [("pd", "a"), ("lgd", "b")]
-        for method in ["causilo_v1_0", "seldon"]
-    }
+def test_missing_release_cells_are_expected(tmp_path):
+    import json
+
+    folder = tmp_path / "experiment1/releases"
+    folder.mkdir(parents=True)
+    records = [
+        dict(task=task, dataset=ds, method=model, path=f"{task}/{ds}/{model.lower()}/v1",
+             metrics_sha256="a" * 64, predictions_sha256="b" * 64, native_fit_predict_timing=False)
+        for task, ds, model in [("pd", "a", "LogReg"), ("lgd", "b", "LinearRegression")]
+    ]
+    (folder / "v1.json").write_text(json.dumps(dict(version="v1", folds=5, records=records)))
+    audit = results_checking.audit_experiment("Experiment1", tmp_path)
+    assert audit.cv_splits == 5
+    assert audit.missing == {("pd", "a", "LogReg__HPO"), ("lgd", "b", "LinearRegression__HPO")}
 
 
 def test_curve_table_preserves_negative_scores_and_missing_settings():

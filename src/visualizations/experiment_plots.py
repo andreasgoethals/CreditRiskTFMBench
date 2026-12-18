@@ -32,8 +32,9 @@ from pathlib import Path
 import matplotlib
 import yaml
 
-from src.utils.paths import analysis_results_root, experiment_results_dir
+from src.utils.paths import analysis_results_root, report_dir
 from src.utils.paths import summary_dir as notebook_summary_dir
+from src.utils.releases import result_paths
 
 # Pin the non-interactive Agg backend so the module imports cleanly
 # under SLURM (no ``$DISPLAY``), CI (no Tk), and Jupyter alike. Figures
@@ -859,7 +860,7 @@ def load_summary(
     path = summary_dir / f"{exp}_{suffix}"
     if auto_summarize:
         results_root = analysis_results_root() if summary_dir == notebook_summary_dir(exp) else summary_dir.parent
-        exp_dir = experiment_results_dir(results_root, exp)
+        exp_dir = report_dir(results_root, exp)
         cache_key = (exp, results_root.resolve(), summary_dir.resolve())
         results_present = exp_dir.is_dir() and next(exp_dir.rglob("*.json"), None) is not None
         # Refresh the CSVs ONCE per experiment per session whenever the result
@@ -947,12 +948,7 @@ def _result_npz_path(
     hpo_mode: str,
 ) -> Path:
     suffix = "__HPO" if str(hpo_mode).upper() == "HPO" else ""
-    return (
-        experiment_results_dir(Path(results_root), experiment)
-        / task.lower()
-        / dataset
-        / f"{method}{suffix}.npz"
-    )
+    return result_paths(Path(results_root), experiment, task, dataset, method + suffix)[1]
 
 
 def _prediction_folds(path: Path, task: str):

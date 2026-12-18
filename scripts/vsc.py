@@ -70,6 +70,14 @@ def main(arguments=None):
         default_results = project / lock.get("results_dir", "output")
         if timing:
             default_results = project / "revisions" / "paper-method-timing" / "output"
+    # New workers cannot reuse the historical pilot or write into a sealed release.
+    # An explicit TABPFN_RESULTS_ROOT still selects a frozen plan's original destination.
+    if revision and arguments[0] in ("experiment", "resubmit", "slurm-task"):
+        if any(arg.lower().split("=")[-1] == "experiment0" for arg in arguments):
+            default_results = project / "workers" / "preflight" / "output"
+        elif (project / "output/experiment1/releases").is_dir():
+            profile = "versioned" if versioned else "tfm" if tfm_revision else "timing" if timing else "revision"
+            default_results = project / "workers" / profile / "output"
     previous_name = image_name.replace("creditrisktfmbench-", "tabpfncredit-", 1)
     image_path = Path(os.environ.get("TABPFN_CONTAINER_IMAGE", project / "runtimes" / image_name))
     if "TABPFN_CONTAINER_IMAGE" not in os.environ and not image_path.exists() and not image_path.is_symlink():

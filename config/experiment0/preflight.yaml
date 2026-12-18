@@ -1,0 +1,4 @@
+# Maintainer checks use prepared public datasets, independent of the historical pilot.
+datasets:
+  pd: 0001.gmsc
+  lgd: 0007.lgd_lendingclub

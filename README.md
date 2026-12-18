@@ -19,6 +19,18 @@ This repository accompanies *Tabular Foundation Models for Credit Risk Predictio
 
 Each method is evaluated on the same held-out observations within a dataset and fold. We average the five folds of each dataset, then average predictive scores across datasets with equal weight. Causilo 1.5 has the highest mean AUC (0.774) and R² (0.595). Kumo Tabular is close on LGD (0.592). Tuned CatBoost achieves 0.755 and 0.489, respectively.
 
+## CreditArena
+
+[![Propose a method](https://img.shields.io/badge/Propose_a_method-1769AA?style=for-the-badge)](CONTRIBUTING.md#propose-a-method) [![Propose a dataset](https://img.shields.io/badge/Propose_a_dataset-BD5100?style=for-the-badge)](CONTRIBUTING.md#propose-a-dataset)
+
+Suggest a public resource or discuss a confidential contribution privately. The [contribution guide](CONTRIBUTING.md) explains both routes. A reference is enough to propose a method. We handle integration and official evaluation.
+
+To test your own Python adapter, run the [example](examples/creditarena/method.py) on two synthetic portfolios. Replace `both` with `pd` or `lgd` for a single task. The checker needs only NumPy, pandas and scikit-learn.
+
+```bash
+python -m src.utils.check_method examples/creditarena/method.py --task both
+```
+
 ## Explore the results
 
 The executed notebooks include their tables and figures. You can read them on GitHub without installing Python or obtaining borrower records.
@@ -32,14 +44,14 @@ The executed notebooks include their tables and figures. You can read them on Gi
 
 The four standard [paper notebooks](notebooks/paper/) generate 58 PDF panels for 13 manuscript figures and 34 supplementary figures. The [figure index](output/figures/CAPTIONS.md#paper-figures) groups the panels in reading order. Their inline captions and LaTeX snippets share [one source](src/utils/paper_figures.py). The [general captions](output/figures/CAPTIONS.md) describe each exploratory plot separately. The [pilot](notebooks/general/Experiment0.ipynb) records an earlier single-split experiment. Its coverage and diagnostic warnings are separate from the five-fold benchmark.
 
-The [benchmark diagnostics](notebooks/paper/Benchmark_diagnostics.ipynb) include paired Mitra results, a Vehicle Loan comparison with extra labeled examples, HMEQ checks and six other figures. This notebook runs separately from the standard report. Run its cells in order with the assembled results, sampling plans and saved diagnostic predictions described in the first cell. The historical HMEQ refits use TabPFN-3. The test subsets use TabPFN-3.5.
+The [benchmark diagnostics](notebooks/paper/Benchmark_diagnostics.ipynb) include paired Mitra results, a Vehicle Loan comparison with extra labeled examples, HMEQ checks and six other figures. This notebook runs separately from the standard report. Run its cells in order with the private v1 results, sampling plans and saved diagnostic predictions described in the first cell. The historical HMEQ refits use TabPFN-3. The test subsets use TabPFN-3.5.
 
 ### Reading the comparisons
 
 - **Performance.** Higher AUC and R² are better. A rank of 1 is best. Normalized scores place the worst method at 0 and the best at 1 within each dataset. The time–performance plots show one minus the corresponding score, so the lower left is preferable.
 - **Paired comparisons.** We compare methods on the same datasets and report mean gains alongside median gains and dataset wins. In the auxiliary experiments we average repeated draws within folds, then folds within datasets, then datasets at each setting. Rank tests use the individual dataset scores and retain their standard mean ranks.
 - **Statistical evidence.** The primary omnibus test uses the Iman–Davenport F approximation to Friedman’s statistic, with one observation per dataset and method. Comparisons among family representatives are exploratory because selection and evaluation use the same datasets. The descriptive fold-win charts give each fold one win, divided equally among tied leaders.
-- **Cost.** The timed subset comprises 26 PD and 23 LGD methods. CPU baselines and GPU-based TFMs use different hardware. The common total includes search, fitting or context preparation, and test prediction. We sum the measured stages within each fold for total time. We report the median of the five-fold dataset means for typical runtime. The separate prediction benchmark scales each fold’s test time to 1,000 rows before aggregation. Separate validation prediction is recorded only where available. The `__HPO` filename suffix identifies the headline result. The fold field `used_hpo` records whether a search ran.
+- **Cost.** The timed subset comprises 26 PD and 23 LGD methods. CPU baselines and GPU-based TFMs use different hardware. The common total includes search, fitting or context preparation, and test prediction. We sum the measured stages within each fold for total time. We report the median of the five-fold dataset means for typical runtime. The separate prediction benchmark scales each fold’s test time to 1,000 rows before aggregation. Separate validation prediction is recorded only where available. The fold field `used_hpo` records whether a search ran.
 - **Learning curves.** The three best-ranked TFMs per task by mean dataset rank, with median rank breaking ties, compete against CatBoost and the regression baseline. These fits use fixed settings without a validation split. Experiment 2 holds the test panel fixed within each fold on nine PD and four LGD datasets. Experiment 3 changes default prevalence in both training and testing on six PD datasets. Its test panel therefore changes with prevalence.
 
 ## Data and reproducibility
@@ -73,15 +85,26 @@ In a local copy of [data.yaml](config/experiment1/data.yaml), replace the two da
 creditrisktfmbench experiment Experiment1 --task pd --dataset 0008.german --method LogReg
 ```
 
-A workstation run writes scores and predictions to `output/experiment1/results/` by default. The [interactive example](notebooks/general/Individual_Method_Runner.ipynb) demonstrates two local XGBoost folds on Give Me Some Credit. It runs only when explicitly selected.
+A fresh checkout writes worker results under `output/experiment1/results/`. If you already have a sealed release, set `TABPFN_RESULTS_ROOT` to a separate working directory before running a method. The [interactive example](notebooks/general/Individual_Method_Runner.ipynb) demonstrates two local XGBoost folds on Give Me Some Credit. It runs only when explicitly selected.
 
 Each Experiment 1 result JSON records the test-fold size and three metrics for probability or loss predictions. `CalibrationBias` equals `ObservedMean` minus `PredictedMean`, so a positive value indicates underprediction. PD uses default probabilities and LGD uses predictions clipped to [0, 1]. The calibration tables average the five folds equally. Missing timings are unavailable and must never be treated as zero. The separate NPZ files contain individual outcomes and predictions and should remain private.
 
 ### Rebuild the reports
 
-If you have the archived and current results, follow the [workstation instructions](VSC_RUN.md#reproduce-the-notebook-analyses) to assemble a new snapshot with the [source policy](config/experiment1/timing_sources.yaml). The policy combines retained measurements, timed refits and newer models. The default experiment configuration alone runs only part of this roster.
+The Experiment 1 notebooks use **CreditArena v1**. The private release contains 924 evaluations and 4,620 folds. Each dataset and method has one metrics file and one compressed prediction archive for the five folds.
 
-The runner writes executed copies under `output/notebooks/` and PDFs under `output/figures/` within the selected snapshot. It also collects the numerical reports and captions. Use the [VSC runbook](VSC_RUN.md) for container profiles, Slurm submission, recovery and collection.
+```text
+output/experiment1/
+├── releases/v1.json
+├── results/pd/german/catboost/v1/
+│   ├── metrics.json
+│   └── predictions.npz
+└── summaries/v1/
+```
+
+The [release reader](src/utils/releases.py) selects exact file pairs from the inventory. Later releases can reuse unchanged pairs without altering the paper results. The 399 evaluations without comparable timing have empty time fields. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
+
+With the private inputs available, [verify the files and run the notebooks](VSC_RUN.md#reproduce-the-notebook-analyses). The runner writes executed copies under `output/notebooks/`, figures under `output/figures/` and the numerical report to `output/All_Results.md`. The paper pilot and the two auxiliary experiments have their own inputs.
 
 ## Citation
 

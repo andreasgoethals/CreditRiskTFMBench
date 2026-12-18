@@ -2,12 +2,10 @@
 
 Layout
 ------
-Experiment 0 and 1 store fold metrics alongside predictions, for example::
-
-    output/experiment1/results/pd/0001.gmsc/xgboost.json
-    output/experiment1/results/pd/0001.gmsc/xgboost.npz
-    output/experiment1/results/pd/0001.gmsc/xgboost__HPO.json
-    output/experiment1/results/pd/0001.gmsc/xgboost__HPO.npz
+The paper release uses output/experiment1/results/<task>/<dataset>/<method>/v1/
+with metrics.json and predictions.npz. Its inventory selects the exact result
+for each method and dataset. Worker outputs use flat pairs in a separate,
+unpublished directory so that retries cannot change an accepted release.
 
 The current learning curves use per-fit NPZ files (see src.utils.curve_results).
 The original Experiments 2 and 3 packed points in method JSON files or shards. A point keeps its row-budget or minority-fraction suffix, for example
@@ -48,6 +46,7 @@ import numpy as np
 from filelock import FileLock
 
 from src.utils.paths import experiment_results_dir, writable_results
+from src.utils.releases import published, release, result_paths
 
 logger = logging.getLogger(__name__)
 
@@ -77,13 +76,6 @@ def _fold_scalars(fold: Mapping[str, Any]) -> dict:
     return {k: _to_jsonable(fold.get(k)) for k in _SCALAR_KEYS_PER_FOLD}
 
 
-def _result_paths(
-    base: Path, experiment: str, task: str, dataset: str, method: str
-) -> tuple[Path, Path]:
-    out_dir = experiment_results_dir(base, experiment) / task.lower() / dataset
-    return out_dir / f"{method}.json", out_dir / f"{method}.npz"
-
-
 def save_method(
     method_results: Mapping[int, Mapping[str, Any]],
     *,
@@ -100,10 +92,12 @@ def save_method(
     (``{fold_id: fold_dict}``). Existing files are overwritten atomically.
     """
     writable_results(base)
+    if published(base, experiment):
+        raise ValueError("Released results are immutable. Use a separate worker output root.")
     if not method_results:
         raise ValueError(f"save_method called with empty results for {method}")
 
-    json_path, npz_path = _result_paths(base, experiment, task, dataset, method)
+    json_path, npz_path = result_paths(base, experiment, task, dataset, method)
 
     json_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -164,7 +158,7 @@ def load_method(
     method: str,
 ) -> dict[int, dict[str, Any]]:
     """Inverse of :func:`save_method` -- returns ``{fold_id: fold_dict}``."""
-    json_path, npz_path = _result_paths(base, experiment, task, dataset, method)
+    json_path, npz_path = result_paths(base, experiment, task, dataset, method)
     if not json_path.exists():
         raise FileNotFoundError(json_path)
 
@@ -201,9 +195,15 @@ def scan_results(base: Path) -> Iterator[tuple[str, str, str, str, dict[str, Any
     """
     if not base.exists():
         return
+    sealed = published(base)
+    if sealed:
+        for (task, dataset, method), pair in release(base).items():
+            yield "experiment1", task, dataset, method + "__HPO", json.loads(pair.metrics.read_bytes())
     for json_path in base.rglob("*.json"):
         # Path: results/<experiment>/<task>/<dataset>/<method>.json
         parts = json_path.relative_to(base).parts
+        if sealed and parts[0] == "experiment1":
+            continue
         if len(parts) == 5 and parts[1] == "results":
             parts = (parts[0], *parts[2:])
         if len(parts) != 4 or parts[1] not in ("pd", "lgd"):
@@ -298,7 +298,7 @@ def has_complete_result(
     already have complete results -- so re-running an experiment over a
     partial sweep is safe.
     """
-    json_path, npz_path = _result_paths(base, experiment, task, dataset, method)
+    json_path, npz_path = result_paths(base, experiment, task, dataset, method)
     if not json_path.exists():
         return False
     try:
@@ -395,6 +395,8 @@ def save_packed_point(
     atomically. Skip / summarise / resubmit all read the union across shards.
     """
     writable_results(base)
+    if published(base, experiment):
+        raise ValueError("Released results are immutable. Use a separate worker output root.")
     if not method_results:
         raise ValueError(f"save_packed_point called with empty results for {point_name}")
     out_dir = experiment_results_dir(base, experiment) / task.lower() / dataset

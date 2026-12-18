@@ -43,6 +43,7 @@ from src.utils.paths import experiment_results_dir  # noqa: E402
 from src.utils.paths import (  # noqa: E402
     results_root as _paths_results_root,
 )
+from src.utils.releases import PAPER_RELEASE, published  # noqa: E402
 from src.utils.result_io import (  # noqa: E402
     build_method_name,
     has_complete_packed_point,
@@ -78,9 +79,10 @@ def cmd_curve_selection(
     from src.visualizations.experiment_plots import load_summary, ranked_foundation_methods
 
     if summary_dir is None:
-        summary_dir = _PROJECT_ROOT / "analysis/current/output/experiment1/results/summaries"
+        from src.utils.paths import summary_dir as report_summary_dir
+        summary_dir = report_summary_dir("experiment1")
     if not (summary_dir / "experiment1_per_fold.csv").is_file():
-        raise typer.BadParameter("Supply the assembled Experiment 1 summaries with --summary-dir.")
+        raise typer.BadParameter("Supply the Experiment 1 release summaries with --summary-dir.")
     confirmed = load_config("Experiment2")["foundation_models"]
     for task, metric, baseline in (("pd", "metric.AUC", "LogReg"), ("lgd", "metric.R2", "LinearRegression")):
         folds = load_summary(summary_dir, experiment="experiment1", task=task, aggregated=False,
@@ -177,7 +179,7 @@ def _results_root() -> Path:
 
     Resolution (see :mod:`src.utils.paths`): ``$TABPFN_RESULTS_ROOT`` (set by
     the generated SLURM scripts to point at the shared project storage), else
-    the project-storage ``results/`` when available, else ``<project>/results``
+    the project-storage ``results/`` when available, else ``<project>/output``
     for local runs. The directory is created if missing.
     """
     path = _paths_results_root()
@@ -425,7 +427,7 @@ def _run_one_point(
     cv = config["split"]["cv_splits"]
     revision = os.environ.get("TABPFN_REVISION") == "1"
     if revision:
-        from src.utils.revision_results import verify_revision_inputs
+        from src.utils.run_identity import verify_revision_inputs
         if experiment.lower() not in ("experiment0", "experiment1"):
             raise ValueError("Train-only curves use curve-worker; the packed runner reads historical plans.")
         verify_revision_inputs(results_root, experiment, task, dataset, config)
@@ -681,6 +683,10 @@ def cmd_experiment(
         _run_curve_campaign(name, task, dataset, method, submit, after)
         return
     config = load_config(name)
+    if name.lower() == "experiment1" and published(_results_root()):
+        raise typer.BadParameter("The release is read-only. Set TABPFN_RESULTS_ROOT to a fresh worker directory.")
+    if config.get("preflight") and not method:
+        raise typer.BadParameter("Select one method with --method for the Experiment 0 preflight.")
     cells = _build_task_list(
         config, task_filter=task, dataset_filter=dataset, method_filter=method,
     )
@@ -794,6 +800,11 @@ def cmd_resubmit(
         console.print("[red]Pass experiment name(s) or --all.[/red]")
         raise typer.Exit(code=1)
 
+    if "Experiment0" in targets and os.environ.get("TABPFN_REVISION") == "1":
+        raise typer.BadParameter("Resume a preflight with experiment Experiment0 --method NAME.")
+    if "Experiment1" in targets and published(_results_root()):
+        raise typer.BadParameter("Resume from the original worker directory, outside the sealed release.")
+
     for curve in (target for target in targets if target in ("Experiment2", "Experiment3")):
         _run_curve_campaign(curve, None, None, None, submit if submit is not None else _on_vsc(), None)
     targets = [target for target in targets if target not in ("Experiment2", "Experiment3")]
@@ -884,10 +895,12 @@ def cmd_summarize(
     CSVs. Partial summaries are just missing the not-yet-finished rows --
     nothing breaks downstream (notebooks show fewer points).
     """
-    from src.utils.paths import archive_summary_dir
+    from src.utils.paths import analysis_results_root, archive_summary_dir
     from src.utils.result_summary import summarize_to_csv
 
-    base = Path(results_root) if results_root else _results_root()
+    base = Path(results_root) if results_root else analysis_results_root()
+    if published(base, experiment):
+        out_dir = out_dir or base / "experiment1/summaries" / PAPER_RELEASE
     out_dir = out_dir or archive_summary_dir(base) or (base / "summaries")
     paths = summarize_to_csv(
         base=base,
@@ -917,7 +930,8 @@ def _verify_publication(experiment, slot, config, base, plan_path, array_id):
         else:
             complete = has_complete_result(**kwargs, method=name,
                                            require_predictions=os.environ.get("TABPFN_REVISION") == "1")
-            arrays = experiment_results_dir(base, experiment) / item["task"] / item["dataset"] / (name + ".npz")
+            from src.utils.releases import result_paths
+            _, arrays = result_paths(base, experiment, item["task"], item["dataset"], name)
             if arrays.exists():
                 with zipfile.ZipFile(arrays) as archive:
                     if archive.testzip() is not None:

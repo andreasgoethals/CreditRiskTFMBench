@@ -294,38 +294,31 @@ def experiment_results_dir(base: Path, experiment: str) -> Path:
 
 
 def analysis_results_root() -> Path:
-    """Select an assembled view, an explicit result tree, or the paper archive."""
+    """Default to the project output tree with the pinned paper release."""
     selected = os.environ.get("TABPFN_ANALYSIS_ROOT") or os.environ.get("TABPFN_RESULTS_ROOT")
     if selected:
         path = Path(selected)
         if not path.is_dir():
             raise FileNotFoundError(path)
         return path
-    for root in (PROJECT_ROOT, staging_root()):
-        if root and any((root / "archive/results").glob("experiment[0-3]")):
-            return root / "archive/results"
+    stage = staging_root()
+    if stage and (stage / "output/experiment1/releases").is_dir():
+        return stage / "output"
     return results_root()
 
 
-def _view_output_root(project_root: Path | None = None) -> Path:
-    """Derived-data root that belongs to the selected result view."""
-    selected = os.environ.get("TABPFN_ANALYSIS_ROOT") or os.environ.get("TABPFN_RESULTS_ROOT")
-    if selected and (Path(selected) / "revision_sources.json").is_file():
-        return Path(selected) / "output" if Path(selected).name != "output" else Path(selected)
-    return (project_root or PROJECT_ROOT) / "output"
+def report_dir(base: Path, experiment: str) -> Path:
+    """Keep the one-split paper pilot independent of developer checks."""
+    pilot = base.parent / "archive/results/experiment0"
+    if (experiment.lower() == "experiment0" and (base / "experiment1/releases").is_dir()
+            and pilot.is_dir()):
+        return pilot
+    return experiment_results_dir(base, experiment)
 
 
 def figure_root(project_root: Path | None = None) -> Path:
-    """Root for generated figures, tables and reports.
-
-    ``TABPFN_OUTPUT_ROOT`` sends them to an explicit folder (for example the
-    repository's own ``output/``) while the inputs still come from an assembled
-    result view; otherwise they live beside that view, as before.
-    """
-    explicit = os.environ.get("TABPFN_OUTPUT_ROOT")
-    if explicit:
-        return Path(explicit)
-    return _view_output_root(project_root)
+    """Generated figures, tables and reports live in the workstation output tree."""
+    return Path(os.environ.get("TABPFN_OUTPUT_ROOT") or (project_root or PROJECT_ROOT) / "output")
 
 
 def archive_summary_dir(results: Path) -> Path | None:
@@ -337,8 +330,12 @@ def archive_summary_dir(results: Path) -> Path | None:
 
 
 def summary_dir(experiment: str) -> Path:
-    return (archive_summary_dir(analysis_results_root())
-            or _view_output_root() / experiment.lower() / "results" / "summaries")
+    from src.utils.releases import PAPER_RELEASE, published
+
+    base = analysis_results_root()
+    if published(base, experiment):
+        return figure_root() / "experiment1" / "summaries" / PAPER_RELEASE
+    return archive_summary_dir(base) or figure_root() / experiment.lower() / "results/summaries"
 
 
 def logs_root() -> Path:

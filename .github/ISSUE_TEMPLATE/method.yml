@@ -1,0 +1,32 @@
+name: Propose a method
+description: Suggest a public method for CreditArena.
+title: "[Method] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. For confidential proposals, follow the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/CONTRIBUTING.md). Never post borrower data, credentials or private code.
+  - type: input
+    id: source
+    attributes:
+      label: Public source
+      description: Link to a paper, model or implementation.
+    validations:
+      required: true
+  - type: dropdown
+    id: task
+    attributes:
+      label: Prediction task
+      options:
+        - Probability of default (PD)
+        - Loss given default (LGD)
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What makes the method relevant? Include the version, license and resource requirements if known.
+    validations:
+      required: true
