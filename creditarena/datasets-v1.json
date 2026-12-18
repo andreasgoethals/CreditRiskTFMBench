@@ -1,0 +1,118 @@
+{
+  "pd": {
+    "bank-status": {
+      "paper": "PD13",
+      "rows": 100000,
+      "numeric": 16,
+      "categorical": 0,
+      "rate": 22.64
+    },
+    "cobranded": {
+      "paper": "PD1",
+      "rows": 80000,
+      "numeric": 47,
+      "categorical": 0,
+      "rate": 24.62
+    },
+    "german": {
+      "paper": "PD2",
+      "rows": 1000,
+      "numeric": 7,
+      "categorical": 13,
+      "rate": 30.0
+    },
+    "gmsc": {
+      "paper": "PD3",
+      "rows": 150000,
+      "numeric": 10,
+      "categorical": 0,
+      "rate": 6.68
+    },
+    "hackerearth": {
+      "paper": "PD4",
+      "rows": 532428,
+      "numeric": 27,
+      "categorical": 8,
+      "rate": 23.63
+    },
+    "hmeq": {
+      "paper": "PD5",
+      "rows": 5960,
+      "numeric": 10,
+      "categorical": 2,
+      "rate": 19.95
+    },
+    "home-credit": {
+      "paper": "PD6",
+      "rows": 307511,
+      "numeric": 104,
+      "categorical": 16,
+      "rate": 8.07
+    },
+    "lendingclub": {
+      "paper": "PD7",
+      "rows": 9578,
+      "numeric": 12,
+      "categorical": 1,
+      "rate": 16.01
+    },
+    "loan-default": {
+      "paper": "PD14",
+      "rows": 105471,
+      "numeric": 759,
+      "categorical": 0,
+      "rate": 9.28
+    },
+    "algorithmwatch": {
+      "paper": "PD8",
+      "rows": 158700,
+      "numeric": 2986,
+      "categorical": 0,
+      "rate": 37.81
+    },
+    "myhom": {
+      "paper": "PD9",
+      "rows": 7000,
+      "numeric": 7,
+      "categorical": 1,
+      "rate": 40.0
+    },
+    "taiwan-creditcard": {
+      "paper": "PD10",
+      "rows": 30000,
+      "numeric": 23,
+      "categorical": 0,
+      "rate": 22.12
+    },
+    "thomas": {
+      "paper": "PD11",
+      "rows": 1225,
+      "numeric": 12,
+      "categorical": 2,
+      "rate": 26.37
+    },
+    "vehicle-loan": {
+      "paper": "PD12",
+      "rows": 233154,
+      "numeric": 32,
+      "categorical": 3,
+      "rate": 21.71
+    }
+  },
+  "lgd": {
+    "freddie": {
+      "paper": "LGD1",
+      "rows": 16002,
+      "numeric": 12,
+      "categorical": 8,
+      "rate": 45.88
+    },
+    "lendingclub": {
+      "paper": "LGD2",
+      "rows": 5627,
+      "numeric": 10,
+      "categorical": 7,
+      "rate": 59.05
+    }
+  }
+}

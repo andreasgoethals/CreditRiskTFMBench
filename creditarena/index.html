@@ -14,16 +14,32 @@
         <div class="brand"><img src="brand.svg" alt="" width="34" />Credit<span>Arena</span></div>
         <span id="tag"></span>
         <div class="flex"></div>
-        <button class="plain" id="guide">How it works</button>
-        <a
-          class="plain"
-          id="source"
-          href="https://huggingface.co/datasets/AndreasG2001/CreditArena"
-          target="_blank"
-          rel="noopener"
-          >Data ↗</a
-        >
-        <button class="primary" id="join">＋ Propose</button>
+        <div class="resources">
+          <button class="plain" id="guide">How it works</button>
+          <a class="plain" href="https://arxiv.org/abs/2605.18147" target="_blank" rel="noopener"
+            >Paper ↗</a
+          >
+          <a
+            class="plain"
+            href="https://github.com/andreasgoethals/CreditRiskTFMBench"
+            target="_blank"
+            rel="noopener"
+            >GitHub ↗</a
+          >
+          <a
+            class="plain"
+            id="source"
+            href="https://huggingface.co/datasets/AndreasG2001/CreditArena"
+            target="_blank"
+            rel="noopener"
+            >Fold data ↗</a
+          >
+          <button class="plain" id="docs">Docs</button>
+        </div>
+        <div class="contributions">
+          <button class="primary" data-contribute="method">＋ Contribute a method</button>
+          <button data-contribute="dataset">＋ Contribute a dataset</button>
+        </div>
       </div>
     </header>
     <main class="wrap">
@@ -40,9 +56,10 @@
       <nav aria-label="Analysis">
         <button data-view="board" aria-current="page">Leaderboard</button>
         <button data-view="frontier">Efficiency frontier</button>
-        <button data-view="matrix">Datasets</button>
+        <button data-view="matrix">Score matrix</button>
         <button data-view="pair">Head to head</button>
         <button data-view="tests">Statistical tests</button>
+        <button data-view="datasets">Datasets</button>
       </nav>
       <div class="controls" id="filters">
         <label>Metric<select id="metric"></select></label>
@@ -65,13 +82,7 @@
         <button id="reset" title="Reset filters" aria-label="Reset filters">↺ Reset</button>
       </div>
       <section class="panel" id="panel" aria-live="polite">Loading the benchmark…</section>
-      <div class="footer">
-        <span id="status"></span
-        ><a href="https://arxiv.org/abs/2605.18147" target="_blank" rel="noopener">Paper ↗</a
-        ><a href="https://github.com/andreasgoethals/CreditRiskTFMBench" target="_blank" rel="noopener"
-          >GitHub ↗</a
-        >
-      </div>
+      <div class="footer"><span id="status"></span></div>
     </main>
     <dialog id="modal">
       <div class="head">

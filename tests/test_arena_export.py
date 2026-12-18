@@ -125,3 +125,26 @@ def test_public_inference_medians_match_the_v1_report():
             expected[by_name[name]] = float(fields[-1])
         assert len(expected) == (26 if task == "pd" else 23)
         assert measured[task] == expected
+
+
+def test_public_profiles_exclude_proprietary_portfolios_and_match_report():
+    catalog = json.loads((arena.ROOT / "catalog.json").read_bytes())["datasets"]
+    profiles = json.loads((arena.ROOT / "datasets-v1.json").read_bytes())
+    assert set(profiles) == {"pd", "lgd"}
+    assert set(profiles["pd"]) == set(catalog["pd"])
+    assert set(profiles["lgd"]) == {"freddie", "lendingclub"}
+    report = (arena.ROOT.parent / "output" / "All_Results.md").read_text(encoding="utf-8")
+    blocks = report.split("target_max\n")[1:3]
+    for task, block in zip(("pd", "lgd"), blocks, strict=True):
+        records = [line.split() for line in block.split("\n\n")[0].splitlines()]
+        by_id = {fields[-9]: fields for fields in records}
+        for alias, profile in profiles[task].items():
+            record = by_id[profile["paper"]]
+            assert " ".join(record[1:-9]).split(" - Imperial College London")[0] == catalog[task][alias]
+            assert profile == {
+                "paper": record[-9],
+                "rows": int(record[-7]),
+                "numeric": int(record[-6]),
+                "categorical": int(record[-5]),
+                "rate": round(float(record[-3]) * 100, 2),
+            }

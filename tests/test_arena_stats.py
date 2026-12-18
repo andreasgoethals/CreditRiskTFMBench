@@ -184,3 +184,27 @@ def test_frontier_navigation_and_notebook_zoom():
         check=True,
     )
     assert json.loads(result.stdout) == pytest.approx([np.log10(x0), np.log10(x1), y0, y1])
+
+
+def test_win_matrix_uses_dataset_means_and_keeps_ties_in_denominator():
+    source = SCRIPT.with_name("analysis.js")
+    script = """
+        import {readFileSync} from "node:fs";
+        import assert from "node:assert/strict";
+        const mod = await import("data:text/javascript;base64," + readFileSync(process.argv[1],"base64"));
+        const panel = {keys:['AUC','RMSE','CalibrationBias'],methods:{a:{name:'A'},b:{name:'B'}},folds:{}};
+        for(const [key, a, b] of [['one',[.9,.9,.9,.9,.1],.8], ['two',[.6,.6,.6,.6,.6],.5],
+                                  ['three',[.5,.5,.5,.5,.5],.5]]){
+            panel.folds[key]={a:a.map(x=>[x,x,x]), b:Array(5).fill([b,b,-b])};
+        }
+        for(const metric of panel.keys){
+            const rows=mod.analyze(panel,Object.keys(panel.folds),metric,'mean',false);
+            const match=mod.matchup(rows.find(r=>r.id==='a'),rows.find(r=>r.id==='b'));
+            assert.equal(match.wins,1);
+            assert.equal(match.losses,1);
+            assert.equal(match.ties,1);
+            assert.equal(match.rate,1/3);
+            assert.equal(match.diff[0]>0, metric!=='AUC');
+        }
+    """
+    subprocess.run([NODE, "--input-type=module", "-e", script, str(source)], check=True)

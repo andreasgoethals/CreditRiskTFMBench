@@ -99,3 +99,11 @@ export function champions(rows, task) {
   );
   return [...choices, rows.find((r) => r.id === baseline)].filter(Boolean);
 }
+
+/** Compare five-fold means. Each selected dataset contributes exactly one outcome. */
+export function matchup(a, b) {
+  const diff = a.qualityValues.map((q, i) => q - b.qualityValues[i]);
+  const wins = diff.filter((x) => x > 0).length;
+  const losses = diff.filter((x) => x < 0).length;
+  return { diff, wins, losses, ties: diff.length - wins - losses, rate: wins / diff.length };
+}

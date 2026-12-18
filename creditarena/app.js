@@ -1,4 +1,4 @@
-import { analyze, loss, quantile, times, frontier, champions, ranks } from './analysis.js';
+import { analyze, loss, quantile, times, frontier, champions, ranks, matchup } from './analysis.js';
 import { plot, markers, ordinate } from './frontier.js';
 import { compare } from './stats.js';
 
@@ -99,7 +99,6 @@ const summary = () =>
   rank
     ? $('agg').selectedOptions[0].text + ' · ' + label(key)
     : `${agg === 'mean' ? 'Mean' : 'Median'} ${norm ? 'normalized ' : ''}${label(key)}`;
-const cols = () => Object.fromEntries(rows.map((r) => [r.id, r.name]));
 const byId = (id) => rows.find((r) => r.id === id);
 const family = () => $('family').value;
 const metricDirection = (k) => (k === 'CalibrationBias' ? '≈ 0' : loss(k) ? '↓' : '↑');
@@ -135,6 +134,12 @@ function metrics(selected) {
 }
 function reset(t) {
   familyTest = false;
+  matrixMode = false;
+  rowGroup = '';
+  columnGroup = '';
+  cellMode = 'rate';
+  catalogOrder = 'paper';
+  catalogReverse = false;
   task = t;
   data = all[t];
   document.body.dataset.task = t;
@@ -166,7 +171,7 @@ function render() {
   $('tip').hidden = true;
   metrics($('metric').value);
 
-  const fixed = ['tests', 'pair'].includes(view);
+  const fixed = ['tests', 'pair', 'datasets'].includes(view);
   key = $('metric').value;
   agg = fixed ? 'mean' : $('agg').value;
   rank = agg.endsWith('Rank');
@@ -215,14 +220,22 @@ function render() {
         : 'Five folds averaged first. Each dataset has equal weight.';
   $('status').textContent =
     `${task.toUpperCase()} · ${sets.length} dataset${sets.length === 1 ? '' : 's'} · ${rows.length} eligible methods. ${hint}`;
-  if (!visible.length) {
+  if (view === 'datasets')
+    $('status').textContent =
+      task.toUpperCase() +
+      ' · ' +
+      noun(sets.length, 'dataset') +
+      ' · Five test folds per method and dataset.';
+  if (!visible.length && view !== 'datasets') {
     panel.innerHTML = head(
       'No comparable results',
       'Choose another metric, scale or family. Only complete five-fold scores enter the comparison.',
     );
     return;
   }
-  ({ board, frontier: efficiency, matrix: heatmap, pair: duel, tests: statistics })[view]();
+  ({ board, frontier: efficiency, matrix: heatmap, pair: compareViews, tests: statistics, datasets })[
+    view
+  ]();
   if (key === 'hpo_time')
     panel.insertAdjacentHTML(
       'afterbegin',
@@ -230,7 +243,7 @@ function render() {
         'Zero search time means tuning was skipped. Tied methods receive the average of their positions.',
       ),
     );
-  if (rows.length < Object.keys(data.methods).length)
+  if (view !== 'datasets' && rows.length < Object.keys(data.methods).length)
     panel.insertAdjacentHTML(
       'afterbegin',
       note(
@@ -263,7 +276,7 @@ function render() {
     );
 }
 
-const noun = (n, s) => n + ' ' + s + (n === 1 ? '' : 's');
+const noun = (n, s, plural = s + 's') => n + ' ' + (n === 1 ? s : plural);
 function badge(r) {
   const metals = [
     ['#ffce42', '#ad6601'],
@@ -432,7 +445,8 @@ function details(id, only) {
   const timing =
     view === 'frontier' ? (['both', 'notebook', 'rate'].includes(clock) ? 'median' : costAgg) : agg;
 
-  const r = byId(id),
+  const local = view === 'datasets' && only;
+  const r = local ? analyze(data, [only], key, 'mean', false).find((r) => r.id === id) : byId(id),
     j = data.keys.indexOf(key);
   if (!r) return;
   const header =
@@ -442,7 +456,7 @@ function details(id, only) {
   const rows = sets.map((d, i) =>
     only && only !== d
       ? ''
-      : `<tr><td class="left">${data.datasets[d]}</td>${data.folds[d][id].map((row) => '<td>' + fmt(row[j], 4) + '</td>').join('')}<td class="val">${fmt(r.raw[i], 4)}</td><td>${r.r[i]}</td></tr>`,
+      : `<tr><td class="left">${data.datasets[d]}</td>${data.folds[d][id].map((row) => '<td>' + fmt(row[j], 4) + '</td>').join('')}<td class="val">${fmt(r.raw[local ? 0 : i], 4)}</td><td>${r.r[local ? 0 : i]}</td></tr>`,
   );
   dialog(
     r.name,
@@ -460,6 +474,7 @@ function details(id, only) {
     if (only) sets = [only];
     pair = [id];
     $('modal').close();
+    matrixMode = false;
     view = 'pair';
     render();
   };
@@ -486,21 +501,271 @@ function heatmap() {
     );
 }
 
-function duel() {
+let profiles = {},
+  catalogOrder = 'paper',
+  catalogReverse = false;
+function datasets() {
+  const profile = profiles[release.version]?.[task] || {};
+  const rateLabel = task === 'pd' ? 'Default rate' : 'Mean LGD';
+  const items = sets.map((id) => {
+    const meta = profile[id];
+    const scores = analyze(data, [id], key, 'mean', false);
+    const best = scores[0];
+    const leaders = scores.filter((r) => r.score === best.score);
+    const values = scores.map((r) => r.value);
+    return {
+      id,
+      name: data.datasets[id],
+      ...meta,
+      total: meta ? meta.numeric + meta.categorical : null,
+      value: best?.score,
+      leader: best,
+      ties: leaders.length - 1,
+      methods: scores.length,
+      median: values.length ? quantile(values, 0.5) : null,
+      range: values.length ? [Math.min(...values), Math.max(...values)] : null,
+    };
+  });
+  items.sort((a, b) => {
+    const x = a[catalogOrder] ?? a.name,
+      y = b[catalogOrder] ?? b.name;
+    if (typeof x !== typeof y) return (a[catalogOrder] == null) - (b[catalogOrder] == null);
+    const order = typeof x === 'string' ? x.localeCompare(y, 'en', { numeric: true }) : x - y;
+    return catalogReverse ? -order : order;
+  });
+  const available = items.filter((d) => d.rows != null);
+  const other = items.filter((d) => d.rows == null);
+  const maxRows = Math.max(1, ...available.map((d) => d.rows));
+  const number = (x) => x.toLocaleString('en-US');
+  const bar = (v, max, display) =>
+    `<div class="explore-track"><i style="width:${(100 * v) / max}%"></i><b>${display}</b></div>`;
+  const headers = (columns) =>
+    Object.entries(columns)
+      .map(([v, name]) => {
+        if (v === 'range') return '<th>Score range</th>';
+        return `<th ${v === catalogOrder ? 'aria-sort="' + (catalogReverse ? 'descending' : 'ascending') + '"' : ''}><button class="sort" data-order="${v}">${name} ${v === catalogOrder ? (catalogReverse ? '↓' : '↑') : '↕'}</button></th>`;
+      })
+      .join('');
+  const bestTitle = 'Best ' + label(key);
+  function line(d, cols) {
+    const name = `<td><button class="plain" data-dataset="${d.id}">${d.paper ? `<small>${d.paper}</small>` : ''}${d.name} ↗</button></td>`;
+    const best = d.leader
+      ? `<button class="plain" data-id="${d.leader.id}" data-cell="${d.id}"><b>${showValue(d.leader.value)}</b><span>${d.leader.name}${d.ties ? ' + ' + d.ties + ' tied' : ''}</span></button>`
+      : '—';
+    return `<tr>${name}${cols}<td>${best}</td></tr>`;
+  }
+  const lines = available.map((d) => {
+    const breakdown = d.categorical
+      ? `${number(d.numeric)} num · ${number(d.categorical)} cat`
+      : 'all numerical';
+    return line(
+      d,
+      `<td data-field="Rows">${bar(d.rows, maxRows, number(d.rows))}</td>
+      <td data-field="Predictors"><div class="features"><div><i style="width:${(100 * d.numeric) / d.total}%"></i></div></div><b>${number(d.total)}</b> <small> · ${breakdown}</small></td>
+      <td data-field="${rateLabel}">${bar(d.rate, 100, d.rate.toFixed(2) + '%')}</td>`,
+    );
+  });
+  const tools =
+    sets.length < Object.keys(data.datasets).length
+      ? '<button id="allProfiles">Show all datasets</button>'
+      : '';
+  let content = head(
+    'Datasets',
+    `${noun(items.length, 'dataset')} · ${label(key)} · ${direction()} · Select a dataset for its leaderboard or a winning score for its five folds.`,
+    tools,
+  );
+  if (available.length)
+    content +=
+      `<div class="catalog-key"><span class="family"><i class="dot" style="--c:var(--a)"></i>Numerical predictors</span><span class="family"><i class="dot" style="--c:#899bb4"></i>Categorical predictors</span>${link(repo + '/blob/main/output/All_Results.md#the-credit-datasets', 'Data summary')}</div>` +
+      table(
+        headers({ paper: 'Dataset', rows: 'Rows', total: 'Predictors', rate: rateLabel, value: bestTitle }),
+        lines,
+        'catalog',
+      ) +
+      note(
+        'Profiles describe the processed benchmark data. Row bars are relative to the largest displayed dataset. Stacked bars show the mix of predictors.',
+      );
+  if (other.length) {
+    const restricted =
+      release.version === 'v1' && task === 'lgd' && other.every((d) => d.id.startsWith('proplgd'));
+    const records = other.map((d) =>
+      line(
+        d,
+        `<td data-field="Methods">${d.methods}</td><td data-field="Score range">${d.range ? d.range.map(showValue).join(' to ') : '—'}</td><td data-field="Median">${showValue(d.median)}</td>`,
+      ),
+    );
+    content +=
+      `<h3>${restricted ? 'Proprietary portfolios' : 'Results without dataset profiles'}</h3>` +
+      note(
+        'The range and median summarize the five-fold means across eligible methods. Only benchmark results are shown.',
+      ) +
+      table(
+        headers({
+          name: 'Dataset',
+          methods: 'Methods',
+          range: 'Range',
+          median: 'Median',
+          value: bestTitle,
+        }),
+        records,
+        'catalog results-only',
+      );
+  }
+  panel.innerHTML = content;
+  if ($('allProfiles'))
+    $('allProfiles').onclick = () => {
+      sets = Object.keys(data.datasets);
+      render();
+    };
+  for (const b of $$('[data-order]'))
+    b.onclick = () => {
+      const v = b.dataset.order;
+      catalogReverse = v === catalogOrder ? !catalogReverse : !['paper', 'name'].includes(v);
+      catalogOrder = v;
+      render();
+    };
+}
+function methodOptions(id) {
+  return Object.keys(families)
+    .map((f) => {
+      const members = rows
+        .filter((r) => r.family === f)
+        .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+      if (!members.length) return '';
+      return `<optgroup label="${f}">${options(Object.fromEntries(members.map((r) => [r.id, r.name])), id)}</optgroup>`;
+    })
+    .join('');
+}
+let matrixMode = false,
+  rowGroup = '',
+  columnGroup = '',
+  cellMode = 'rate';
+function compareViews() {
+  const toggle = `<div class="tools seg" role="group" aria-label="Comparison view"><button data-pair-mode="pair" aria-pressed="${!matrixMode}">Two methods</button><button data-pair-mode="matrix" aria-pressed="${matrixMode}">Win/loss matrix</button></div>`;
+  const title = head(
+    'Head to head',
+    `Five-fold mean ${label(key)}${key.endsWith('_time') ? ' in seconds' : ''} · ${noun(sets.length, 'dataset')} · ${direction()}`,
+    toggle,
+  );
+  if (matrixMode) winMatrix(title);
+  else duel(title);
+  for (const b of $$('[data-pair-mode]'))
+    b.onclick = () => {
+      matrixMode = b.dataset.pairMode === 'matrix';
+      render();
+    };
+}
+
+function winMatrix(title) {
+  const groups = {
+    '': 'All families',
+    ...Object.fromEntries(
+      Object.keys(families)
+        .filter((f) => rows.some((r) => r.family === f))
+        .map((f) => [f, f]),
+    ),
+  };
+  if (!(rowGroup in groups)) rowGroup = '';
+  if (!(columnGroup in groups)) columnGroup = '';
+  const across = rows.filter((r) => !columnGroup || r.family === columnGroup);
+  const down = rows.filter((r) => !rowGroup || r.family === rowGroup);
+  const picker = (id, label, pool, value) =>
+    `<label>${label}<select id="${id}">${options(pool, value)}</select></label>`;
+  const controls = `<div class="comparison-tools">${picker('rowGroup', 'Row methods', groups, rowGroup)}${picker('columnGroup', 'Column methods', groups, columnGroup)}${picker('cellMode', 'Show', { rate: 'Win rate', counts: 'Wins – losses' }, cellMode)}<button id="swapAxes" title="Swap row and column families">⇄ Swap</button></div>`;
+  const legend = `<div class="wl-legend"><span>More losses</span><i></i><span>More wins</span><small>Scroll across or down for more methods.</small></div>`;
+  const names = across
+    .map((b) => `<th scope="col" data-column="${b.id}"><span>${b.name}</span></th>`)
+    .join('');
+  const cells = down.map((a) => {
+    const values = across.map((b) => {
+      if (a === b) return '<td class="self">—</td>';
+      const { wins, losses, ties, rate } = matchup(a, b);
+      const desc = `${a.name} vs ${b.name}&#10;${noun(wins, 'win')} · ${noun(losses, 'loss', 'losses')} · ${noun(ties, 'tie')} · ${pct(rate)} won`;
+      const color = wins > losses ? '#007965' : '#bc4815';
+      const delta = Math.abs(wins - losses) / sets.length;
+      const tone =
+        delta === 0
+          ? '#f1f4f8'
+          : `color-mix(in srgb,${color} ${Math.round(delta >= 0.7 ? 86 + 14 * delta : 9 + delta * 51)}%,white)`;
+      return `<td><button class="plain" data-a="${a.id}" data-b="${b.id}" style="background:${tone};color:${delta >= 0.7 ? 'white' : '#13293f'}" data-tip="${desc}" aria-label="${desc}">${cellMode === 'rate' ? Math.round(100 * rate) + '%' : wins + '–' + losses}</button></td>`;
+    });
+    return `<tr><th scope="row">${a.name}</th>${values.join('')}</tr>`;
+  });
+  panel.innerHTML =
+    title +
+    controls +
+    note(
+      `${cellMode === 'rate' ? 'Each cell shows how often the row method beats the column method across selected datasets.' : 'Each cell shows wins and losses for the row method against the column method.'} Ties count for neither side and stay in the denominator. Select a cell for the dataset breakdown.`,
+    ) +
+    legend +
+    table(
+      '<th scope="col" class="corner">Row vs column<br><small>' +
+        down.length +
+        ' × ' +
+        across.length +
+        ' methods</small></th>' +
+        names,
+      cells,
+      'win-grid',
+    ) +
+    note(
+      'Methods are ordered by mean ' +
+        label(key) +
+        ' across datasets. Colour reflects wins minus losses.',
+    );
+  for (const [id, set] of [
+    ['rowGroup', (v) => (rowGroup = v)],
+    ['columnGroup', (v) => (columnGroup = v)],
+    ['cellMode', (v) => (cellMode = v)],
+  ]) {
+    $(id).onchange = (e) => {
+      set(e.target.value);
+      render();
+    };
+  }
+  $('swapAxes').onclick = () => {
+    [rowGroup, columnGroup] = [columnGroup, rowGroup];
+    render();
+  };
+  const grid = panel.querySelector('.win-grid');
+  let column;
+  function highlight(e) {
+    column?.classList.remove('lit');
+    const b = e.target.closest('[data-b]');
+    if (!b) return;
+    column = grid.tHead.rows[0].cells[b.parentElement.cellIndex];
+    column.classList.add('lit');
+  }
+  grid.onpointerover = grid.onfocusin = highlight;
+  grid.onpointerleave = grid.onfocusout = () => column?.classList.remove('lit');
+  grid.onclick = (e) => {
+    const cell = e.target.closest('[data-a]');
+    if (!cell) return;
+    pair = [cell.dataset.a, cell.dataset.b];
+    matrixMode = false;
+    render();
+    panel.scrollIntoView({ block: 'start' });
+  };
+}
+
+function duel(title) {
   if (rows.length < 2) {
-    panel.innerHTML = head('Choose a broader comparison', 'At least two eligible methods are required.');
+    panel.innerHTML =
+      title + head('Choose a broader comparison', 'At least two eligible methods are required.');
     return;
   }
   const absent = pair.filter((id) => !byId(id));
   if (absent.length) {
-    panel.innerHTML = head(
-      'Comparison unavailable',
-      absent.map((id) => data.methods[id].name).join(', ') +
-        ' lack complete measurements for ' +
-        label(key) +
-        '. Choose a different metric to keep your pair.',
-      '<button id="replace">Select an eligible pair</button>',
-    );
+    panel.innerHTML =
+      title +
+      head(
+        'Comparison unavailable',
+        absent.map((id) => data.methods[id].name).join(', ') +
+          ' lack complete measurements for ' +
+          label(key) +
+          '. Choose a different metric to keep your pair.',
+        '<button id="replace">Select an eligible pair</button>',
+      );
     $('replace').onclick = () => {
       pair = [];
       render();
@@ -510,16 +775,12 @@ function duel() {
   const a = byId(pair[0]) || rows[0],
     b = rows.find((r) => r.id === pair[1] && r !== a) || rows.find((r) => r !== a);
   pair = [a.id, b.id];
-  const diff = sets.map((d, i) => a.qualityValues[i] - b.qualityValues[i]);
+  const { diff, wins, losses, ties } = matchup(a, b);
   const max = Math.max(...diff.map(Math.abs)) || 1;
-  const pick = (n, r) =>
-    `<label>Method ${n}<select id="side${n}">${options(cols(), r.id)}</select></label>`;
+  const pick = (n, r) => `<label>Method ${n}<select id="side${n}">${methodOptions(r.id)}</select></label>`;
   panel.innerHTML =
-    head(
-      'Head to head',
-      `Five-fold mean ${label(key)}${key.endsWith('_time') ? ' in seconds' : ''} on each dataset · ${direction()}`,
-    ) +
-    `<div class="inline">${pick(1, a)}<b>vs</b>${pick(2, b)}</div><h3>${noun(diff.filter((x) => x > 0).length, 'win')} for ${a.name} · ${diff.filter((x) => x < 0).length} for ${b.name} · ${noun(diff.filter((x) => x === 0).length, 'tie')}</h3>` +
+    title +
+    `<div class="inline">${pick(1, a)}<b>vs</b>${pick(2, b)}</div><h3>${noun(wins, 'win')} for ${a.name} · ${noun(losses, 'win')} for ${b.name} · ${noun(ties, 'tie')}</h3>` +
     table(
       `<th class="left">Dataset</th><th class="duelist">${a.name}</th><th class="plot optional">← Advantage →</th><th class="duelist">${b.name}</th><th>Abs. gap</th>`,
       sets.map(
@@ -822,20 +1083,96 @@ $('pick').onclick = () => {
     render();
   };
 };
-$('join').onclick = () =>
+
+const docs = repo + '/blob/main/docs/';
+const guide = docs + 'CONTRIBUTING.md';
+$('docs').onclick = () =>
   dialog(
-    'Propose a method or dataset',
-    `<p>Suggest a public resource with a link, or discuss your own work privately. The maintainers run the official evaluations.</p>
-<div class="cards">${['method', 'dataset'].map((kind) => `<div class="card"><h3>Propose a ${kind}</h3><p>${kind === 'method' ? 'Share the paper, code or checkpoint and the task it supports.' : 'Share the source, terms of use and definition of the outcome.'}</p><p>${link(repo + '/issues/new?template=' + kind + '.yml', 'Public proposal')}</p><a href="mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20private%20${kind}">Private enquiry ↗</a></div>`).join('')}</div>
-<p>Keep private code, credentials and borrower records out of issues and email. First agree on access with the maintainers at andreas.goethals@kuleuven.be.</p><h3>Optional checks with Experiment 0</h3><p>Try a Python adapter on synthetic PD or LGD portfolios, or validate a CSV on your own machine. No code or data upload is required.</p>${link(repo + '/blob/main/docs/CONTRIBUTING.md', 'Open the contribution guide')} · ${link(repo + '/blob/main/docs/CONTRIBUTING.md#try-your-adapter-locally', 'Test a method')} · ${link(repo + '/blob/main/docs/CONTRIBUTING.md#check-a-csv-locally', 'Validate a CSV')}`,
+    'Documentation',
+    `<div class="doc-list">${[
+      [repo + '#readme', 'Benchmark overview', 'Installation, experiments and citation'],
+      [guide, 'Contribute', 'Suggest a method or dataset and run the local checks'],
+      [
+        docs + 'CREDITARENA.md',
+        'CreditArena release guide',
+        'Verify results and publish a new benchmark version',
+      ],
+      [docs + 'VSC_RUN.md', 'VSC runbook', 'Prepare, run and recover cluster jobs'],
+      [
+        repo + '/tree/main/notebooks',
+        'Analysis notebooks',
+        'Explore data, reproduce plots and inspect the paper analyses',
+      ],
+      [
+        repo + '/blob/main/output/All_Results.md',
+        'Benchmark results',
+        'Dataset summaries and numerical results',
+      ],
+      [repo + '/blob/main/output/figures/CAPTIONS.md', 'Figure guide', 'Captions and interpretation'],
+      [
+        'https://huggingface.co/datasets/AndreasG2001/CreditArena',
+        'Dataset card',
+        'Fold files, schema and access conditions',
+      ],
+    ]
+      .map(([url, title, description]) => `<div>${link(url, title)}<small>${description}</small></div>`)
+      .join('')}</div>`,
   );
+function contribute(kind) {
+  const isMethod = kind === 'method',
+    email = 'andreas.goethals@kuleuven.be';
+  const taskName = task.toUpperCase();
+  const intro = isMethod
+    ? 'A paper, checkpoint or public implementation is enough. Maintainers handle integration and evaluation.'
+    : 'You can suggest an existing source or a portfolio you manage. Maintainers review access, prepare the data and run the benchmark.';
+  const publicFields = isMethod
+    ? 'Include a public link, the prediction task and why the comparison matters.'
+    : 'Include a public link, the prediction task and how the outcome is defined.';
+  const privateFields = isMethod
+    ? 'Describe the method, runtime needs and publication limits. We can discuss an offline Python adapter.'
+    : 'Describe the portfolio, how the outcome is defined and where evaluation is allowed.';
+  const subject = 'CreditArena · confidential ' + kind + ' enquiry';
+  const content = [
+    'Hello CreditArena team,',
+    '',
+    'I would like to discuss a confidential ' + kind + ' for CreditArena.',
+    '',
+    'Task: ' + taskName + ' (edit for PD, LGD or both)',
+    isMethod ? 'Method and motivation: ' : 'Portfolio and prediction point: ',
+    isMethod ? 'Hardware, offline execution and tuning requirements: ' : 'Outcome and time horizon: ',
+    'Access restrictions: ',
+    'Which fold-level results may be published: ',
+    '',
+    'Could we agree on a suitable review and secure transfer process?',
+    '',
+    'Best regards,',
+  ].join('\r\n');
+  const mail =
+    'mailto:' + email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(content);
+  const check = isMethod ? 'try-your-adapter-locally' : 'check-a-csv-locally';
+  dialog(
+    'Contribute a ' + kind,
+    `<p>${intro} You can contribute to PD, LGD or both.</p>
+ <div class="intake"><article><h3>Public suggestion</h3><p>${publicFields}</p><small>GitHub sign-in required. Anyone can read the issue.</small>
+ ${link(repo + '/issues/new?template=' + kind + '.yml', 'Open ' + kind + ' form')}</article>
+ <article><h3>Confidential enquiry</h3><p>${privateFields}</p><small>Send a general description only. Agree on access first.</small>
+ <a href="${mail}" id="mail">Start email ↗</a></article></div>
+ <p class="safety">Keep borrower records, private links, code, weights and credentials out of issues and email.</p>
+ <details class="draft"><summary>Copy the email template</summary><p>To <b>${email}</b><br>Subject <b>${subject}</b></p><textarea aria-label="Email template" readonly rows="9">${content}</textarea></details>
+ <h3>Try it locally</h3><p>${isMethod ? 'Test your adapter on synthetic portfolios.' : 'Validate a CSV without sharing it or fitting a model.'} These checks are optional.</p>
+ <div class="intake-links">${link(guide + '#' + check, isMethod ? 'Test an adapter' : 'Check a CSV')} ${link(guide + '#propose-a-' + kind, 'Contribution guide')}</div>`,
+  );
+  const field = document.querySelector('.draft textarea');
+  field.onfocus = () => field.select();
+}
+for (const button of $$('[data-contribute]')) button.onclick = () => contribute(button.dataset.contribute);
 $('guide').onclick = () =>
   dialog(
     'How to read CreditArena',
     `<h3>1 · Choose a prediction task</h3><p>PD predicts whether a borrower defaults. LGD estimates the share lost following default. AUC and R² are the primary scores. Arrows mark which direction is better.</p>
 <h3>2 · Choose how to compare</h3><p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
 <p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. A rank or score always uses the complete eligible field, even when you hide model families.</p>
-<h3>3 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. The frontier plots prediction error or rank against time. For AUC and R² it uses one minus the score, so lower and farther left is better. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method. Only methods with complete measurements are compared. Empty timings are unavailable. A zero search time means tuning was skipped.</p>
+<h3>3 · Explore datasets and methods</h3><p>Open Datasets for portfolio summaries or Score matrix to compare methods on individual datasets. Under Head to head, choose Win/loss matrix to compare every pair. A method wins a dataset only if its five-fold mean is strictly better. Ties count for neither method.</p><h3>4 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. The frontier plots prediction error or rank against time. For AUC and R² it uses one minus the score, so lower and farther left is better. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method. Only methods with complete measurements are compared. Empty timings are unavailable. A zero search time means tuning was skipped.</p>
 <p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
   );
 $('close').onclick = () => $('modal').close();
@@ -873,7 +1210,7 @@ panel.onclick = (e) => {
     familyTest = d.test === 'family';
     render();
   } else if (d.dataset) {
-    if (view === 'pair') {
+    if (view === 'pair' || view === 'datasets') {
       $('family').value = '';
       $('agg').value = 'mean';
       $('scale').value = 'raw';
@@ -927,7 +1264,10 @@ async function selectVersion(version) {
 }
 async function start() {
   release = await read('release.json');
-  rates = await read('inference-v1.json').catch(() => null);
+  [rates, profiles.v1] = await Promise.all([
+    read('inference-v1.json').catch(() => null),
+    read('datasets-v1.json').catch(() => null),
+  ]);
   const versions = Object.keys(release.versions || { [release.version]: release.revision }).reverse();
   if (versions.length > 1) {
     $('tag').innerHTML =

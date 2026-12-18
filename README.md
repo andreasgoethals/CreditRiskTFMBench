@@ -25,11 +25,11 @@ Each method is evaluated on the same held-out observations within a dataset and 
 
 **[Open the live benchmark](https://huggingface.co/spaces/AndreasG2001/CreditArena)** · [Download fold measures](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) · [Release guide](docs/CREDITARENA.md)
 
-Choose PD or LGD, then compare scores or ranks in a table or bar chart. Select a method to inspect its five folds. The efficiency frontier shows how performance changes with the time budget. Choose **Notebook · four panels** to compare total compute and inference with linked close-ups.
+Choose PD or LGD, then compare scores or ranks in a table or bar chart. Select a method to inspect its five folds. **Score matrix** compares results across datasets. **Datasets** shows the processed public dataset profiles and the leading methods. In **Head to head**, select a metric and switch to the win/loss matrix to compare all methods or two families. The efficiency frontier shows how performance changes with the time budget. Choose **Notebook · four panels** to compare total compute and inference with linked close-ups.
 
 The Space uses Experiment 1 only. Each public row summarizes one test fold. The underlying portfolios, targets and individual predictions stay private.
 
-[![Propose a method](https://img.shields.io/badge/Propose_a_method-1769AA?style=for-the-badge)](docs/CONTRIBUTING.md#propose-a-method) [![Propose a dataset](https://img.shields.io/badge/Propose_a_dataset-BD5100?style=for-the-badge)](docs/CONTRIBUTING.md#propose-a-dataset)
+[![Contribute a method](https://img.shields.io/badge/Contribute_a_method-1769AA?style=for-the-badge)](docs/CONTRIBUTING.md#propose-a-method) [![Contribute a dataset](https://img.shields.io/badge/Contribute_a_dataset-BD5100?style=for-the-badge)](docs/CONTRIBUTING.md#propose-a-dataset)
 
 Suggest a public resource or discuss a confidential contribution privately. The [contribution guide](docs/CONTRIBUTING.md) explains both routes. A reference is enough to propose a method. We handle integration and official evaluation. For a dataset, you can [check a CSV locally](docs/CONTRIBUTING.md#check-a-csv-locally) without uploading records or training a model.
 

@@ -24,6 +24,7 @@ ASSETS = (
     "stats.js",
     "frontier.js",
     "inference-v1.json",
+    "datasets-v1.json",
     "brand.svg",
     "cover.svg",
 )
