@@ -1,10 +1,10 @@
 # Running CreditRiskTFMBench on VSC
 
-Experiment 1 uses wICE, with all timed GPU comparisons on H100. Experiments 2 and 3 use Mindwell B200 GPUs for foundation models and CPUs for the regression and CatBoost baselines. The DATA checkout supplies the experiment code. Each job runs that code in a versioned Apptainer image and writes its numerical results to persistent storage. Use `main` on the workstation, GitHub and the cluster. Before updating the checkout with `git pull --ff-only`, check that it is clean and that running, queued or recoverable jobs have finished using the old source and plans. [Project instructions](AGENTS.md) · [Research repository template](https://github.com/andreasgoethals/0.-Template/blob/5bfd08215091b1e03f6c78a8ddfbbb1390afd9bd/docs/TEMPLATE.md)
+Experiment 1 uses wICE, with all timed GPU comparisons on H100. Experiments 2 and 3 use Mindwell B200 GPUs for foundation models and CPUs for the regression and CatBoost baselines. The DATA checkout supplies the experiment code. Each job runs that code in a versioned Apptainer image and writes its numerical results to persistent storage. Use `main` on the workstation, GitHub and the cluster. Before updating the checkout with `git pull --ff-only`, check that it is clean and that running, queued or recoverable jobs have finished using the old source and plans. [Project instructions](../AGENTS.md) · [Research repository template](https://github.com/andreasgoethals/0.-Template/blob/5bfd08215091b1e03f6c78a8ddfbbb1390afd9bd/docs/TEMPLATE.md)
 
 ## Access and storage
 
-On Windows, renew the VSC SSH certificate in PowerShell with `step ssh login --context VSC` and approve KU Leuven Authenticator. Automated tools inspect the certificate's validity and reuse the native Windows SSH agent. Run a bounded batch-mode probe with `ssh.exe -F none -T`, strict host-key checking, and an LF-delimited script on stdin. Verify both output streams and deliberate exit status 7. On gateways that drop stderr, use remote Python to run Bash, capture stdout, stderr and status as JSON, and verify that the reported status matches SSH. Use the same strict route with `scp.exe` and verify file transfers by SHA-256. [Probe and diagnostics](https://github.com/andreasgoethals/0.-Template/blob/5bfd08215091b1e03f6c78a8ddfbbb1390afd9bd/docs/TEMPLATE.md#vsc-access-windows-and-agents)
+On Windows, renew the VSC SSH certificate in PowerShell with `step ssh login --context VSC` and approve KU Leuven Authenticator. Automated tools inspect the certificate's validity and reuse the native Windows SSH agent. Run a bounded batch-mode probe with `ssh.exe -F none -T`, strict host-key checking, and an LF-delimited script on stdin. Verify both output streams and deliberate exit status 7. On gateways that drop stderr, use remote Python to run Bash, capture stdout, stderr and status as JSON, and verify that the reported status matches SSH. Use the same strict route with batch `sftp.exe` or `scp.exe` and verify file transfers by SHA-256. [Probe and diagnostics](https://github.com/andreasgoethals/0.-Template/blob/5bfd08215091b1e03f6c78a8ddfbbb1390afd9bd/docs/TEMPLATE.md#vsc-access-windows-and-agents)
 
 | Storage | What belongs there |
 |---|---|
@@ -24,21 +24,24 @@ Run the following commands from the DATA checkout. The leading profile selects t
 
 | Use | Profile for `bash scripts/vsc.sh` | Runtime specification | Default worker directory on PROJECT with v1 installed |
 |---|---|---|---|
-| Historical paper deployment | No profile argument | [Paper lock](config/vsc/runtime.json) · [Installed packages](config/vsc/requirements.txt) | `results/` |
-| Experiment 0 preflight and earlier revision methods | `--revision` | [Preflight runtime](config/vsc/revision-runtime.json) | `workers/preflight/output/` or `workers/revision/output/` |
-| New Experiment 1 foundation models | `--tfm-revision` | [TFM runtime](config/vsc/tfm-runtime.json) · [Installed packages](config/vsc/tfm-requirements.txt) | `workers/tfm/output/` |
-| Versioned Experiment 1 additions | `--versioned-tfm` | [Checkpoints and runtime](config/vsc/curve-runtime.json) · [PD and LGD methods](config/experiment1/versioned_methods.yaml) | `workers/versioned/output/` |
-| Timing reruns of earlier foundation models and baselines | `--timing` | [Timing image specification](config/vsc/revision-runtime.json) | `workers/timing/output/` |
+| CreditArena validation and new Experiment 1 runs | `--creditarena` | [Current runtime](../config/vsc/creditarena-runtime.json) | `workers/preflight/output/` or `workers/creditarena/output/` |
+| Historical paper deployment | No profile argument | [Paper lock](../config/vsc/runtime.json) · [Installed packages](../config/vsc/requirements.txt) | `results/` |
+| Earlier revision methods | `--revision` | [Preflight runtime](../config/vsc/revision-runtime.json) | `workers/preflight/output/` or `workers/revision/output/` |
+| New Experiment 1 foundation models | `--tfm-revision` | [TFM runtime](../config/vsc/tfm-runtime.json) · [Installed packages](../config/vsc/tfm-requirements.txt) | `workers/tfm/output/` |
+| Versioned Experiment 1 additions | `--versioned-tfm` | [Checkpoints and runtime](../config/vsc/curve-runtime.json) · [PD and LGD methods](../config/experiment1/versioned_methods.yaml) | `workers/versioned/output/` |
+| Timing reruns of earlier foundation models and baselines | `--timing` | [Timing image specification](../config/vsc/revision-runtime.json) | `workers/timing/output/` |
+
+For new runs use `--creditarena`. It selects the image built from the curve runtime with only TALENT replaced at the revision in `pyproject.toml`. Historical profiles remain available for reproducing earlier runs. For a new TALENT pin, submit [the image builder](../scripts/build_curve_runtime.sh) in a wICE CPU allocation with the base image path, its SHA-256, the commit and a fresh destination in the same PROJECT runtime directory. Verify the receipt and run Experiment 0 before changing the current lock.
 
 The locks identify the deployed images and their hashes. Model access and checkpoints must be in place before offline compute jobs start. Keep weights and dependencies tied to the intended runtime. The `local` and `hpc` package extras describe installations, while the lock files record what ran. Historical installations that use `scripts/run_all_experiments.sh` or a writable environment have their own paths and runtime requirements.
 
 ### Validate the environment
 
 ```bash
-bash scripts/vsc.sh --revision experiment Experiment0 --method LogReg --task pd --no-submit
+bash scripts/vsc.sh --creditarena experiment Experiment0 --method LogReg --task pd --no-submit
 ```
 
-Select one registered method with `--method`. The [Experiment 0 preflight](config/experiment0/preflight.yaml) uses GMSC for PD and LendingClub LGD for regression. Omit `--task` to check the selected method on both supported tasks, or specify `pd` or `lgd`. Only the requested prepared datasets are needed. The check uses up to 256 rows before splitting, two folds, two Optuna trials for tunable methods and two epochs where applicable. These results remain separate from the historical pilot and the official benchmark.
+Select one registered method with `--method`. The [Experiment 0 preflight](../config/experiment0/preflight.yaml) uses GMSC for PD and LendingClub LGD for regression. Omit `--task` to check the selected method on both supported tasks, or specify `pd` or `lgd`. Only the requested prepared datasets are needed. The check uses up to 256 rows before splitting, two folds, two Optuna trials for tunable methods and two epochs where applicable. Use a fresh worker destination for a new check. These scores stay outside the benchmark.
 
 Review the plan before switching to `--submit`. Check prediction shapes, publication receipts, timing and memory requirements. A larger public test may be needed for resource estimates. Authors of external methods can first run the [synthetic local checks](CONTRIBUTING.md#try-your-adapter-locally).
 
@@ -48,13 +51,13 @@ Review the plan before switching to `--submit`. Check prediction shapes, publica
 bash scripts/vsc.sh --tfm-revision experiment Experiment1 --no-submit
 ```
 
-Preview the generated scripts and the dataset, method and HPO entries in each plan. Compare with the existing queue and result files. Once the selection is final, repeat the command with `--submit`. Filters such as `--task pd --dataset 0008.german --method tabpfn_v3_5` narrow the run. The host submits jobs to wICE and records their IDs. Experiments 2 and 3 have a separate train-only launcher. [Selected methods](config/experiment1/methods.yaml) · [Notebook analysis](#reproduce-the-notebook-analyses)
+Preview the generated scripts and the dataset, method and HPO entries in each plan. Compare with the existing queue and result files. Once the selection is final, repeat the command with `--submit`. Filters such as `--task pd --dataset 0008.german --method tabpfn_v3_5` narrow the run. The host submits jobs to wICE and records their IDs. Experiments 2 and 3 have a separate train-only launcher. [Selected methods](../config/experiment1/methods.yaml) · [Notebook analysis](#reproduce-the-notebook-analyses)
 
 Use `bash scripts/vsc.sh --versioned-tfm experiment Experiment1 --no-submit` for the versioned roster. This profile uses the locked checkpoints for Seldon, Kumo Tabular Medium and Small, and TabPFN-3.5-Fast. Kumo Medium and Small use eight ensemble members each. The method IDs keep their results distinct from Kumo Tabular Large and standard TabPFN-3.5. To gate a full sweep on a short H100 preflight, pass its job ID with `--after`.
 
 ## Timing the paper methods
 
-Use `bash scripts/vsc.sh --timing experiment Experiment1 --no-submit` to preview the [cost comparison](config/experiment1/timing_methods.yaml). The profile uses the revision image and writes to the timing worker directory on PROJECT. The comparison uses the original task rosters, folds and trial budgets. New plans use one result per method and dataset. The frozen November timing plans still publish both historical variants for CatBoost and logistic regression. Linear regression and the frozen predictors have no search stage. The current Experiment 1 planner pins GPU tasks to H100 and keeps CPU reference methods on CPU. For frozen legacy planners, disable GPU spreading and pooling explicitly before submission.
+Use `bash scripts/vsc.sh --timing experiment Experiment1 --no-submit` to preview the [cost comparison](../config/experiment1/timing_methods.yaml). The profile uses the revision image and writes to the timing worker directory on PROJECT. The comparison uses the original task rosters, folds and trial budgets. New plans use one result per method and dataset. The frozen November timing plans still publish both historical variants for CatBoost and logistic regression. Linear regression and the frozen predictors have no search stage. The current Experiment 1 planner pins GPU tasks to H100 and keeps CPU reference methods on CPU. For frozen legacy planners, disable GPU spreading and pooling explicitly before submission.
 
 Result files use TALENT's `fit_time`, `predict_time` and `hpo_time`, all in seconds. A fit may include model setup and context preparation. Leave unavailable times empty.
 Current runtimes also record `validation_predict_time` for validation performed outside the search. Comparisons with earlier native timing records use the common measured phases. A complete four-phase total requires a validation measurement or an explicit zero for a skipped validation prediction.
@@ -65,14 +68,14 @@ The Experiment 1 XGBoost search bounds `min_child_weight` to `[0.01, 10]` to avo
 
 The workstation and wICE PROJECT use the same relative layout. The private Experiment 1 inventory at `output/experiment1/releases/v1.json` identifies each dataset, method, measured timing status, relative path and both SHA-256 checksums. The path is relative to `output/experiment1/results/`. Each directory contains `metrics.json` and `predictions.npz` for all five folds. Keep both files together in private storage. Never upload this tree to GitHub or Hugging Face.
 
-For a new workstation, transfer the inventory and the pairs it references, preserving their paths. Check the inventory digest against the source separately. Run these commands from the repository root with the workstation environment active.
+For a new workstation, use the [verified release downloader](CREDITARENA.md#download-a-private-release). Run these commands from the repository root with the workstation environment active.
 
 ```powershell
 python -m src.utils.releases output --version v1
 python -m src.utils.run_notebooks --python (Get-Command python).Source
 ```
 
-The paper release contains 644 PD and 280 LGD pairs. Its 399 evaluations without reliable timing retain empty fields. The notebooks verify the release before regenerating the fold and method tables in `output/experiment1/summaries/v1/`. The paper pilot reads `archive/results/experiment0/`. It predates the addition of TabPFN-3.5 to its configuration. Its 21 absent entries and seven metric flags belong to that pilot. Keep the train-only measurements for Experiments 2 and 3 in their own result directories and their row plans in `output/experiment2/manifests/context/` and `output/experiment3/manifests/prevalence/`.
+The paper release contains 644 PD and 280 LGD pairs. Its 399 evaluations without reliable timing retain empty fields. The notebooks verify the release before regenerating the fold and method tables in `output/experiment1/summaries/v1/`. Keep the train-only measurements for Experiments 2 and 3 in their own result directories and their row plans in `output/experiment2/manifests/context/` and `output/experiment3/manifests/prevalence/`.
 
 The default run executes 12 general and four paper notebooks. The optional `paper/Benchmark_diagnostics` also requires the paired predictions described in that notebook. `general/Individual_Method_Runner` fits an example model. Select either by name with `python -m src.utils.run_notebooks NAME --no-md --no-captions`. Use `--update-notebooks` to refresh tracked notebooks. Inspect outputs for private paths and identifiers before committing. Without that flag executed copies go to `output/notebooks/<group>/`.
 
@@ -132,7 +135,7 @@ For LimiX-2 recovery on H100, a plan using `limix_v2_1016` can set `inference_ba
 
 ## Train-only curves on B200 and CPU workers
 
-Prepare the processed datasets, then use `creditrisktfmbench context-plan` and `creditrisktfmbench prevalence-plan` to write the row plans. The default destination follows `TABPFN_RESULTS_ROOT`. CatBoost and logistic or linear regression are fixed baselines. Use `creditrisktfmbench curve-selection` to compare the Experiment 1 ranking with the confirmed slots in the [methods configuration](config/experiment2/methods.yaml). Each track uses the three TFMs with the lowest mean dataset rank, with median rank breaking ties. The current PD selection is Causilo 1.5, Seldon and TabPFN-3.5. LGD uses Causilo 1.5, Kumo Tabular Large and Seldon. Experiment 3 inherits the PD selection. Earlier LGD runs for TabPFN-3.5 remain separate from this comparison. Run `creditrisktfmbench experiment Experiment2 --no-submit` and the corresponding Experiment 3 command to freeze each workload. Before the model selection, previews show the total planned fits; a method filter such as `--method tabpfn_v3_5` can freeze an individual confirmed method.
+Prepare the processed datasets, then use `creditrisktfmbench context-plan` and `creditrisktfmbench prevalence-plan` to write the row plans. The default destination follows `TABPFN_RESULTS_ROOT`. CatBoost and logistic or linear regression are fixed baselines. Use `creditrisktfmbench curve-selection` to compare the Experiment 1 ranking with the confirmed slots in the [methods configuration](../config/experiment2/methods.yaml). Each track uses the three TFMs with the lowest mean dataset rank, with median rank breaking ties. The current PD selection is Causilo 1.5, Seldon and TabPFN-3.5. LGD uses Causilo 1.5, Kumo Tabular Large and Seldon. Experiment 3 inherits the PD selection. Earlier LGD runs for TabPFN-3.5 remain separate from this comparison. Run `creditrisktfmbench experiment Experiment2 --no-submit` and the corresponding Experiment 3 command to freeze each workload. Before the model selection, previews show the total planned fits; a method filter such as `--method tabpfn_v3_5` can freeze an individual confirmed method.
 
 Both experiments run on Mindwell. CatBoost and the regression baselines use the Granite Rapids CPU partition (`batch_graniterapids`). Foundation models use `gpu_b200`. Both partitions read the same row plans, processed arrays and image from GPFS. Build the versioned SIF in a CPU allocation with `scripts/build_curve_runtime.sh BASE_IMAGE BASE_SHA256 TALENT_COMMIT OUTPUT_IMAGE`. In a transfer allocation, run `scripts/stage_curve_inputs.sh LUSTRE_PROJECT GPFS_PROJECT OUTPUT_ROOT IMAGE HF_HOME config/vsc/curve-runtime.json` to stage the selected methods’ inputs and verify them against the Lustre source.
 

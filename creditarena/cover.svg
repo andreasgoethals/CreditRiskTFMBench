@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300">
+<title>CreditArena · Credit risk benchmarks</title>
+<defs><linearGradient id="wave"><stop stop-color="#1552bd"/><stop offset=".34" stop-color="#42caff"/><stop offset=".64" stop-color="#86daff"/><stop offset=".8" stop-color="#ffd993"/><stop offset="1" stop-color="#ff7628"/></linearGradient>
+<radialGradient id="sky" cx="70%" cy="80%" r="66%"><stop stop-color="#133d77"/><stop offset="1" stop-color="#081833"/></radialGradient>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#77c4fe" opacity=".23"/></pattern></defs>
+<rect width="1200" height="300" fill="url(#sky)"/><rect x="540" width="660" height="300" fill="url(#grid)"/>
+<g fill="none" stroke="url(#wave)" stroke-width="1.5"><path opacity="1.00" d="M500 320 C 660 320,810 50,960 147 S 1150 203,1250 -52" />
+<path opacity="0.98" d="M500 322 C 660 309,810 62,960 152 S 1150 191,1250 -40" />
+<path opacity="0.96" d="M500 324 C 660 298,810 74,960 157 S 1150 179,1250 -28" />
+<path opacity="0.94" d="M500 326 C 660 287,810 86,960 162 S 1150 167,1250 -16" />
+<path opacity="0.92" d="M500 328 C 660 276,810 98,960 167 S 1150 155,1250 -4" />
+<path opacity="0.90" d="M500 330 C 660 265,810 110,960 172 S 1150 143,1250 8" />
+<path opacity="0.87" d="M500 332 C 660 254,810 122,960 177 S 1150 131,1250 20" />
+<path opacity="0.85" d="M500 334 C 660 243,810 134,960 182 S 1150 119,1250 32" />
+<path opacity="0.83" d="M500 336 C 660 232,810 146,960 187 S 1150 107,1250 44" />
+<path opacity="0.81" d="M500 338 C 660 221,810 158,960 192 S 1150 95,1250 56" />
+<path opacity="0.79" d="M500 340 C 660 210,810 170,960 197 S 1150 83,1250 68" />
+<path opacity="0.77" d="M500 342 C 660 199,810 182,960 202 S 1150 71,1250 80" />
+<path opacity="0.75" d="M500 344 C 660 188,810 194,960 207 S 1150 59,1250 92" />
+<path opacity="0.73" d="M500 346 C 660 177,810 206,960 212 S 1150 47,1250 104" />
+<path opacity="0.71" d="M500 348 C 660 166,810 218,960 217 S 1150 35,1250 116" />
+<path opacity="0.69" d="M500 350 C 660 155,810 230,960 222 S 1150 23,1250 128" />
+<path opacity="0.66" d="M500 352 C 660 144,810 242,960 227 S 1150 11,1250 140" />
+<path opacity="0.64" d="M500 354 C 660 133,810 254,960 232 S 1150 -1,1250 152" />
+<path opacity="0.62" d="M500 356 C 660 122,810 266,960 237 S 1150 -13,1250 164" />
+<path opacity="0.60" d="M500 358 C 660 111,810 278,960 242 S 1150 -25,1250 176" />
+<path opacity="0.58" d="M500 360 C 660 100,810 290,960 247 S 1150 -37,1250 188" />
+<path opacity="0.56" d="M500 362 C 660 89,810 302,960 252 S 1150 -49,1250 200" />
+<path opacity="0.54" d="M500 364 C 660 78,810 314,960 257 S 1150 -61,1250 212" />
+<path opacity="0.52" d="M500 366 C 660 67,810 326,960 262 S 1150 -73,1250 224" />
+<path opacity="0.50" d="M500 368 C 660 56,810 338,960 267 S 1150 -85,1250 236" />
+<path opacity="0.47" d="M500 370 C 660 45,810 350,960 272 S 1150 -97,1250 248" />
+<path opacity="0.45" d="M500 372 C 660 34,810 362,960 277 S 1150 -109,1250 260" />
+<path opacity="0.43" d="M500 374 C 660 23,810 374,960 282 S 1150 -121,1250 272" />
+<path opacity="0.41" d="M500 376 C 660 12,810 386,960 287 S 1150 -133,1250 284" />
+<path opacity="0.39" d="M500 378 C 660 1,810 398,960 292 S 1150 -145,1250 296" />
+<path opacity="0.37" d="M500 380 C 660 -10,810 410,960 297 S 1150 -157,1250 308" />
+<path opacity="0.35" d="M500 382 C 660 -21,810 422,960 302 S 1150 -169,1250 320" />
+<path opacity="0.33" d="M500 384 C 660 -32,810 434,960 307 S 1150 -181,1250 332" />
+<path opacity="0.31" d="M500 386 C 660 -43,810 446,960 312 S 1150 -193,1250 344" /></g>
+<g transform="translate(55 90) scale(1.7)"><g transform="skewX(-12) translate(9 0)"><path fill="#4099FA" d="M1 43V31L13 19V43Z"/><path fill="#1561dc" d="M16 43V20L28 8V43Z"/><path fill="#ff803d" d="M31 43V9L43 21V43Z"/></g></g>
+<g font-family="Arial, Helvetica, sans-serif"><text x="155" y="157" fill="white" letter-spacing="-3.3" font-weight="700" font-size="75">Credit<tspan fill="#80c7ff">Arena</tspan></text>
+<text x="65" y="217" fill="#bedaef" font-size="24">A benchmark for credit risk prediction</text></g></svg>

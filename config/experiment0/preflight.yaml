@@ -1,4 +1,11 @@
-# Maintainer checks use prepared public datasets, independent of the historical pilot.
+# Inherit the Experiment 1 roster, seed and preprocessing. Limit the work per check.
 datasets:
   pd: 0001.gmsc
   lgd: 0007.lgd_lendingclub
+split:
+  row_limit: 256
+  cv_splits: 2
+training:
+  max_epochs: 2
+  early_stopping_patience: 2
+  n_trials: 2

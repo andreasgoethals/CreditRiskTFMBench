@@ -1,0 +1,104 @@
+"""Exercise the public boundary without borrower data or a Hub account."""
+
+import hashlib
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from src.utils import arena
+
+
+def test_summary_whitelist_and_missing_times():
+    private = {
+        "ObservedMean": 0.125,
+        "PredictedMean": 0.25,
+        "CalibrationBias": -0.125,
+        "R2": 0.4,
+        "private": "do not export",
+    }
+    row = arena.measures("lgd", {"metrics": private, "fit_time": 99}, False)
+    assert row[0] == 0.4 and row[-5] == -0.125
+    assert row[-4:] == [None] * 4
+    assert 0.125 not in row and 0.25 not in row
+    with pytest.raises(ValueError):
+        arena.measures("lgd", {"metrics": {**private, "R2": "0.5"}}, False)
+
+
+def test_native_timing_distinguishes_skipped_search():
+    fold = {
+        "metrics": {"AUC": 0.8, "CalibrationBias": 0},
+        "used_hpo": False,
+        "hpo_time": None,
+        "measurements": {"seeds": [{"fit_seconds": 2, "predict_seconds": 1}]},
+    }
+    assert arena.measures("pd", fold, True)[-4:] == [2, 1, 0, 3]
+    assert arena.measures("pd", {**fold, "used_hpo": True}, True)[-4:] == [2, 1, None, None]
+    assert arena.measures("pd", {**fold, "used_hpo": True, "hpo_time": 4}, True)[-1] == 7
+
+
+def test_private_release_roundtrip(tmp_path, monkeypatch):
+    pairs = {}
+    for task, ds in (("pd", "german"), ("lgd", "proplgd1")):
+        path = tmp_path / task / ds / "catboost" / "v2" / "metrics.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "private": "PRIVATE-ID",
+                    "folds": {
+                        str(fold): {
+                            "metrics": {
+                                "CalibrationBias": -0.02,
+                                arena.SCORES[task][0]: 0.6,
+                                "PredictedMean": 0.123456,
+                            },
+                            "predictions": [0.345678],
+                        }
+                        for fold in range(1, 6)
+                    },
+                }
+            )
+        )
+        pairs[task, "PRIVATE-ID", "catboost"] = SimpleNamespace(
+            metrics=path, timed=False, metrics_sha256=hashlib.sha256(path.read_bytes()).hexdigest()
+        )
+    monkeypatch.setattr(arena, "verify_release", lambda base, version: 2)
+    monkeypatch.setattr(arena, "release", lambda base, version: pairs)
+    files = arena.export(tmp_path, "v2")
+    space = arena.build(files, "v2", "preview")
+    for folder in (files, space):
+        assert not any(name.endswith(".npz") for name in folder)
+        assert not any(
+            b"PRIVATE-ID" in v or b"0.123456" in v or b"0.345678" in v for v in folder.values()
+        )
+    assert len(json.loads(space["v2/lgd.json"])["folds"]["proplgd1"]["catboost"]) == 5
+    with pytest.raises(ValueError, match="Incomplete v1"):
+        arena.export(tmp_path, "v1")
+    files["pd/german/catboost/folds.csv"] += b"bad record"
+    with pytest.raises(ValueError, match="Invalid record"):
+        arena.bundle(files, "v2")
+
+
+def test_hub_pin_requires_exact_files():
+    files = {"one": b"approved"}
+    info = SimpleNamespace(
+        siblings=[SimpleNamespace(rfilename="one", lfs=None, blob_id=arena.git_id(b"approved"))]
+    )
+    assert arena.matches(info, files)
+    assert not arena.matches(info, {"one": b"change"})
+    assert not arena.matches(info, {**files, "extra": b"extra"})
+    api = SimpleNamespace(
+        list_repo_refs=lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1")]),
+        repo_info=lambda *a, **k: info,
+    )
+    with pytest.raises(ValueError, match="already exists"):
+        arena.publish(api, "dataset", {"one": b"change"}, "v1")
+
+
+def test_arena_runtime_matches_workstation():
+    lock = json.loads(Path("config/vsc/creditarena-runtime.json").read_bytes())
+    assert "TALENT@" + lock["talent_commit"] in Path("pyproject.toml").read_text()
+    assert lock["talent_commit"][:10] in lock["image"]
+    assert len(lock["sha256"]) == 64

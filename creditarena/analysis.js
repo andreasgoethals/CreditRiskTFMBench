@@ -1,0 +1,101 @@
+// Pure calculations, independent of the visible table order and family filter.
+export const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+export function quantile(a, p) {
+  const b = a.slice().sort((x, y) => x - y),
+    at = p * (b.length - 1),
+    i = Math.floor(at);
+  return b[i] + (at - i) * ((b[i + 1] ?? b[i]) - b[i]);
+}
+export const median = (a) => quantile(a, 0.5);
+export const loss = (key) =>
+  [
+    'LogLoss',
+    'Brier',
+    'ECE',
+    'Expected_Loss_Normalized',
+    'MSE',
+    'RMSE',
+    'MAE',
+    'MedAE',
+    'MaxError',
+    'MAPE',
+  ].includes(key) || key.endsWith('_time');
+export const quality = (key, x) => (key === 'CalibrationBias' ? -Math.abs(x) : loss(key) ? -x : x);
+export function ranks(a) {
+  return a.map((x) => 1 + a.filter((t) => t > x).length + (a.filter((t) => t === x).length - 1) / 2);
+}
+export function analyze(data, sets, key, agg, norm) {
+  const ids = Object.keys(data.methods),
+    j = data.keys.indexOf(key),
+    rank = agg.endsWith('Rank'),
+    summarize = agg.startsWith('median') ? median : mean;
+  const byDataset = sets.map((d) => ids.map((id) => data.folds[d][id].map((row) => row[j])));
+  const valid = ids.map((_, i) => i).filter((i) => byDataset.every((row) => row[i].every(Number.isFinite)));
+  if (!valid.length) return [];
+  const wins = ids.map(() => 0);
+  const panels = byDataset.map((row) => {
+    const values = valid.map((i) => mean(row[i])),
+      q = values.map((x) => quality(key, x)),
+      r = ranks(q);
+    const worst = Math.min(...q),
+      span = Math.max(...q) - worst;
+    for (let f = 0; f < 5; f++) {
+      const scores = valid.map((i) => quality(key, row[i][f])),
+        best = Math.max(...scores);
+      const winners = valid.filter((i, k) => scores[k] === best);
+      winners.forEach((i) => (wins[i] += 1 / winners.length));
+    }
+    return { values, q, r, scaled: q.map((x) => (span ? (x - worst) / span : null)) };
+  });
+  return valid
+    .map((i, k) => {
+      const id = ids[i],
+        raw = panels.map((p) => p.values[k]),
+        qualityValues = panels.map((p) => p.q[k]),
+        r = panels.map((p) => p.r[k]);
+      const values = rank ? r : norm ? panels.map((p) => p.scaled[k]) : raw;
+      const usable = values.filter(Number.isFinite);
+      if (!usable.length) return null;
+      const value = summarize(usable);
+      return {
+        id,
+        ...data.methods[id],
+        value,
+        raw,
+        values,
+        r,
+        qualityValues,
+        score: rank ? -value : norm ? value : quality(key, value),
+        avgRank: mean(r),
+        wins: wins[i] / (5 * sets.length),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score || a.avgRank - b.avgRank || a.name.localeCompare(b.name));
+}
+export function times(data, sets, id, key, agg) {
+  const j = data.keys.indexOf(key);
+  const rows = sets.map((d) => data.folds[d][id].map((row) => row[j]));
+  if (!rows.flat().every(Number.isFinite)) return null;
+  return (agg.startsWith('median') ? median : mean)(rows.map(mean));
+}
+export function frontier(rows) {
+  return rows
+    .filter(
+      (a) =>
+        !rows.some((b) => b.cost <= a.cost && b.score >= a.score && (b.cost < a.cost || b.score > a.score)),
+    )
+    .sort((a, b) => a.cost - b.cost);
+}
+export function champions(rows, task) {
+  const baseline = task === 'pd' ? 'logistic-regression' : 'linear-regression';
+  const choices = ['TFM', 'Gradient boosting', 'Deep tabular'].map(
+    (f) =>
+      rows
+        .filter((r) => r.family === f)
+        .sort(
+          (a, b) => a.avgRank - b.avgRank || median(a.r) - median(b.r) || a.name.localeCompare(b.name),
+        )[0],
+  );
+  return [...choices, rows.find((r) => r.id === baseline)].filter(Boolean);
+}

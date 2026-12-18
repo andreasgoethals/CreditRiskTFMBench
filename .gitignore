@@ -3,7 +3,10 @@
 !/data/.gitkeep
 /src/data/dataset_preprocessing.py
 /src/data/dataset_registry.py
-/docs/
+/docs/*
+!/docs/VSC_RUN.md
+!/docs/CREDITARENA.md
+!/docs/CONTRIBUTING.md
 
 # Generated experiments, notebook analysis and deployment artifacts
 /output/*

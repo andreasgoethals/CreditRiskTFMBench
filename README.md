@@ -21,11 +21,17 @@ Each method is evaluated on the same held-out observations within a dataset and 
 
 ## CreditArena
 
-[![Propose a method](https://img.shields.io/badge/Propose_a_method-1769AA?style=for-the-badge)](CONTRIBUTING.md#propose-a-method) [![Propose a dataset](https://img.shields.io/badge/Propose_a_dataset-BD5100?style=for-the-badge)](CONTRIBUTING.md#propose-a-dataset)
+[![CreditArena](creditarena/cover.svg)](https://huggingface.co/spaces/AndreasG2001/CreditArena)
 
-Suggest a public resource or discuss a confidential contribution privately. The [contribution guide](CONTRIBUTING.md) explains both routes. A reference is enough to propose a method. We handle integration and official evaluation.
+**[Open the live benchmark](https://huggingface.co/spaces/AndreasG2001/CreditArena)** · [Download fold measures](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) · [Release guide](docs/CREDITARENA.md)
 
-To test your own Python adapter, run the [example](examples/creditarena/method.py) on two synthetic portfolios. Replace `both` with `pd` or `lgd` for a single task. The checker needs only NumPy, pandas and scikit-learn.
+Choose PD or LGD to compare methods, inspect a dataset or explore the trade-off between prediction quality and computation time. The Space uses Experiment 1 only. Each public row summarizes one test fold. The underlying portfolios, targets and individual predictions stay private.
+
+[![Propose a method](https://img.shields.io/badge/Propose_a_method-1769AA?style=for-the-badge)](docs/CONTRIBUTING.md#propose-a-method) [![Propose a dataset](https://img.shields.io/badge/Propose_a_dataset-BD5100?style=for-the-badge)](docs/CONTRIBUTING.md#propose-a-dataset)
+
+Suggest a public resource or discuss a confidential contribution privately. The [contribution guide](docs/CONTRIBUTING.md) explains both routes. A reference is enough to propose a method. We handle integration and official evaluation.
+
+To test your own Python adapter, run the [example](examples/creditarena/method.py) on two synthetic portfolios. Replace `both` with `pd` or `lgd` for a single task. The checker needs NumPy, pandas, scikit-learn and PyYAML.
 
 ```bash
 python -m src.utils.check_method examples/creditarena/method.py --task both
@@ -42,7 +48,7 @@ The executed notebooks include their tables and figures. You can read them on Gi
 | **2.** How much do additional labeled observations help? | [50–24,000 training rows](notebooks/general/Experiment2.1-PD.ipynb) | [50–3,600 training rows](notebooks/general/Experiment2.2-LGD.ipynb) |
 | **3.** How does discrimination change as defaults become rarer? | [0.25%–15% target default rates](notebooks/general/Experiment3.ipynb) | — |
 
-The four standard [paper notebooks](notebooks/paper/) generate 58 PDF panels for 13 manuscript figures and 34 supplementary figures. The [figure index](output/figures/CAPTIONS.md#paper-figures) groups the panels in reading order. Their inline captions and LaTeX snippets share [one source](src/utils/paper_figures.py). The [general captions](output/figures/CAPTIONS.md) describe each exploratory plot separately. The [pilot](notebooks/general/Experiment0.ipynb) records an earlier single-split experiment. Its coverage and diagnostic warnings are separate from the five-fold benchmark.
+The four standard [paper notebooks](notebooks/paper/) generate 58 PDF panels for 13 manuscript figures and 34 supplementary figures. The [figure index](output/figures/CAPTIONS.md#paper-figures) groups the panels in reading order. Their inline captions and LaTeX snippets share [one source](src/utils/paper_figures.py). The [general captions](output/figures/CAPTIONS.md) describe each exploratory plot separately. Use the [Experiment 0 notebook](notebooks/general/Experiment0.ipynb) to check a proposed method before a benchmark run.
 
 The [benchmark diagnostics](notebooks/paper/Benchmark_diagnostics.ipynb) include paired Mitra results, a Vehicle Loan comparison with extra labeled examples, HMEQ checks and six other figures. This notebook runs separately from the standard report. Run its cells in order with the private v1 results, sampling plans and saved diagnostic predictions described in the first cell. The historical HMEQ refits use TabPFN-3. The test subsets use TabPFN-3.5.
 
@@ -104,7 +110,7 @@ output/experiment1/
 
 The [release reader](src/utils/releases.py) selects exact file pairs from the inventory. Later releases can reuse unchanged pairs without altering the paper results. The 399 evaluations without comparable timing have empty time fields. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
 
-With the private inputs available, [verify the files and run the notebooks](VSC_RUN.md#reproduce-the-notebook-analyses). The runner writes executed copies under `output/notebooks/`, figures under `output/figures/` and the numerical report to `output/All_Results.md`. The paper pilot and the two auxiliary experiments have their own inputs.
+With the private inputs available, [verify the files and run the notebooks](docs/VSC_RUN.md#reproduce-the-notebook-analyses). By default the runner writes executed copies under `output/notebooks/`, figures under `output/figures/` and the numerical report to `output/All_Results.md`. The two auxiliary experiments have separate input files.
 
 ## Citation
 

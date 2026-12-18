@@ -1,19 +1,20 @@
-"""Run a contributor's own Python adapter on synthetic Experiment 0 data."""
+"""Run the CreditArena Experiment 0 preflight locally. Nothing is uploaded."""
 
 from __future__ import annotations
 
 import argparse
-import importlib.util
-import sys
+import csv
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
+
+from src.methods.contributor import load_method, run_fold, score_predictions
+from src.utils.config_reader import load_config
 
 
 def example_data(task: str):
-    """Two deterministic, entirely artificial portfolios, including missing features."""
+    """Two deterministic, artificial portfolios with missing and categorical features."""
     if task not in ("pd", "lgd"):
         raise ValueError(f"Unknown task: {task}")
     rng = np.random.default_rng(42 if task == "pd" else 43)
@@ -26,57 +27,190 @@ def example_data(task: str):
         target = rng.binomial(1, 1 / (1 + np.exp(3.2 - signal)))
     else:
         target = np.clip(0.25 * signal + rng.normal(0, 0.18, n), 0, 1)
-    frame = pd.DataFrame({"income": income, "utilization": utilization,
-                          "product": pd.Categorical(product)})
+    frame = pd.DataFrame(
+        {"income": income, "utilization": utilization, "product": pd.Categorical(product)}
+    )
     frame.loc[::13, "income"] = np.nan
     frame.loc[::19, "product"] = np.nan
     return frame, target
 
 
-def predictions(model, task, features):
-    """Require one finite prediction in input order for each row."""
-    output = model.predict_proba(features) if task == "pd" else model.predict(features)
-    values = np.asarray(output)
-    if values.shape != (len(features),) or values.dtype.kind not in "iuf":
-        raise ValueError(f"{task}: expected a numeric vector of length {len(features)}, got {values.shape}")
-    if not np.isfinite(values).all():
-        raise ValueError(f"{task}: predictions contain NaN or infinity")
-    if task == "pd" and ((values < 0) | (values > 1)).any():
-        raise ValueError("pd: return positive-class probabilities in [0, 1]")
-    return values
+def read_dataset(path: Path, target: str, task: str):
+    """Validate a proposed CSV before separating its outcome and predictors."""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        header = next(csv.reader(stream), [])
+    if not header or any(not name.strip() for name in header) or len(set(header)) != len(header):
+        raise ValueError("CSV column names must be distinct and nonempty")
+    if target not in header or len(header) < 2:
+        raise ValueError("Provide the target column name and at least one predictor")
+    frame = pd.read_csv(path, encoding="utf-8-sig")
+    if not isinstance(frame.index, pd.RangeIndex):
+        raise ValueError("Unexpected columns before the first named field")
+    y = pd.to_numeric(frame.pop(target), errors="coerce").to_numpy(dtype=float)
+    if not np.isfinite(y).all() or len(np.unique(y)) < 2:
+        raise ValueError("The target must be finite, numeric and nonconstant")
+    if task == "pd":
+        if not np.isin(y, (0, 1)).all():
+            raise ValueError("PD outcomes must be 0 or 1")
+        y = y.astype(int)
+    elif task != "lgd" or not np.all((y >= 0) & (y <= 1)):
+        raise ValueError("Use task pd or lgd, with LGD outcomes in [0, 1]")
+    for name in frame:
+        column = frame[name]
+        if column.isna().all():
+            raise ValueError("Remove predictors with no observed values")
+        if pd.api.types.is_numeric_dtype(column):
+            if np.isinf(column).any():
+                raise ValueError("Predictors cannot contain infinite values")
+        else:
+            frame[name] = column.astype("category")
+        if np.array_equal(column.to_numpy(), y):
+            raise ValueError("A predictor duplicates the target")
+    return frame, y
 
 
-def check_method(factory, task, device="cpu"):
-    frame, y = example_data(task)
-    splitter = StratifiedKFold if task == "pd" else KFold
-    folds = splitter(n_splits=2, shuffle=True, random_state=42).split(frame, y)
-    for pool, test in folds:
-        train, val = train_test_split(pool, test_size=0.2, random_state=42,
-                                      stratify=y[pool] if task == "pd" else None)
-        model = factory(task=task, seed=42, device=device, params={})
-        model.fit(frame.iloc[train].reset_index(drop=True), y[train],
-                  frame.iloc[val].reset_index(drop=True), y[val])
-        for rows in (val, test, test[:1]):
-            predictions(model, task, frame.iloc[rows].reset_index(drop=True))
+def _local_folds(task, data, settings):
+    from src.data.data_feeder import DataFeeder
+
+    frame, y = data
+    feeder = DataFeeder(task=task, dataset="local", **settings)
+    sample = feeder._nested_subsample_indices(
+        y,
+        settings["row_limit"],
+        seed=settings["seed"],
+        stratify=task == "pd",
+    )
+    frame, y = frame.iloc[sample], y[sample]
+    for train, val, test in feeder._iter_fold_indices(y):
+        yield {
+            part: (frame.iloc[rows].reset_index(drop=True), y[rows])
+            for part, rows in (("train", train), ("val", val), ("test", test))
+        }
 
 
-def main():
+def _prepared_folds(task, config):
+    """Reuse the benchmark's capped data preparation for reviewed implementations."""
+    from src.data.data_feeder import DataFeeder
+    from src.utils.paths import find_processed_dir
+
+    (dataset,) = config["datasets"][task]
+    if find_processed_dir(task, dataset) is None:
+        raise FileNotFoundError(f"Prepare {dataset} first or omit --prepared for synthetic data")
+    feeder = DataFeeder(task=task, dataset=dataset, **config["split"])
+    for (numeric, categorical, labels), _ in feeder.prepare().values():
+        parts = {}
+        for part in ("train", "val", "test"):
+            columns = {}
+            if numeric is not None:
+                columns.update({f"num_{i}": col for i, col in enumerate(numeric[part].T)})
+            if categorical is not None:
+                columns.update(
+                    {f"cat_{i}": pd.Categorical(col) for i, col in enumerate(categorical[part].T)}
+                )
+            parts[part] = (pd.DataFrame(columns), np.asarray(labels[part]).ravel())
+        yield parts
+
+
+def check_method(factory, task, device="cpu", *, data=None, prepared=False, score=False):
+    """Check a fresh method on each fold. Test labels stay with the evaluator."""
+    if task not in ("pd", "lgd") or (data is not None and prepared):
+        raise ValueError("Select one task and one data source per check")
+    config = load_config("Experiment0")
+    split = config["split"]
+    if prepared:
+        folds = _prepared_folds(task, config)
+    else:
+        folds = _local_folds(task, data if data is not None else example_data(task), split)
+
+    results = []
+    for number, parts in enumerate(folds, 1):
+        y_train = parts["train"][1]
+        y_val = parts["val"][1]
+        test, y_test = parts["test"]
+        if task == "pd" and any(len(np.unique(y)) != 2 for _, y in parts.values()):
+            raise ValueError("Both classes must occur in every PD split. Supply more examples.")
+        if task == "lgd" and len(np.unique(y_test)) < 2:
+            raise ValueError("Each test fold needs varying LGD outcomes to measure R²")
+        for frame, _ in parts.values():
+            for col in frame.select_dtypes(include="category"):
+                frame[col] = frame[col].cat.remove_unused_categories()
+        validation, estimates = run_fold(
+            factory,
+            task,
+            parts["train"],
+            parts["val"],
+            test,
+            seed=split["seed"],
+            device=device,
+            check_single=True,
+        )
+        record = {
+            "task": task.upper(),
+            "fold": number,
+            "train": len(y_train),
+            "validation": len(y_val),
+            "test": len(y_test),
+        }
+        if score:
+            scores = score_predictions(task, y_val, validation, y_test, estimates)
+            for metric in ("AUC" if task == "pd" else "R2", "CalibrationBias"):
+                if not np.isfinite(scores[metric]):
+                    raise ValueError(f"Undefined {metric} in fold {number}")
+            record["metrics"] = scores
+        results.append(record)
+    if len(results) != split["cv_splits"]:
+        raise ValueError("Incomplete preflight fold coverage")
+    return results
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("method", type=Path, help="Trusted local file defining CreditArenaMethod")
-    parser.add_argument("--task", choices=("pd", "lgd", "both"), required=True)
+    parser.add_argument(
+        "method",
+        nargs="?",
+        type=Path,
+        help="Trusted Python adapter. Defaults to the example random forest.",
+    )
+    parser.add_argument("--task", choices=("pd", "lgd", "both"), default="both")
     parser.add_argument("--device", default="cpu")
-    args = parser.parse_args()
-    path = args.method.resolve(strict=True)
-    spec = importlib.util.spec_from_file_location("creditarena_submission", path)
-    if spec is None or spec.loader is None:
-        parser.error("Provide a Python source file.")
-    module = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, str(path.parent))
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    for task in (("pd", "lgd") if args.task == "both" else (args.task,)):
-        check_method(module.CreditArenaMethod, task, args.device)
-        print(f"{task.upper()} passed both synthetic folds (validation, test and single-row prediction).")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--dataset", type=Path, help="Local CSV with named columns")
+    source.add_argument("--prepared", action="store_true", help="Use prepared benchmark inputs")
+    source.add_argument(
+        "--release-root", type=Path, help="Verify a complete private release instead"
+    )
+    parser.add_argument("--version", help="Release version, e.g. v1")
+    parser.add_argument("--target", help="Outcome column of the local CSV")
+    parser.add_argument(
+        "--score", action="store_true", help="Also test benchmark metrics (requires TALENT)"
+    )
+    args = parser.parse_args(argv)
+    if args.release_root:
+        if args.method or args.target or args.task != "both" or args.score or not args.version:
+            parser.error("Use --release-root with --version to verify all methods and both tasks")
+        from src.utils.releases import verify_release
+
+        pairs = verify_release(args.release_root, args.version)
+        print(f"Verified {pairs} dataset-method pairs for {args.version}.")
+        return
+    if args.version:
+        parser.error("--version requires --release-root")
+    if bool(args.dataset) != bool(args.target) or (args.dataset and args.task == "both"):
+        parser.error("A local CSV requires --dataset FILE --target COLUMN and --task pd or lgd")
+    example = Path(__file__).resolve().parents[2] / "examples/creditarena/method.py"
+    try:
+        data = read_dataset(args.dataset, args.target, args.task) if args.dataset else None
+        with load_method(args.method or example) as factory:
+            for task in ("pd", "lgd") if args.task == "both" else (args.task,):
+                results = check_method(
+                    factory, task, args.device, data=data, prepared=args.prepared, score=args.score
+                )
+                print(
+                    f"{task.upper()} passed {len(results)} folds with validation, test and "
+                    "single-row predictions." + (" Scoring passed." if args.score else "")
+                )
+    except (ValueError, FileNotFoundError, ImportError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

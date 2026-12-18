@@ -1,0 +1,231 @@
+{
+  "datasets": {
+    "lgd": {
+      "freddie": "Freddie Mac (LGD)",
+      "lendingclub": "LendingClub (LGD)",
+      "proplgd1": "PropLGD1",
+      "proplgd2": "PropLGD2",
+      "proplgd3": "PropLGD3",
+      "proplgd4": "PropLGD4",
+      "proplgd5": "PropLGD5"
+    },
+    "pd": {
+      "algorithmwatch": "MicroFinance",
+      "bank-status": "Bank Loan Status Dataset",
+      "cobranded": "Cobranded",
+      "german": "German Credit",
+      "gmsc": "GMSC",
+      "hackerearth": "Hackerearth",
+      "hmeq": "HMEQ",
+      "home-credit": "Home Credit",
+      "lendingclub": "LendingClub (PD)",
+      "loan-default": "Loan Default Prediction",
+      "myhom": "Myhom",
+      "taiwan-creditcard": "Taiwan Credit Card",
+      "thomas": "Thomas",
+      "vehicle-loan": "Vehicle Loan"
+    }
+  },
+  "methods": {
+    "amformer": {
+      "family": "Deep tabular",
+      "name": "AMFormer"
+    },
+    "autoint": {
+      "family": "Deep tabular",
+      "name": "AutoInt"
+    },
+    "catboost": {
+      "family": "Gradient boosting",
+      "name": "CatBoost"
+    },
+    "causilo": {
+      "family": "TFM",
+      "name": "Causilo 1.5"
+    },
+    "causilo-v1-0": {
+      "family": "TFM",
+      "name": "Causilo 1.0"
+    },
+    "danets": {
+      "family": "Deep tabular",
+      "name": "DANets"
+    },
+    "dcn2": {
+      "family": "Deep tabular",
+      "name": "DCN2"
+    },
+    "exaone-tabular": {
+      "family": "TFM",
+      "name": "EXAONE Tabular"
+    },
+    "excelformer": {
+      "family": "Deep tabular",
+      "name": "ExcelFormer"
+    },
+    "ftt": {
+      "family": "Deep tabular",
+      "name": "FT-Transformer"
+    },
+    "knn": {
+      "family": "Classical ML",
+      "name": "KNN"
+    },
+    "kumo-tabular": {
+      "family": "TFM",
+      "name": "Kumo Tabular"
+    },
+    "kumo-tabular-medium": {
+      "family": "TFM",
+      "name": "Kumo Tabular Medium"
+    },
+    "kumo-tabular-small": {
+      "family": "TFM",
+      "name": "Kumo Tabular Small"
+    },
+    "lightgbm": {
+      "family": "Gradient boosting",
+      "name": "LightGBM"
+    },
+    "limix-v2-1016": {
+      "family": "TFM",
+      "name": "LimiX-2"
+    },
+    "linear-regression": {
+      "family": "Classical ML",
+      "name": "Linear regression"
+    },
+    "logistic-regression": {
+      "family": "Classical ML",
+      "name": "Logistic regression"
+    },
+    "mitra": {
+      "family": "TFM",
+      "name": "Mitra v1"
+    },
+    "mitra-v2": {
+      "family": "TFM",
+      "name": "Mitra-v2"
+    },
+    "mlp": {
+      "family": "Deep tabular",
+      "name": "MLP"
+    },
+    "mlp-plr": {
+      "family": "Deep tabular",
+      "name": "MLP-PLR"
+    },
+    "modernnca": {
+      "family": "Deep tabular",
+      "name": "ModernNCA"
+    },
+    "naive-bayes": {
+      "family": "Classical ML",
+      "name": "Naive Bayes"
+    },
+    "ncm": {
+      "family": "Classical ML",
+      "name": "NCM"
+    },
+    "ptarl": {
+      "family": "Deep tabular",
+      "name": "PTARL"
+    },
+    "random-forest": {
+      "family": "Classical ML",
+      "name": "Random Forest"
+    },
+    "realmlp": {
+      "family": "Deep tabular",
+      "name": "RealMLP"
+    },
+    "resnet": {
+      "family": "Deep tabular",
+      "name": "ResNet"
+    },
+    "seldon": {
+      "family": "TFM",
+      "name": "Seldon"
+    },
+    "snn": {
+      "family": "Deep tabular",
+      "name": "SNN"
+    },
+    "svm": {
+      "family": "Classical ML",
+      "name": "SVM"
+    },
+    "switchtab": {
+      "family": "Deep tabular",
+      "name": "SwitchTab"
+    },
+    "t2gformer": {
+      "family": "Deep tabular",
+      "name": "T2G-Former"
+    },
+    "tabdpt": {
+      "family": "TFM",
+      "name": "TabDPT"
+    },
+    "tabfm": {
+      "family": "TFM",
+      "name": "TabFM"
+    },
+    "tabicl": {
+      "family": "TFM",
+      "name": "TabICL v1"
+    },
+    "tabicl-v2": {
+      "family": "TFM",
+      "name": "TabICLv2"
+    },
+    "tabldm": {
+      "family": "TFM",
+      "name": "Xiaomi-TabLDM"
+    },
+    "tabm": {
+      "family": "Deep tabular",
+      "name": "TabM"
+    },
+    "tabnet": {
+      "family": "Deep tabular",
+      "name": "TabNet"
+    },
+    "tabpfn": {
+      "family": "TFM",
+      "name": "TabPFN v1"
+    },
+    "tabpfn-2.5": {
+      "family": "TFM",
+      "name": "TabPFN-2.5"
+    },
+    "tabpfn-3.5": {
+      "family": "TFM",
+      "name": "TabPFN-3.5"
+    },
+    "tabpfn-3.5-fast": {
+      "family": "TFM",
+      "name": "TabPFN-3.5-Fast"
+    },
+    "tabpfn-real": {
+      "family": "TFM",
+      "name": "Real-TabPFN"
+    },
+    "tabpfn-v2": {
+      "family": "TFM",
+      "name": "TabPFNv2"
+    },
+    "tabpfn-v3": {
+      "family": "TFM",
+      "name": "TabPFN-3"
+    },
+    "tangos": {
+      "family": "Deep tabular",
+      "name": "TANGOS"
+    },
+    "xgboost": {
+      "family": "Gradient boosting",
+      "name": "XGBoost"
+    }
+  }
+}

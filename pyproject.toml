@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "creditrisktfmbench"
-version = "0.3.0"
+version = "0.4.0"
 description = "Benchmark of tabular foundation models for probability of default and loss given default."
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
@@ -34,7 +34,7 @@ classifiers = [
 # The paper, preflight and revision container locks are in config/vsc/.
 dependencies = [
     # New runs use explicit Causilo releases and native timing. Deployed images retain their own locks.
-    "TALENT @ git+https://github.com/andreasgoethals/TALENT@b8d624506d2475c0984e956a95047c45274ff8cc",
+    "TALENT @ git+https://github.com/andreasgoethals/TALENT@c8fed4a6cdc0474acd0ba3e382ea4c7ee31b68af",
 
     # Core scientific stack (TALENT floors)
     "numpy>=1.26.4",
@@ -159,6 +159,8 @@ tabfm = [
 ]
 
 [project.urls]
+Leaderboard = "https://huggingface.co/spaces/AndreasG2001/CreditArena"
+Results = "https://huggingface.co/datasets/AndreasG2001/CreditArena"
 Homepage = "https://github.com/andreasgoethals/CreditRiskTFMBench"
 Issues = "https://github.com/andreasgoethals/CreditRiskTFMBench/issues"
 Documentation = "https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/README.md"
@@ -177,7 +179,8 @@ exclude = ["/src/data/dataset_registry.py", "/src/data/dataset_preprocessing.py"
 
 [tool.hatch.build.targets.sdist]
 only-include = [
-    "src", "tests", "scripts", "config", "notebooks", "README.md", "VSC_RUN.md",
+    "src", "tests", "scripts", "config", "notebooks", "README.md", "docs/VSC_RUN.md",
+    "examples/creditarena", "creditarena", "docs/CONTRIBUTING.md", "docs/CREDITARENA.md",
     "AGENTS.md", "LICENSE.txt", "CITATION.cff", "pyproject.toml", ".gitignore",
     "archive/results/All_Results.md", "output/All_Results.md", "output/figures/CAPTIONS.md",
 ]

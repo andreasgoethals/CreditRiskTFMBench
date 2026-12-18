@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from src.utils.paths import analysis_results_root as _default_results_root
-from src.utils.paths import report_dir
+from src.utils.paths import experiment_results_dir
 from src.utils.releases import published, release
 
 Combo = tuple[str, str, str]  # (task, dataset, name)
@@ -34,8 +34,7 @@ _CONSTANT_BASELINES = {"dummy"}
 #  Expected combinations (the source of truth: the experiment's YAML config)
 # ============================================================================
 
-def expected_points(experiment: str, *, paper_methods: bool = False,
-                    revision_preflight: bool | None = None) -> tuple[set, int]:
+def expected_points(experiment: str, *, paper_methods: bool = False) -> tuple[set, int]:
     """Return ``(expected_combos, cv_splits)`` from the experiment's config.
 
     ``expected_combos`` is a set of ``(task, dataset, name)`` where ``name`` is
@@ -48,7 +47,7 @@ def expected_points(experiment: str, *, paper_methods: bool = False,
     from src.utils.cli import _build_task_list, _sweep_points
     from src.utils.config_reader import load_config
 
-    config = load_config(experiment, paper_methods=paper_methods, revision_preflight=revision_preflight)
+    config = load_config(experiment, paper_methods=paper_methods)
     cv = int((config.get("split") or {}).get("cv_splits", 5))
     exp = experiment.lower()
     expected: set = set()
@@ -66,9 +65,8 @@ def base_method(name: str) -> str:
 def _expected_for_tree(experiment: str, base: Path) -> tuple[set, int]:
     if published(base, experiment):
         return {(t, d, m + "__HPO") for t, d, m in release(base)}, 5
-    archived = report_dir(base, experiment).parent.parent.name == "archive"
-    return expected_points(experiment, paper_methods=archived,
-                           revision_preflight=False if archived else None)
+    archived = experiment_results_dir(base, experiment).parent.parent.name == "archive"
+    return expected_points(experiment, paper_methods=archived)
 
 
 def _files(base, experiment, suffix):
@@ -78,7 +76,7 @@ def _files(base, experiment, suffix):
             if path.is_file():
                 yield task, dataset, method + "__HPO", path
         return
-    for path in sorted(report_dir(base, experiment).glob(f"*/*/*.{suffix}")):
+    for path in sorted(experiment_results_dir(base, experiment).glob(f"*/*/*.{suffix}")):
         task, dataset = path.parts[-3:-1]
         if task in ("pd", "lgd"):
             yield task, dataset, path.stem, path
@@ -645,7 +643,7 @@ def show_audit_figure(fig, stem: str, figures_dir: Path | None = None) -> None:
 
 
 def run_full_audit(
-    experiments: Sequence[str] = ("Experiment0", "Experiment1", "Experiment2", "Experiment3"),
+    experiments: Sequence[str] = ("Experiment1", "Experiment2", "Experiment3"),
     results_root: Path | str | None = None,
     show_plots: bool = True,
     figures_dir: Path | None = None,

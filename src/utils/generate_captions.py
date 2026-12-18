@@ -159,7 +159,7 @@ def _latex_label(stem: str) -> str:
 # 1. FOLD WORDING. The matrix-view rules write "five-fold means" (the standard
 #    cv_splits: 5 setup). The real fold count is read from the experiment's
 #    data.yaml, so the captions can never drift from the configs: a
-#    single-split experiment (Experiment 0's pilot) gets single-split wording,
+#    single-split experiment gets single-split wording,
 #    and any other count replaces the "five".
 # 2. CHAPTER QUALIFIER. The *_stats and *_family chapters share identical
 #    figure stems (same rules -> same caption text); a trailing sentence tells
@@ -183,7 +183,7 @@ def _cv_splits(experiment_dir: str) -> int | None:
     """``cv_splits`` from the experiment's data configuration.
 
     ``experiment_dir`` is the figure directory's first component (e.g.
-    ``"experiment0"``). Returns ``None`` when no matching config exists
+    ``"experiment1"``). Returns ``None`` when no matching config exists
     (foreign figure dirs like ``data_exploration``) -- caption left as-is.
     """
     try:
@@ -204,9 +204,7 @@ def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
         figure = BY_PANEL.get(stem)
         if figure and len(figure.panels) == 1:
             return _paper_caption_block(figure)
-    if parts[:2] == ["general", "Experiment0"]:
-        n_folds = 1
-    elif parts and parts[0].startswith("experiment"):
+    if parts and parts[0].startswith("experiment"):
         n_folds = _cv_splits(parts[0])
     else:
         n_folds = None
@@ -883,7 +881,6 @@ def caption_for(stem: str) -> tuple[tuple, str]:
 # notebook writes to under figures/.
 CHAPTERS: list[tuple[str, str]] = [
     ("Data exploration", "data_exploration"),
-    ("Experiment 0 - pilot coverage", "experiment0"),
     ("Experiment 1.1 - PD benchmark", "experiment1/pd"),
     ("Experiment 1.2 - PD statistical analysis", "experiment1/pd_stats"),
     ("Experiment 1.3 - PD champion-level statistics", "experiment1/pd_family"),
@@ -898,7 +895,6 @@ CHAPTERS: list[tuple[str, str]] = [
 
 _NOTEBOOK_BY_SECTION = {
     "data_exploration": "Data_Exploration",
-    "experiment0": "Experiment0",
     "experiment1/lgd": "Experiment1.4-LGD",
     "experiment1/lgd_family": "Experiment1.6-LGD-FamilyStat",
     "experiment1/lgd_stats": "Experiment1.5-LGD-Stat",

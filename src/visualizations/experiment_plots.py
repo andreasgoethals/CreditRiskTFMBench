@@ -32,7 +32,7 @@ from pathlib import Path
 import matplotlib
 import yaml
 
-from src.utils.paths import analysis_results_root, report_dir
+from src.utils.paths import analysis_results_root, experiment_results_dir
 from src.utils.paths import summary_dir as notebook_summary_dir
 from src.utils.releases import result_paths
 
@@ -547,7 +547,7 @@ MATRIX_CBAR_KW = {"pad": 0.012, "fraction": 0.028, "aspect": 34}
 
 def _heatmap_figsize(n_rows: int, n_cols: int) -> tuple[float, float]:
     """Paper-friendly matrix size: scales with the shape but caps the width so
-    a wide pilot matrix doesn't become a giant image that the notebook then
+    a wide matrix doesn't become a giant image that the notebook then
     shrinks to an unreadable thumbnail."""
     return (min(0.55 * n_cols + 3, 19.0), min(0.5 * n_rows + 2.5, 12.0))
 
@@ -755,8 +755,8 @@ _SUMMARIZED_THIS_SESSION: set = set()
 # ---------------------------------------------------------------------------
 #  Notebook-level method filters -- notebooks/CONFIG_NOTEBOOKS.yaml
 # ---------------------------------------------------------------------------
-# One flat exclusion list per task hides methods from EVERY analysis notebook
-# except Experiment 0's pilot. Family comparisons retain their fixed classical
+# A task-specific exclusion list applies to all analysis notebooks.
+# Family comparisons retain their fixed classical
 # reference and select the other representatives from the observed scores.
 
 def _notebook_config_path() -> Path:
@@ -842,8 +842,7 @@ def load_summary(
 
     ``experiment`` is e.g. ``"experiment1"`` -- the CSVs are named
     ``<experiment>_per_method.csv`` / ``<experiment>_per_fold.csv``, and
-    selecting by experiment here is what keeps Experiment 2's notebook from
-    silently plotting Experiment 0's numbers. ``task`` is "pd" or "lgd".
+    the experiment name determines which file is read. ``task`` is "pd" or "lgd".
     The default selects the benchmark fit for each experiment. Explicit modes
     remain available for reading historical summaries. A notebook can retain a
     fixed comparator from its task's global exclusions with ``keep_methods``.
@@ -860,7 +859,7 @@ def load_summary(
     path = summary_dir / f"{exp}_{suffix}"
     if auto_summarize:
         results_root = analysis_results_root() if summary_dir == notebook_summary_dir(exp) else summary_dir.parent
-        exp_dir = report_dir(results_root, exp)
+        exp_dir = experiment_results_dir(results_root, exp)
         cache_key = (exp, results_root.resolve(), summary_dir.resolve())
         results_present = exp_dir.is_dir() and next(exp_dir.rglob("*.json"), None) is not None
         # Refresh the CSVs ONCE per experiment per session whenever the result
@@ -909,22 +908,18 @@ def load_summary(
     if "task" in df.columns:
         df = df[df["task"] == task]
     if hpo_mode == "default":
-        if exp in ("experiment0", "experiment2", "experiment3"):
-            # The archived pilot has plain filenames. The revision preflight can also
-            # contain a historical pair, of which only the headline fit is shown.
+        if exp in ("experiment2", "experiment3"):
+            # Select the headline fit when a historical pair contains both variants.
             group = [k for k in ("task", "dataset", "method", "sweep_axis", "sweep_value") if k in df]
             has_headline = df["hpo_mode"].eq("HPO").groupby([df[k] for k in group], dropna=False).transform("any")
             df = df[df["hpo_mode"].eq("HPO") | ~has_headline]
             hpo_mode = None
         else:
-            hpo_mode = "HPO" if exp == "experiment1" else "NO_HPO"
+            hpo_mode = "HPO" if exp in ("experiment0", "experiment1") else "NO_HPO"
     if hpo_mode is not None and "hpo_mode" in df.columns:
         df = df[df["hpo_mode"] == hpo_mode]
-    # Notebook-level exclusions (notebooks/CONFIG_NOTEBOOKS.yaml): hide these
-    # methods from every analysis notebook EXCEPT Experiment 0's pilot, which
-    # must show everything that ran. The print keeps the omission visible in
-    # the notebook output (and thus in output/All_Results.md).
-    if exp != "experiment0" and "method" in df.columns:
+    # Keep notebook-level exclusions visible in the report.
+    if "method" in df.columns:
         dropped = sorted((set(df["method"].astype(str)) & set(excluded_methods(task))) - set(keep_methods))
         if dropped:
             df = df[~df["method"].astype(str).isin(dropped)]
@@ -2146,7 +2141,6 @@ def performance_heatmap(
     metric: str,
     *,
     task_name: str = "PD",
-    single_split: bool = False,
     higher_is_better: bool = True,
     cmap: str | None = None,
     fmt: str | None = None,
@@ -2182,8 +2176,7 @@ def performance_heatmap(
         scale = dict(vmin=-abs_max, vmax=abs_max)
     else:
         scale = dict(vmin=float(np.nanmin(pivot.values)), vmax=float(np.nanmax(pivot.values)))
-    scope = f"{task_name} pilot" if single_split else task_name
-    title = f"{scope} · {pm} by dataset"
+    title = f"{task_name} · {pm} by dataset"
     return _method_matrix(
         pivot, labels=labels, title=title,
         cbar_label=(f"{pm} (0 = worst, 1 = best on the dataset)" if normalized
@@ -3049,7 +3042,6 @@ def metric_boxplots(
     metric: str,
     *,
     task_name: str = "PD",
-    single_split: bool = False,
     higher_is_better: bool = True,
     figsize: tuple[int, int] | None = None,
     out_dir: Path | None = None,
@@ -3076,8 +3068,7 @@ def metric_boxplots(
     pm = _pretty_metric(metric)
     ax.set_ylabel(pm, fontsize=LABEL_FS, fontweight="bold")
     ax.set_xlabel("")
-    scope = f"{task_name} pilot" if single_split else task_name
-    ax.set_title(f"{scope} · Variation in {pm} across datasets",
+    ax.set_title(f"{task_name} · Variation in {pm} across datasets",
                  fontsize=TITLE_FS, fontweight="bold")
     # Truncate the y axis at the metric's natural floor (AUC 0.5 / R² 0), but
     # drop below it to min(0.5, lowest fold) when an individual fold falls under
@@ -3099,7 +3090,6 @@ def metric_bars(
     metric: str,
     *,
     task_name: str = "PD",
-    single_split: bool = False,
     higher_is_better: bool = True,
     agg: str = "mean",
     figsize: tuple[int, int] | None = None,
@@ -3112,13 +3102,12 @@ def metric_bars(
     if vals.empty:
         return None
     pm = _pretty_metric(metric)
-    scope = f"{task_name} pilot" if single_split else task_name
     pm = {"BRIER": "Brier score", "F1": "F1 score"}.get(metric.upper(), pm)
     metric_name = pm.replace("Normalized", "normalized")
     ylabel = pm
     return _method_bar(
         vals,
-        title=f"{scope} · {agg.capitalize()} {metric_name} across datasets",
+        title=f"{task_name} · {agg.capitalize()} {metric_name} across datasets",
         ylabel=ylabel,
         # The stable bar_mean stem refers to the fold means entering the summary.
         stem=f"{task_name.lower()}_bar_mean_{metric.lower()}",

@@ -307,15 +307,6 @@ def analysis_results_root() -> Path:
     return results_root()
 
 
-def report_dir(base: Path, experiment: str) -> Path:
-    """Keep the one-split paper pilot independent of developer checks."""
-    pilot = base.parent / "archive/results/experiment0"
-    if (experiment.lower() == "experiment0" and (base / "experiment1/releases").is_dir()
-            and pilot.is_dir()):
-        return pilot
-    return experiment_results_dir(base, experiment)
-
-
 def figure_root(project_root: Path | None = None) -> Path:
     """Generated figures, tables and reports live in the workstation output tree."""
     return Path(os.environ.get("TABPFN_OUTPUT_ROOT") or (project_root or PROJECT_ROOT) / "output")

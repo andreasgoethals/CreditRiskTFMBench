@@ -38,16 +38,17 @@ def main(arguments=None):
     if arguments == ["--project-root"]:
         print(project_directory())
         return 0
+    arena = arguments[0] == "--creditarena"
     versioned = arguments[0] == "--versioned-tfm"
     tfm_revision = arguments[0] == "--tfm-revision" or versioned
     timing = arguments[0] == "--timing"
-    revision = arguments[0] == "--revision" or tfm_revision or timing
+    revision = arena or arguments[0] == "--revision" or tfm_revision or timing
     if revision:
         arguments = arguments[1:] or ["--help"]
         if (tfm_revision or timing) and arguments[0] in ("experiment", "resubmit", "slurm-task") and any(
             arg.lower().split("=")[-1] == "experiment0" for arg in arguments
         ):
-            raise SystemExit("Use the original revision profile for Experiment 0")
+            raise SystemExit("Use --creditarena for Experiment 0")
         if arguments[0] == "resubmit" and "--all" in arguments:
             raise SystemExit("Select Experiment0 or Experiment1 explicitly for revision resubmission")
         if arguments[0] in ("experiment", "resubmit", "slurm-task") and any(
@@ -65,18 +66,20 @@ def main(arguments=None):
         lock_name = "tfm-runtime.json" if tfm_revision else "revision-runtime.json"
         if versioned:
             lock_name = "curve-runtime.json"
+        if arena:
+            lock_name = "creditarena-runtime.json"
         lock = json.loads((repo / "config/vsc" / lock_name).read_text())
         image_name = lock["image"]
         default_results = project / lock.get("results_dir", "output")
         if timing:
             default_results = project / "revisions" / "paper-method-timing" / "output"
-    # New workers cannot reuse the historical pilot or write into a sealed release.
+    # Separate validation and worker outputs from the immutable release.
     # An explicit TABPFN_RESULTS_ROOT still selects a frozen plan's original destination.
     if revision and arguments[0] in ("experiment", "resubmit", "slurm-task"):
         if any(arg.lower().split("=")[-1] == "experiment0" for arg in arguments):
             default_results = project / "workers" / "preflight" / "output"
         elif (project / "output/experiment1/releases").is_dir():
-            profile = "versioned" if versioned else "tfm" if tfm_revision else "timing" if timing else "revision"
+            profile = "creditarena" if arena else "versioned" if versioned else "tfm" if tfm_revision else "timing" if timing else "revision"
             default_results = project / "workers" / profile / "output"
     previous_name = image_name.replace("creditrisktfmbench-", "tabpfncredit-", 1)
     image_path = Path(os.environ.get("TABPFN_CONTAINER_IMAGE", project / "runtimes" / image_name))
@@ -142,7 +145,7 @@ def main(arguments=None):
         settings["TABPFN_TIMING_COMPARISON"] = "1"
     if versioned:
         settings["TABPFN_VERSIONED_TFMS"] = "1"
-    if tfm_revision:
+    if tfm_revision or arena:
         hf_home = (project / lock["hf_home"]).resolve(strict=True)
         if not hf_home.is_relative_to(project / "checkpoints") or not (hf_home / "hub").is_dir():
             raise SystemExit("The TFM checkpoint cache must reside on PROJECT")
@@ -151,8 +154,9 @@ def main(arguments=None):
             "HF_HOME": str(hf_home),
             "HF_HUB_CACHE": str(hf_home / "hub"),
             "HUGGINGFACE_HUB_CACHE": str(hf_home / "hub"),
-            "TABPFN_TFM_METHODS": ",".join(lock["models"] if versioned else lock["validated_methods"]),
         })
+        if tfm_revision:
+            settings["TABPFN_TFM_METHODS"] = ",".join(lock["models"] if versioned else lock["validated_methods"])
     for name, value in settings.items():
         env[name] = value
         env["APPTAINERENV_" + name] = value

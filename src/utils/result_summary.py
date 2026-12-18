@@ -28,7 +28,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from src.utils.paths import report_dir
+from src.utils.paths import experiment_results_dir
 from src.utils.releases import PAPER_RELEASE, published, release
 
 logger = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ def _iter_method_files(base: Path, experiment: str) -> Iterable[Path]:
         for pair in release(base).values():
             yield pair.metrics
         return
-    root = report_dir(base, experiment)
+    root = experiment_results_dir(base, experiment)
     if not root.exists():
         return
     for path in sorted(root.glob("*/*/*.json")):
@@ -348,7 +348,7 @@ def summarize_to_csv(
     archived = archive_summary_dir(base)
     destination = out_dir.resolve()
     if archived is not None and destination.is_relative_to(base.resolve().parent):
-        supported = ("experiment0", "experiment1", "experiment2", "experiment3")
+        supported = ("experiment1", "experiment2", "experiment3")
         if destination != archived or experiment not in supported:
             raise ValueError(f"Only derived summaries may be written within the archive: {out_dir}")
     else:

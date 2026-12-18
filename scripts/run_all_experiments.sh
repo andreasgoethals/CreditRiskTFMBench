@@ -4,10 +4,10 @@
 # ============================================================================
 #
 # Compatibility orchestrator for an already validated deployment. It submits
-# jobs immediately. Read VSC_RUN.md before use; never run it alongside an
+# jobs immediately. Read docs/VSC_RUN.md before use; never run it alongside an
 # existing campaign without checking pending/running work and result identity.
 #
-# Default behaviour (no arguments) -- run all four experiments in sequence,
+# Default behaviour (no arguments) -- run Experiments 1 to 3 in sequence,
 # each waiting on the previous via SLURM ``--dependency=afterok``:
 #
 #     bash scripts/run_all_experiments.sh
@@ -15,8 +15,8 @@
 # Run a subset (one or more experiment names). Order matters -- each
 # experiment chains after the previous one in the list:
 #
-#     bash scripts/run_all_experiments.sh Experiment0
-#     bash scripts/run_all_experiments.sh Experiment0 Experiment1
+#     bash scripts/run_all_experiments.sh Experiment1
+#     bash scripts/run_all_experiments.sh Experiment1 Experiment2
 #     bash scripts/run_all_experiments.sh Experiment2 Experiment3
 #
 # Under the hood
@@ -33,11 +33,8 @@
 #      that string becomes the "previous job" for the next experiment. Summary
 #      CSVs are generated manually after the arrays finish.
 #
-# Each experiment's methods come from its own
-# ``config/<experiment>/methods.yaml`` -- they are NOT
-# auto-derived from Experiment 0's outcomes. After Experiment 0 finishes,
-# inspect ``<results>/summaries/experiment0_*.csv``. Scientific configuration
-# changes require a separate decision; do not rewrite the paper's method set.
+# Run the Experiment 0 preflight separately for each proposed method.
+# See docs/CONTRIBUTING.md.
 # ============================================================================
 
 set -euo pipefail
@@ -92,15 +89,15 @@ if ! command -v creditrisktfmbench >/dev/null 2>&1; then
     echo "ERROR: 'creditrisktfmbench' is not on PATH and could not be auto-activated." >&2
     echo "Activate your environment first, e.g.:" >&2
     echo "    source ${REPO_ROOT}/creditrisktfmbenchvenv/bin/activate" >&2
-    echo "For a new VSC deployment, prepare the PROJECT container described in VSC_RUN.md." >&2
+    echo "For a new VSC deployment, prepare the PROJECT container described in docs/VSC_RUN.md." >&2
     exit 1
 fi
 
 # ----------------------------------------------------------------------------
-# Default order: 0 -> 1 -> 2 -> 3. Override by passing experiments as args.
+# Default order: 1 -> 2 -> 3. Override by passing experiments as args.
 # ----------------------------------------------------------------------------
 if [ "$#" -eq 0 ]; then
-    EXPERIMENTS=(Experiment0 Experiment1 Experiment2 Experiment3)
+    EXPERIMENTS=(Experiment1 Experiment2 Experiment3)
 else
     EXPERIMENTS=("$@")
 fi

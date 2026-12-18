@@ -1,4 +1,4 @@
-# Methods hidden from the analysis notebooks, except for the Experiment 0 pilot.
+# Methods hidden from the analysis notebooks.
 # Family comparisons always retain logistic regression for PD and linear
 # regression for LGD. The other representatives are selected from the results
 # by mean within-dataset rank, with median rank breaking ties. Use TALENT registry names here.

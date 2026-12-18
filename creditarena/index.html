@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CreditArena · Credit risk benchmarks</title>
+    <link rel="icon" href="brand.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body data-task="pd">
+    <header>
+      <div class="wrap top">
+        <div class="brand"><img src="brand.svg" alt="" width="34" />Credit<span>Arena</span></div>
+        <span id="tag"></span>
+        <div class="flex"></div>
+        <button class="plain" id="guide">How it works</button>
+        <a
+          class="plain"
+          id="source"
+          href="https://huggingface.co/datasets/AndreasG2001/CreditArena"
+          target="_blank"
+          rel="noopener"
+          >Data ↗</a
+        >
+        <button class="primary" id="join">＋ Propose</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="tasks" role="group" aria-label="Prediction task">
+        <button data-go="pd" aria-pressed="true">
+          <canvas aria-hidden="true"></canvas><b>PD</b><strong>Probability of default</strong
+          ><small id="pd">Loading…</small>
+        </button>
+        <button data-go="lgd" aria-pressed="false">
+          <canvas aria-hidden="true"></canvas><b>LGD</b><strong>Loss given default</strong
+          ><small id="lgd">Loading…</small>
+        </button>
+      </div>
+      <nav aria-label="Analysis">
+        <button data-view="board" aria-current="page">Leaderboard</button>
+        <button data-view="frontier">Efficiency frontier</button>
+        <button data-view="matrix">Datasets</button>
+        <button data-view="pair">Head to head</button>
+        <button data-view="tests">Statistical tests</button>
+      </nav>
+      <div class="controls" id="filters">
+        <label>Metric<select id="metric"></select></label>
+        <label
+          >Summary<select id="agg">
+            <option value="mean">Mean score</option>
+            <option value="median">Median score</option>
+            <option value="meanRank">Mean rank</option>
+            <option value="medianRank">Median rank</option>
+          </select></label
+        >
+        <label
+          >Scale<select id="scale">
+            <option value="raw">Original</option>
+            <option value="norm">Normalized</option>
+          </select></label
+        >
+        <label>Datasets<button id="pick" class="field">All datasets</button></label>
+        <label>Model family<select id="family"></select></label>
+        <button id="reset" title="Reset filters" aria-label="Reset filters">↺ Reset</button>
+      </div>
+      <section class="panel" id="panel" aria-live="polite">Loading the benchmark…</section>
+      <div class="footer">
+        <span id="status"></span
+        ><a href="https://arxiv.org/abs/2605.18147" target="_blank" rel="noopener">Paper ↗</a
+        ><a href="https://github.com/andreasgoethals/CreditRiskTFMBench" target="_blank" rel="noopener"
+          >GitHub ↗</a
+        >
+      </div>
+    </main>
+    <dialog id="modal">
+      <div class="head">
+        <h2 id="modalTitle"></h2>
+        <button id="close" aria-label="Close dialog">✕</button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="tip" hidden></div>
+  </body>
+</html>

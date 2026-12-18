@@ -5,7 +5,8 @@ import json
 import numpy as np
 import pytest
 
-from src.utils.check_method import check_method, predictions
+from src.methods.contributor import predictions
+from src.utils.check_method import check_method
 from src.utils.config_reader import load_config
 from src.utils.file_hash import file_hash
 from src.utils.releases import release, result_paths, verify_release
@@ -79,7 +80,7 @@ def test_public_preflight_does_not_require_private_datasets(monkeypatch):
         raise AssertionError("Should not enumerate private datasets")
 
     monkeypatch.setattr(dataset_inventory, "datasets_with_min_rows", unexpected)
-    cfg = load_config("Experiment0", revision_preflight=True)
+    cfg = load_config("Experiment0")
     assert cfg["datasets"] == {"pd": {"0001.gmsc": True}, "lgd": {"0007.lgd_lendingclub": True}}
     assert cfg["split"]["cv_splits"] == cfg["tuning"]["n_trials"] == 2
     assert cfg["split"]["row_limit"] == 256

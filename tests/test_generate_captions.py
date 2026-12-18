@@ -68,9 +68,6 @@ def test_matrix_views_order_by_metric_then_view():
 
 
 def test_grouped_notebooks_describe_the_correct_design():
-    for stem in ("pd_bar_mean_auc", "lgd_heatmap_r2", "pd_box_auc"):
-        pilot = latex_caption_block(stem, f"general/Experiment0/{stem}").lower()
-        assert "single-split" in pilot and "five-fold" not in pilot
     for section in ("general/Experiment1.3-PD-FamilyStat", "paper/Experiment1"):
         cd = latex_caption_block("pd_cd_auc", f"{section}/pd_cd_auc")
         assert "lowest mean" in cd and "median rank breaking ties" in cd
@@ -168,7 +165,7 @@ def test_generate_writes_one_consolidated_file_in_notebook_order(tmp_path):
     # the figures root, with chapters in notebook order and figures in
     # generation order.
     for sub, stems in (("experiment1/pd", ["pd_bar_mean_auc", "pd_heatmap_auc"]),
-                       ("experiment0", ["pd_heatmap_auc"])):
+                       ("experiment1/lgd", ["lgd_heatmap_r2"])):
         (tmp_path / sub).mkdir(parents=True)
         for stem in stems:
             (tmp_path / sub / f"{stem}.pdf").write_bytes(b"%PDF-1.4")
@@ -176,16 +173,16 @@ def test_generate_writes_one_consolidated_file_in_notebook_order(tmp_path):
     written = generate_captions(tmp_path)
     assert written == [tmp_path / "CAPTIONS.md"]
     txt = written[0].read_text(encoding="utf-8")
-    assert txt.index("Experiment 0") < txt.index("Experiment 1.1")
+    assert txt.index("Experiment 1.1") < txt.index("Experiment 1.4")
     assert txt.index("`pd_heatmap_auc.pdf`") < txt.index("`pd_bar_mean_auc.pdf`")
     assert "```latex" in txt
     assert r"\caption{" in txt
-    assert r"\label{fig:experiment0-pd-heatmap-auc}" in txt
+    assert r"\label{fig:experiment1-lgd-lgd-heatmap-r2}" in txt
     assert r"\label{fig:experiment1-pd-pd-heatmap-auc}" in txt
 
 
 def test_generate_removes_stale_per_directory_files(tmp_path):
-    d = tmp_path / "experiment0"
+    d = tmp_path / "experiment1" / "pd"
     d.mkdir(parents=True)
     (d / "pd_pama.pdf").write_bytes(b"%PDF-1.4")
     (d / "CAPTIONS.md").write_text("old per-dir file", encoding="utf-8")
@@ -196,7 +193,7 @@ def test_generate_removes_stale_per_directory_files(tmp_path):
 
 def test_saved_project_figure_refreshes_consolidated_captions(tmp_path, monkeypatch):
     monkeypatch.setattr(gc, "PROJECT_ROOT", tmp_path)
-    figure = tmp_path / "output" / "experiment0" / "figures" / "Experiment0" / "pd_heatmap_auc.pdf"
+    figure = tmp_path / "output" / "experiment1" / "figures" / "Experiment1.1-PD" / "pd_heatmap_auc.pdf"
     figure.parent.mkdir(parents=True)
     figure.write_bytes(b"%PDF-1.4")
 
@@ -210,7 +207,7 @@ def test_saved_project_figure_refreshes_consolidated_captions(tmp_path, monkeypa
 def test_saved_figure_refresh_respects_disable_env(tmp_path, monkeypatch):
     monkeypatch.setattr(gc, "PROJECT_ROOT", tmp_path)
     monkeypatch.setenv("CREDITRISKTFMBENCH_AUTO_CAPTIONS", "0")
-    figure = tmp_path / "output" / "experiment0" / "figures" / "Experiment0" / "pd_heatmap_auc.pdf"
+    figure = tmp_path / "output" / "experiment1" / "figures" / "Experiment1.1-PD" / "pd_heatmap_auc.pdf"
     figure.parent.mkdir(parents=True)
     figure.write_bytes(b"%PDF-1.4")
 

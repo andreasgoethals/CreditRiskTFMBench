@@ -46,31 +46,31 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`pd_heatmap_auc.pdf`**
 ```latex
-\caption{Single-split \(\mathrm{AUC}\) of each method (rows, best mean first) on each probability of default (PD) dataset (columns). Green indicates better scores and red worse scores. Grey cells have no complete result. Red method labels identify tabular foundation models (TFMs).}
+\caption{Five-fold mean \(\mathrm{AUC}\) of each method (rows, best mean first) on each probability of default (PD) dataset (columns). Green indicates better scores and red worse scores. Grey cells have no complete result. Red method labels identify tabular foundation models (TFMs).}
 \label{fig:general-experiment0-pd-heatmap-auc}
 ```
 
 **`pd_bar_mean_auc.pdf`**
 ```latex
-\caption{Mean \(\mathrm{AUC}\) for probability of default (PD). Each dataset contributes its single-split score with equal weight. Bar colors identify model families. Red method labels identify tabular foundation models (TFMs).}
+\caption{Mean \(\mathrm{AUC}\) for probability of default (PD). Each dataset contributes its five-fold mean with equal weight. Bar colors identify model families. Red method labels identify tabular foundation models (TFMs).}
 \label{fig:general-experiment0-pd-bar-mean-auc}
 ```
 
 **`pd_box_auc.pdf`**
 ```latex
-\caption{Distribution of \(\mathrm{AUC}\) for each method on probability of default (PD) datasets. Each point is a single-split dataset score. Boxes span the middle half of these scores. Red method labels identify tabular foundation models (TFMs).}
+\caption{Distribution of \(\mathrm{AUC}\) for each method on probability of default (PD) datasets. Boxes summarize fold-level scores, and overlaid points show dataset means. Red method labels identify tabular foundation models (TFMs).}
 \label{fig:general-experiment0-pd-box-auc}
 ```
 
 **`lgd_heatmap_r2.pdf`**
 ```latex
-\caption{Single-split \(R^2\) of each method (rows, best mean first) on each loss given default (LGD) dataset (columns). Green indicates better scores and red worse scores. Grey cells have no complete result. Red method labels identify tabular foundation models (TFMs).}
+\caption{Five-fold mean \(R^2\) of each method (rows, best mean first) on each loss given default (LGD) dataset (columns). Green indicates better scores and red worse scores. Grey cells have no complete result. Red method labels identify tabular foundation models (TFMs).}
 \label{fig:general-experiment0-lgd-heatmap-r2}
 ```
 
 **`lgd_bar_mean_r2.pdf`**
 ```latex
-\caption{Mean \(R^2\) for loss given default (LGD). Each dataset contributes its single-split score with equal weight. Bar colors identify model families. Red method labels identify tabular foundation models (TFMs).}
+\caption{Mean \(R^2\) for loss given default (LGD). Each dataset contributes its five-fold mean with equal weight. Bar colors identify model families. Red method labels identify tabular foundation models (TFMs).}
 \label{fig:general-experiment0-lgd-bar-mean-r2}
 ```
 
@@ -681,30 +681,6 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 ```
 
 ## general/Results_Checking
-
-**`audit_experiment0_lgd_coverage.pdf`**
-```latex
-\caption{Experiment 0 result coverage for loss given default (LGD). For each dataset and method, the cell gives the fraction of expected result variants with the required number of folds. Blank cells denote combinations outside the selected roster.}
-\label{fig:general-results-checking-audit-experiment0-lgd-coverage}
-```
-
-**`audit_experiment0_pd_coverage.pdf`**
-```latex
-\caption{Experiment 0 result coverage for probability of default (PD). For each dataset and method, the cell gives the fraction of expected result variants with the required number of folds. Blank cells denote combinations outside the selected roster.}
-\label{fig:general-results-checking-audit-experiment0-pd-coverage}
-```
-
-**`audit_experiment0_folds.pdf`**
-```latex
-\caption{Experiment 0 result records by method across tasks. Each record represents one dataset and method variant. The stacks distinguish records with all required folds from incomplete and missing records.}
-\label{fig:general-results-checking-audit-experiment0-folds}
-```
-
-**`audit_experiment0_auc_distribution.pdf`**
-```latex
-\caption{Experiment 0 scores for probability of default (PD). Each point represents a single-split \(\mathrm{AUC}\) for one available dataset and method variant. Boxes show the median and interquartile range.}
-\label{fig:general-results-checking-audit-experiment0-auc-distribution}
-```
 
 **`audit_experiment1_lgd_coverage.pdf`**
 ```latex

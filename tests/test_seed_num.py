@@ -24,7 +24,7 @@ import pytest
 import yaml
 
 from src.methods.method_runner import _build_talent_args
-from src.utils.config_reader import get_config_file
+from src.utils.config_reader import get_config_file, load_config
 
 EXPERIMENTS = ["Experiment0", "Experiment1", "Experiment2", "Experiment3"]
 
@@ -49,8 +49,11 @@ class TestConfigFiles:
 
     @pytest.mark.parametrize("experiment", EXPERIMENTS)
     def test_every_experiment_pins_seed_num(self, experiment):
-        with get_config_file(experiment, "training").open(encoding="utf-8") as file:
-            training = yaml.safe_load(file)
+        if experiment == "Experiment0":
+            training = load_config(experiment)["training"]
+        else:
+            with get_config_file(experiment, "training").open(encoding="utf-8") as file:
+                training = yaml.safe_load(file)
         assert training["seed_num"] == 1, (
             f"{experiment} must fit each fold once; anything else multiplies "
             f"compute without changing what is reported"

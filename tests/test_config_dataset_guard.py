@@ -77,10 +77,9 @@ def test_non_integer_guard_is_rejected(monkeypatch):
 
 
 @pytest.mark.parametrize("experiment,task,count",
-                         [("Experiment0", "pd", 14), ("Experiment0", "lgd", 7),
-                          ("Experiment1", "pd", 14), ("Experiment1", "lgd", 7)])
+                         [("Experiment1", "pd", 14), ("Experiment1", "lgd", 7)])
 def test_headline_experiments_declare_their_dataset_count(experiment, task, count):
-    """The two full-coverage experiments must pin their counts."""
+    """The full benchmark must pin its dataset count."""
     from pathlib import Path
 
     import yaml

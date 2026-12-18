@@ -1,0 +1,43 @@
+# Publishing CreditArena
+
+The [Space](https://huggingface.co/spaces/AndreasG2001/CreditArena) displays the [Experiment 1 releases](https://huggingface.co/datasets/AndreasG2001/CreditArena). The [contribution guide](CONTRIBUTING.md) explains how to propose methods and datasets. The steps below are for maintainers with authorized access to private results.
+
+## Download a private release
+
+Use the [VSC access procedure](VSC_RUN.md#access-and-storage) and activate the workstation environment. Replace the host, allocation and digest with those of the approved release. Read the digest independently with `sha256sum` on the VSC release manifest.
+
+```powershell
+python -m src.utils.download_release --host USER@login.hpc.kuleuven.be --root /lustre1/project/ALLOCATION/CreditRiskTFMBench/output --version v1 --output output --manifest-sha256 DIGEST
+python -m src.utils.check_method --release-root output --version v1
+```
+
+The downloader checks the SSH return status and both output streams, verifies the inventory and downloads only missing files by batch SFTP. It checks hashes for existing and incoming files before installing the manifest last. It stops on conflicts. The local destination must support hard links. Keep this directory private. It includes individual outcomes and predictions.
+
+## Review and publish
+
+1. Test new methods or datasets with [Experiment 0](CONTRIBUTING.md). Use a new [private release](VSC_RUN.md#prepare-another-private-release) for any official change. Keep distinct checkpoint versions as separate methods. Include each method on every dataset for its task.
+2. Check disclosure permissions and register only public aliases, labels and families in [catalog.json](../creditarena/catalog.json). Review the measurement lists in [arena.py](../src/utils/arena.py). Some combinations of aggregate measures reveal portfolio statistics such as prevalence. Require permission for this level of disclosure before uploading.
+3. Build a preview in a new directory outside the checkout. Serve only the generated Space folder.
+
+```bash
+python -m src.utils.arena --version v1 --preview ../creditarena-preview
+python -m http.server 8000 --bind 127.0.0.1 --directory ../creditarena-preview/space
+```
+
+Open [the preview](http://127.0.0.1:8000). Check all aliases and headers in the sibling `dataset` folder, fold coverage, timing gaps, test statistics and both task views. An empty time is unavailable. Zero search time indicates a skipped search. The Space reports seconds per complete fold. The paper notebooks also calculate inference time per 1,000 observations using private fold sizes.
+
+4. Authenticate with `hf auth login` using write access to both CreditArena repositories. Run the following from the checkout after review.
+
+```bash
+python -m src.utils.arena --version v1 --publish
+```
+
+The exporter regenerates a fixed list of files in memory. It never uploads the preview or private directories. For each task, dataset and method it writes one CSV of five fold summaries. It verifies the Hub file list and content hashes, creates an immutable release tag by convention and builds the Space from those same verified CSV bytes. A repeated command checks the tag and can refresh the interface without changing the scores. Edits made directly on the Hub do not trigger this workflow. Use this command for every release.
+
+The public Dataset uses Git tags to preserve earlier results. Unchanged files retain their paths. The Space keeps earlier public snapshots in its version picker. Use the latest tag for a website update. A different set of scores needs a new tag. If publication stops after the Dataset commit, fix the reported error and rerun the command with the same verified inputs. Check the live release, both task counts and the Dataset link afterwards.
+
+## Interface checks
+
+The [static site](../creditarena/) runs entirely in the browser. The leaderboard averages the five folds first. Ranks and normalization use all methods with complete measurements on the selected datasets. Family and search filters change visibility. The efficiency frontier is recalculated among the displayed methods. The family test selects representatives on the same data it compares, so it is exploratory.
+
+Run `python -m pytest tests` from the checkout. Node.js enables the JavaScript numerical checks. The browser has no build tool or third-party script dependency.

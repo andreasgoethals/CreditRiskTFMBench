@@ -5,7 +5,8 @@ type: software
 abstract: >-
   Benchmark code, configurations and analysis notebooks comparing tabular foundation
   models with gradient boosting, deep tabular networks and conventional credit models
-  on 14 probability of default and 7 loss given default datasets.
+  on 14 probability of default and 7 loss given default datasets. CreditArena
+  publishes the fold summaries and provides interactive comparisons.
 authors:
   - family-names: Goethals
     given-names: Andreas
@@ -14,7 +15,7 @@ authors:
     orcid: "https://orcid.org/0009-0001-5203-1306"
 repository-code: "https://github.com/andreasgoethals/CreditRiskTFMBench"
 license: MIT
-version: 0.3.0
+version: 0.4.0
 keywords:
   - credit-risk
   - probability-of-default

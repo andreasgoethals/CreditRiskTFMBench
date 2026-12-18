@@ -1,0 +1,8 @@
+{
+  "image": "creditrisktfmbench-talent-c8fed4a6cd-creditarena.sif",
+  "sha256": "9125c919466048ceec9ce4a00842663f29b37564e2f0d1448522251813b622cb",
+  "talent_commit": "c8fed4a6cdc0474acd0ba3e382ea4c7ee31b68af",
+  "parent_profile": "curve-runtime.json",
+  "results_dir": "workers/creditarena/output",
+  "hf_home": "checkpoints/huggingface-tfm-eb3e67c"
+}

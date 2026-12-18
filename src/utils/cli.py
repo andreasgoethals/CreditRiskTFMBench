@@ -2,7 +2,7 @@
 
 Experiments 0 and 1 use the configured dataset and method filters.
 Experiments 2 and 3 use immutable context or prevalence plans. Run
-creditrisktfmbench --help for available commands and see VSC_RUN.md for
+creditrisktfmbench --help for available commands and see docs/VSC_RUN.md for
 deployment profiles. Explicit --no-submit generates plans without fitting.
 """
 
@@ -335,7 +335,7 @@ def _sweep_points(experiment: str, config: dict, cell: dict, *, archived: bool =
     base_row = config["split"].get("row_limit")
     base_sampling = config["split"].get("sampling")
 
-    if exp == "experiment1" or (exp == "experiment0" and config.get("preflight")):
+    if exp in ("experiment0", "experiment1"):
         # Keep the published headline filename so historical and new fits resume identically.
         points = [{"name": build_method_name(method, {"HPO": True}),
                    "tune": method in HPO_METHODS, "row_limit": base_row, "sampling": base_sampling}]
@@ -383,8 +383,7 @@ def _sweep_points(experiment: str, config: dict, cell: dict, *, archived: bool =
         return [{"name": build_method_name(method, {"min": p, "HPO": tune}), "tune": tune,
                  "row_limit": base_row, "sampling": p} for p in props]
 
-    # Experiment 0 (and any unknown experiment): a single point, no sweep.
-    return [{"name": build_method_name(method, {"HPO": tune}), "tune": tune, "row_limit": base_row, "sampling": base_sampling}]
+    raise ValueError(f"Unknown experiment: {experiment}")
 
 
 def _fit_point(config: dict, cell: dict, point: dict, *, verbose: bool = False,
@@ -511,7 +510,7 @@ def _run_one_point(
 def _run_cells_locally(experiment: str, cells: Sequence[dict], config: dict) -> int:
     """Run every cell (expanded into its sweep points) in-process.
 
-    Returns the number of failed sweep points.
+    Return the count of failed points, including skipped local preflight checks.
     """
     results_root = _results_root()
     n_done = n_skipped = n_failed = 0
@@ -529,6 +528,12 @@ def _run_cells_locally(experiment: str, cells: Sequence[dict], config: dict) -> 
         f"[red]failed {n_failed}[/red]  "
         f"out of {len(cells)} cell(s)"
     )
+    if config.get("preflight") and n_skipped:
+        console.print(
+            "[yellow]A skipped fit cannot validate a new method version. "
+            "Choose a fresh TABPFN_RESULTS_ROOT to rerun the preflight.[/yellow]"
+        )
+        return n_failed + n_skipped
     return n_failed
 
 
@@ -709,6 +714,8 @@ def cmd_experiment(
     #    this machine are skipped (with a warning) and their cells dropped,
     #    so a missing dataset can't abort the whole sweep.
     unavailable = set() if submit is False else _preprocess_if_needed(cells)
+    if unavailable and config.get("preflight"):
+        raise typer.BadParameter("A requested preflight dataset is unavailable. Prepare it or select one task.")
     if unavailable:
         cells = [c for c in cells if (c["task"], c["dataset"]) not in unavailable]
         console.print(
@@ -738,7 +745,7 @@ def cmd_experiment(
         failures = _run_cells_locally(name, cells, config)
         # Local: summarize right away (results are on disk).
         _summarize_now(name)
-        if failures and os.environ.get("TABPFN_REVISION") == "1":
+        if failures and (config.get("preflight") or os.environ.get("TABPFN_REVISION") == "1"):
             raise typer.Exit(code=1)
 
 
@@ -769,7 +776,7 @@ def cmd_resubmit(
         None, help="Experiment names (e.g. Experiment1 Experiment2). Omit with --all."
     ),
     all_experiments: bool = typer.Option(
-        False, "--all", help="Scan and resubmit every experiment (0-3) at once."
+        False, "--all", help="Scan and resubmit Experiments 1 to 3."
     ),
     submit: bool | None = typer.Option(
         None, help="Force on/off the auto-sbatch step. Default: on when on VSC, off locally.",
@@ -793,14 +800,14 @@ def cmd_resubmit(
     from src.utils.resubmit_planner import find_missing_work_items
 
     targets = (
-        ["Experiment0", "Experiment1", "Experiment2", "Experiment3"]
+        ["Experiment1", "Experiment2", "Experiment3"]
         if all_experiments else list(names or [])
     )
     if not targets:
         console.print("[red]Pass experiment name(s) or --all.[/red]")
         raise typer.Exit(code=1)
 
-    if "Experiment0" in targets and os.environ.get("TABPFN_REVISION") == "1":
+    if "Experiment0" in targets:
         raise typer.BadParameter("Resume a preflight with experiment Experiment0 --method NAME.")
     if "Experiment1" in targets and published(_results_root()):
         raise typer.BadParameter("Resume from the original worker directory, outside the sealed release.")
