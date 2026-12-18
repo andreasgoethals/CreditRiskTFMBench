@@ -61,25 +61,24 @@
         <button data-view="tests">Statistical tests</button>
         <button data-view="datasets">Datasets</button>
       </nav>
-      <div class="controls" id="filters">
-        <label>Metric<select id="metric"></select></label>
-        <label
-          >Summary<select id="agg">
-            <option value="mean">Mean score</option>
-            <option value="median">Median score</option>
-            <option value="meanRank">Mean rank</option>
-            <option value="medianRank">Median rank</option>
-          </select></label
-        >
-        <label
-          >Scale<select id="scale">
-            <option value="raw">Original</option>
-            <option value="norm">Normalized</option>
-          </select></label
-        >
-        <label>Datasets<button id="pick" class="field">All datasets</button></label>
-        <label>Model family<select id="family"></select></label>
-        <button id="reset" title="Reset filters" aria-label="Reset filters">↺ Reset</button>
+      <div id="filters">
+        <div class="controls">
+          <label>Metric<select id="metric"></select></label>
+          <label
+            >Datasets<button id="pick" class="field" aria-haspopup="dialog">All datasets</button></label
+          >
+          <label
+            >Model families<button id="family" class="field" aria-haspopup="dialog">
+              All families
+            </button></label
+          >
+          <div id="versionSwitch"></div>
+          <button id="reset" title="Reset all filters" aria-label="Reset all filters">↺ Reset</button>
+        </div>
+        <div id="summarySwitches"></div>
+        <div class="selection-info">
+          <span id="fieldSize"></span><button id="resetSmall" class="plain">↺ Reset</button>
+        </div>
       </div>
       <section class="panel" id="panel" aria-live="polite">Loading the benchmark…</section>
       <div class="footer"><span id="status"></span></div>

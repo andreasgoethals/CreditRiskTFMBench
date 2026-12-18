@@ -1,4 +1,14 @@
-import { analyze, loss, quantile, times, frontier, champions, ranks, matchup } from './analysis.js';
+import {
+  analyze,
+  loss,
+  quantile,
+  times,
+  frontier,
+  champions,
+  ranks,
+  matchup,
+  selectMethods,
+} from './analysis.js';
 import { plot, markers, ordinate } from './frontier.js';
 import { compare } from './stats.js';
 
@@ -69,8 +79,7 @@ let release,
   agg,
   norm,
   rank,
-  rows,
-  visible;
+  rows;
 let sort = 'score',
   ascending = false,
   query = '',
@@ -97,10 +106,109 @@ const direction = () =>
 const showValue = (x) => (rank ? fmt(x, 2) : !norm && key.endsWith('_time') ? secs(x) : fmt(x));
 const summary = () =>
   rank
-    ? $('agg').selectedOptions[0].text + ' · ' + label(key)
+    ? (agg === 'meanRank' ? 'Mean rank' : 'Median rank') + ' · ' + label(key)
     : `${agg === 'mean' ? 'Mean' : 'Median'} ${norm ? 'normalized ' : ''}${label(key)}`;
 const byId = (id) => rows.find((r) => r.id === id);
-const family = () => $('family').value;
+
+const allFamilies = Object.keys(families);
+let selectedFamilies = allFamilies;
+function toggle(id, name, off, on, explanation) {
+  return `<div class="option" id="${id}Option">
+ <div class="option-title">${name}<button class="explain" aria-label="Explain ${name}" aria-describedby="${id}Hint">?</button>
+ <span class="hint" role="tooltip" id="${id}Hint">${explanation}</span></div>
+ <label class="choice">
+ <input id="${id}" type="checkbox" aria-label="${name}: ${on}" aria-describedby="${id}Hint">
+ <span data-state="off">${off}</span><span data-state="on">${on}</span>
+ </label></div>`;
+}
+$('versionSwitch').innerHTML = toggle(
+  'latest',
+  'Model versions',
+  'All',
+  'Latest only',
+  'Latest only keeps each model’s newest generation tested on this task in the selected release. Variants stay together, including TabPFN-3.5 and TabPFN-3.5-Fast.',
+);
+$('summarySwitches').innerHTML = [
+  toggle(
+    'rank',
+    'Compare',
+    'Score',
+    'Rank',
+    'Score shows performance in the chosen metric. Rank orders methods within each dataset. The best earns rank 1 and ties share their average position.',
+  ),
+  toggle(
+    'median',
+    'Across datasets',
+    'Mean',
+    'Median',
+    'We average five folds within each dataset first. Mean gives each dataset equal weight. Median shows the middle score or rank and is less sensitive to extreme values.',
+  ),
+  toggle(
+    'normalized',
+    'Score scale',
+    'Raw',
+    'Normalized',
+    'Raw keeps the original units. Normalized maps the worst method to 0 and the best to 1 within each dataset. We skip datasets where all methods tie. Scaling does not affect ranks.',
+  ),
+].join('');
+for (const box of $$('.choice input')) {
+  const label = box.parentElement;
+  label.onclick = (e) => {
+    if (e.target.dataset.state === (box.checked ? 'on' : 'off')) e.preventDefault();
+  };
+  box.onchange = () => {
+    sort = 'score';
+    ascending = false;
+    render();
+  };
+}
+function showHint(button) {
+  const hint = button.nextElementSibling;
+  const rect = button.getBoundingClientRect();
+  if (rect.bottom < 0 || rect.top > innerHeight) {
+    button.classList.add('dismissed');
+    return;
+  }
+  hint.style.left = Math.max(8, Math.min(innerWidth - hint.offsetWidth - 8, rect.left - 20)) + 'px';
+  hint.style.top =
+    (rect.bottom + hint.offsetHeight + 12 < innerHeight
+      ? rect.bottom + 7
+      : Math.max(8, rect.top - hint.offsetHeight - 7)) + 'px';
+}
+for (const button of $$('.explain')) {
+  button.onfocus = button.onpointerenter = () => {
+    for (const other of $$('.explain:focus,.explain:hover')) {
+      if (other !== button) other.classList.add('dismissed');
+    }
+    button.classList.remove('dismissed');
+    showHint(button);
+  };
+  button.onclick = () => {
+    button.focus();
+    button.classList.remove('dismissed');
+    showHint(button);
+  };
+  button.onpointerleave = (e) => {
+    if (e.pointerType === 'mouse' && !button.matches(':focus-visible')) button.classList.add('dismissed');
+  };
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape')
+    for (const button of $$('.explain:focus,.explain:hover')) button.classList.add('dismissed');
+});
+function alignHints() {
+  for (const button of $$('.explain:focus,.explain:hover')) showHint(button);
+}
+window.addEventListener('resize', alignHints);
+window.addEventListener('scroll', alignHints, true);
+function resetSummary() {
+  for (const id of ['rank', 'median', 'normalized']) $(id).checked = false;
+}
+function familyLabel(list, pool) {
+  if (list.length === 1) return list[0];
+  return list.length === pool.length ? 'All families' : list.length + ' families';
+}
+
 const metricDirection = (k) => (k === 'CalibrationBias' ? '≈ 0' : loss(k) ? '↓' : '↑');
 
 const metricGroups = {
@@ -132,11 +240,16 @@ function metrics(selected) {
     })
     .join('');
 }
-function reset(t) {
+function reset(t, clear = false) {
+  if (clear) {
+    $('latest').checked = false;
+    selectedFamilies = allFamilies;
+    resetSummary();
+  }
   familyTest = false;
   matrixMode = false;
-  rowGroup = '';
-  columnGroup = '';
+  rowGroup = [];
+  columnGroup = [];
   cellMode = 'rate';
   catalogOrder = 'paper';
   catalogReverse = false;
@@ -154,12 +267,6 @@ function reset(t) {
   costAgg = 'median';
   annotations = 'best';
   metrics();
-  $('agg').value = 'mean';
-  $('scale').value = 'raw';
-  $('family').innerHTML = options({
-    '': 'All families',
-    ...Object.fromEntries(Object.keys(families).map((f) => [f, f])),
-  });
   for (const b of $$('[data-go]')) b.setAttribute('aria-pressed', String(b.dataset.go === t));
   render();
   draw();
@@ -173,13 +280,27 @@ function render() {
 
   const fixed = ['tests', 'pair', 'datasets'].includes(view);
   key = $('metric').value;
-  agg = fixed ? 'mean' : $('agg').value;
-  rank = agg.endsWith('Rank');
-  norm = !fixed && !rank && $('scale').value === 'norm';
-  $('filters').classList.toggle('fixed', fixed);
-  for (const id of ['family', 'agg', 'scale'])
-    $(id).parentElement.hidden = fixed || (id === 'scale' && rank);
-  $('filters').classList.toggle('ranks', rank);
+  data = { ...all[task], methods: selectMethods(all[task].methods, selectedFamilies, $('latest').checked) };
+  pair = pair.filter((id) => Object.hasOwn(data.methods, id));
+  rank = !fixed && $('rank').checked;
+  agg = (!fixed && $('median').checked ? 'median' : 'mean') + (rank ? 'Rank' : '');
+  norm = !fixed && !rank && $('normalized').checked;
+  $('summarySwitches').hidden = fixed;
+  $('normalized').disabled = rank;
+  $('normalizedOption').classList.toggle('inactive', rank);
+  $('family').textContent = familyLabel(selectedFamilies, allFamilies);
+  $('family').title = selectedFamilies.join(', ');
+  $('fieldSize').textContent =
+    noun(Object.keys(data.methods).length, 'method') + ' · ' + noun(sets.length, 'dataset');
+  for (const name of ['pd', 'lgd']) {
+    const size = Object.keys(
+      selectMethods(all[name].methods, selectedFamilies, $('latest').checked),
+    ).length;
+    $(name).textContent =
+      noun(size, 'method') +
+      ' · ' +
+      noun(name === task ? sets.length : Object.keys(all[name].datasets).length, 'dataset');
+  }
   $('pick').textContent =
     sets.length === Object.keys(data.datasets).length
       ? 'All datasets'
@@ -210,13 +331,12 @@ function render() {
     ascending = false;
   }
 
-  visible = rows.filter((r) => fixed || !family() || r.family === family());
   const hint = fixed
     ? 'Using the original five-fold mean for each dataset.'
     : rank
-      ? 'Ranks use the full eligible field.'
+      ? 'Ranks use eligible methods in the selected families and versions.'
       : norm
-        ? 'Scaled within each dataset across all eligible methods. Datasets without spread are omitted.'
+        ? 'Scaled within each dataset across eligible methods in the selection. Datasets where all methods tie are omitted.'
         : 'Five folds averaged first. Each dataset has equal weight.';
   $('status').textContent =
     `${task.toUpperCase()} · ${sets.length} dataset${sets.length === 1 ? '' : 's'} · ${rows.length} eligible methods. ${hint}`;
@@ -226,10 +346,12 @@ function render() {
       ' · ' +
       noun(sets.length, 'dataset') +
       ' · Five test folds per method and dataset.';
-  if (!visible.length && view !== 'datasets') {
+  if (!rows.length && view !== 'datasets') {
     panel.innerHTML = head(
       'No comparable results',
-      'Choose another metric, scale or family. Only complete five-fold scores enter the comparison.',
+      norm
+        ? 'Choose Raw or include more families. Normalization requires at least two methods with different complete scores.'
+        : 'Choose another metric or model family. Only complete five-fold results enter the comparison.',
     );
     return;
   }
@@ -308,7 +430,7 @@ function board() {
     ) +
     '<div id="ranking"></div>' +
     note(
-      'Positions and fold wins use all eligible methods, including hidden families. Ties share the fold win equally.' +
+      'Positions and fold wins use eligible methods in the selected families and versions. Search only changes which rows are visible. Ties share the fold win equally.' +
         (!single() ? ' Top 3 counts datasets where the method ranks third or better.' : ''),
     );
   for (const b of $$('[data-chart]'))
@@ -327,7 +449,7 @@ function board() {
 function sorted() {
   const order = (a, b) =>
     typeof a[sort] === 'string' ? a[sort].localeCompare(b[sort]) : a[sort] - b[sort];
-  return visible
+  return rows
     .filter((r) => r.name.toLowerCase().includes(query.toLowerCase().trim()))
     .sort((a, b) => (ascending ? 1 : -1) * order(a, b));
 }
@@ -452,7 +574,7 @@ function details(id, only) {
   const header =
     '<th class="left">Dataset</th>' +
     [1, 2, 3, 4, 5].map((i) => '<th>F' + i + '</th>').join('') +
-    '<th>Mean</th><th>Full rank</th>';
+    '<th>Mean</th><th>Rank</th>';
   const rows = sets.map((d, i) =>
     only && only !== d
       ? ''
@@ -463,7 +585,9 @@ function details(id, only) {
     dot(r.family) +
       `<h3>${label(key)} · original fold scores${key.endsWith('_time') ? ' in seconds' : ''}</h3>` +
       table(header, rows, 'details') +
-      note('Ranks compare the five-fold means across eligible methods. Scroll across to see all folds.') +
+      note(
+        'Ranks compare five-fold means within the selected families and versions. Scroll across to see all folds.',
+      ) +
       `<h3>Compute per fold</h3><div class="cards">${['total_time', 'predict_time', 'fit_time', 'hpo_time'].map((k) => card(label(k), secs(times(data, only ? [only] : sets, id, k, timing)))).join('')}</div>` +
       note(
         `${timing.startsWith('median') ? 'Median' : 'Mean'} across ${only ? 'this dataset' : 'selected datasets'}. Missing times appear as dashes.`,
@@ -493,7 +617,7 @@ function heatmap() {
     ) +
     table(
       '<th class="left stick">Method</th>' + names,
-      visible.map(
+      rows.map(
         (r) =>
           `<tr><td class="left stick">${method(r)}</td>${r.values.map((x, i) => `<td class="heat" data-cell="${sets[i]}" style="--pct:${x == null ? 0 : 4 + 36 * (1 - (r.r[i] - 1) / Math.max(1, rows.length - 1))}%" data-id="${r.id}"><button class="plain" data-tip="${r.name} · ${data.datasets[sets[i]]}&#10;Rank ${r.r[i]} · ${label(key)} ${fmt(r.raw[i])}">${showValue(x)}</button></td>`).join('')}</tr>`,
       ),
@@ -511,8 +635,7 @@ function datasets() {
     const meta = profile[id];
     const scores = analyze(data, [id], key, 'mean', false);
     const best = scores[0];
-    const leaders = scores.filter((r) => r.score === best.score);
-    const values = scores.map((r) => r.value);
+    const ties = best ? scores.filter((r) => r.score === best.score).length - 1 : 0;
     return {
       id,
       name: data.datasets[id],
@@ -520,10 +643,7 @@ function datasets() {
       total: meta ? meta.numeric + meta.categorical : null,
       value: best?.score,
       leader: best,
-      ties: leaders.length - 1,
-      methods: scores.length,
-      median: values.length ? quantile(values, 0.5) : null,
-      range: values.length ? [Math.min(...values), Math.max(...values)] : null,
+      ties,
     };
   });
   items.sort((a, b) => {
@@ -542,7 +662,6 @@ function datasets() {
   const headers = (columns) =>
     Object.entries(columns)
       .map(([v, name]) => {
-        if (v === 'range') return '<th>Score range</th>';
         return `<th ${v === catalogOrder ? 'aria-sort="' + (catalogReverse ? 'descending' : 'ascending') + '"' : ''}><button class="sort" data-order="${v}">${name} ${v === catalogOrder ? (catalogReverse ? '↓' : '↑') : '↕'}</button></th>`;
       })
       .join('');
@@ -586,29 +705,12 @@ function datasets() {
         'Profiles describe the processed benchmark data. Row bars are relative to the largest displayed dataset. Stacked bars show the mix of predictors.',
       );
   if (other.length) {
-    const restricted =
-      release.version === 'v1' && task === 'lgd' && other.every((d) => d.id.startsWith('proplgd'));
-    const records = other.map((d) =>
-      line(
-        d,
-        `<td data-field="Methods">${d.methods}</td><td data-field="Score range">${d.range ? d.range.map(showValue).join(' to ') : '—'}</td><td data-field="Median">${showValue(d.median)}</td>`,
-      ),
-    );
     content +=
-      `<h3>${restricted ? 'Proprietary portfolios' : 'Results without dataset profiles'}</h3>` +
-      note(
-        'The range and median summarize the five-fold means across eligible methods. Only benchmark results are shown.',
-      ) +
+      note('Dataset profiles are unavailable for this selection. Select a dataset to see its results.') +
       table(
-        headers({
-          name: 'Dataset',
-          methods: 'Methods',
-          range: 'Range',
-          median: 'Median',
-          value: bestTitle,
-        }),
-        records,
-        'catalog results-only',
+        '<th>Dataset</th><th>' + bestTitle + '</th>',
+        other.map((d) => line(d, '')),
+        'catalog',
       );
   }
   panel.innerHTML = content;
@@ -637,8 +739,8 @@ function methodOptions(id) {
     .join('');
 }
 let matrixMode = false,
-  rowGroup = '',
-  columnGroup = '',
+  rowGroup = [],
+  columnGroup = [],
   cellMode = 'rate';
 function compareViews() {
   const toggle = `<div class="tools seg" role="group" aria-label="Comparison view"><button data-pair-mode="pair" aria-pressed="${!matrixMode}">Two methods</button><button data-pair-mode="matrix" aria-pressed="${matrixMode}">Win/loss matrix</button></div>`;
@@ -657,21 +759,18 @@ function compareViews() {
 }
 
 function winMatrix(title) {
-  const groups = {
-    '': 'All families',
-    ...Object.fromEntries(
-      Object.keys(families)
-        .filter((f) => rows.some((r) => r.family === f))
-        .map((f) => [f, f]),
-    ),
-  };
-  if (!(rowGroup in groups)) rowGroup = '';
-  if (!(columnGroup in groups)) columnGroup = '';
-  const across = rows.filter((r) => !columnGroup || r.family === columnGroup);
-  const down = rows.filter((r) => !rowGroup || r.family === rowGroup);
+  const pool = allFamilies.filter((f) => rows.some((r) => r.family === f));
+  const active = (list) =>
+    list.some((f) => pool.includes(f)) ? list.filter((f) => pool.includes(f)) : pool;
+  const rowSelection = active(rowGroup),
+    columnSelection = active(columnGroup);
+  const across = rows.filter((r) => columnSelection.includes(r.family));
+  const down = rows.filter((r) => rowSelection.includes(r.family));
+  const axisPicker = (id, title, selected) =>
+    `<label>${title}<button class="field" id="${id}" aria-haspopup="dialog">${familyLabel(selected, pool)}</button></label>`;
   const picker = (id, label, pool, value) =>
     `<label>${label}<select id="${id}">${options(pool, value)}</select></label>`;
-  const controls = `<div class="comparison-tools">${picker('rowGroup', 'Row methods', groups, rowGroup)}${picker('columnGroup', 'Column methods', groups, columnGroup)}${picker('cellMode', 'Show', { rate: 'Win rate', counts: 'Wins – losses' }, cellMode)}<button id="swapAxes" title="Swap row and column families">⇄ Swap</button></div>`;
+  const controls = `<div class="comparison-tools">${axisPicker('rowGroup', 'Row methods', rowSelection)}${axisPicker('columnGroup', 'Column methods', columnSelection)}${picker('cellMode', 'Show', { rate: 'Win rate', counts: 'Wins – losses' }, cellMode)}<button id="swapAxes" title="Swap row and column families">⇄ Swap</button></div>`;
   const legend = `<div class="wl-legend"><span>More losses</span><i></i><span>More wins</span><small>Scroll across or down for more methods.</small></div>`;
   const names = across
     .map((b) => `<th scope="col" data-column="${b.id}"><span>${b.name}</span></th>`)
@@ -709,20 +808,28 @@ function winMatrix(title) {
       'win-grid',
     ) +
     note(
-      'Methods are ordered by mean ' +
-        label(key) +
-        ' across datasets. Colour reflects wins minus losses.',
+      'Methods are ordered by mean ' + label(key) + ' across datasets. Colour reflects wins minus losses.',
     );
-  for (const [id, set] of [
-    ['rowGroup', (v) => (rowGroup = v)],
-    ['columnGroup', (v) => (columnGroup = v)],
-    ['cellMode', (v) => (cellMode = v)],
-  ]) {
-    $(id).onchange = (e) => {
-      set(e.target.value);
-      render();
-    };
-  }
+  $('rowGroup').onclick = () =>
+    chooseFamilies(
+      'Row methods',
+      pool,
+      rowSelection,
+      (v) => (rowGroup = v.length === pool.length ? [] : v),
+      rows,
+    );
+  $('columnGroup').onclick = () =>
+    chooseFamilies(
+      'Column methods',
+      pool,
+      columnSelection,
+      (v) => (columnGroup = v.length === pool.length ? [] : v),
+      rows,
+    );
+  $('cellMode').onchange = (e) => {
+    cellMode = e.target.value;
+    render();
+  };
   $('swapAxes').onclick = () => {
     [rowGroup, columnGroup] = [columnGroup, rowGroup];
     render();
@@ -802,7 +909,7 @@ function duel(title) {
 }
 function statistics() {
   const group = familyTest ? champions(rows, task) : rows;
-  const toggle = `<div class="tools seg"><button data-test="all" aria-pressed="${!familyTest}">All methods</button><button data-test="family" aria-pressed="${familyTest}">Family representatives · exploratory</button></div>`;
+  const toggle = `<div class="tools seg"><button data-test="all" aria-pressed="${!familyTest}">Included methods</button><button data-test="family" aria-pressed="${familyTest}">Family representatives · exploratory</button></div>`;
   const title = head(
     'Statistical tests',
     `Within-dataset ranks by ${label(key)} · ${noun(sets.length, 'dataset')} · ${group.length} methods`,
@@ -817,7 +924,7 @@ function statistics() {
           : familyTest && group.length !== 4
             ? 'Only ' +
               group.length +
-              ' of four representatives have complete data. Choose another metric or compare all eligible methods.'
+              ' of four representatives are available. Include all four model families and choose a metric with complete results for each representative.'
             : 'Select a metric with between two and 100 eligible methods.',
       );
     return;
@@ -873,7 +980,7 @@ function efficiency() {
   const name = (k) => (k === 'rate' ? 'Inference per 1,000 observations' : measures[k] + ' per fold');
   const title = (k) => (timing === 'mean' ? 'Mean ' : 'Median ') + name(k).toLowerCase();
   function points(k) {
-    return visible
+    return rows
       .map((r) => ({
         ...r,
         y: ordinate(key, rank, norm, r.value),
@@ -900,7 +1007,7 @@ function efficiency() {
   panel.innerHTML =
     head(
       'Efficiency frontier',
-      `${timed.length} of ${visible.length} methods with complete timing · Lower left is better. The steps trace the best performance within each time budget.`,
+      `${timed.length} of ${rows.length} methods with complete timing · Lower left is better. The steps trace the best performance within each time budget.`,
     ) +
     `<div class="plot-controls">${control('clock', 'Compute measure', measures, clock)}${control('costAgg', 'Time across datasets', { median: 'Median', mean: 'Mean' }, timing, withRate)}${control('axis', 'Time axis', { log: 'Logarithmic', linear: 'Linear' }, zero ? 'linear' : axis, zero)}${control('labels', 'Method labels', { best: notebook ? 'Automatic' : 'Frontier', all: 'All that fit', none: 'Off' }, annotations)}</div>`;
   for (const [id, set] of [
@@ -1056,20 +1163,19 @@ function burst(e) {
     ).onfinish = () => el.remove();
   }
 }
-$('pick').onclick = () => {
+
+function chooseMany(title, entries, selected, apply, description = '') {
   dialog(
-    'Compare datasets',
-    `<div class="checks">${Object.entries(data.datasets)
-      .map(
-        ([id, name]) =>
-          `<label><input type="checkbox" value="${id}" ${sets.includes(id) ? 'checked' : ''}> ${name}</label>`,
-      )
-      .join('')}</div>
- <div class="tools"><button id="all">Select all</button><button id="none">Clear</button><button id="apply" class="primary">Apply</button></div>`,
+    title,
+    (description ? note(description) : '') +
+      `<div class="checks">${entries.map(([id, text]) => `<label><input type="checkbox" value="${id}" ${selected.includes(id) ? 'checked' : ''}> ${text}</label>`).join('')}</div>
+ <div class="tools selection-tools"><button id="all">Select all</button><button id="none">Clear</button><button id="apply" class="primary">Apply</button></div>`,
   );
   const boxes = $$('.checks input');
   const validate = () => {
-    $('apply').disabled = !boxes.some((b) => b.checked);
+    const n = boxes.filter((b) => b.checked).length;
+    $('apply').disabled = !n;
+    $('apply').textContent = n ? 'Apply (' + n + ')' : 'Apply';
   };
   boxes.forEach((b) => (b.onchange = validate));
   for (const id of ['all', 'none'])
@@ -1077,13 +1183,45 @@ $('pick').onclick = () => {
       boxes.forEach((b) => (b.checked = id === 'all'));
       validate();
     };
+  validate();
   $('apply').onclick = () => {
-    sets = boxes.filter((b) => b.checked).map((b) => b.value);
+    apply(boxes.filter((b) => b.checked).map((b) => b.value));
     $('modal').close();
     render();
   };
+}
+function chooseFamilies(title, pool, current, apply, methods) {
+  const choices = pool.map((f) => [
+    f,
+    `${dot(f)}<small>${noun(methods.filter((m) => m.family === f).length, 'method')}</small>`,
+  ]);
+  chooseMany(
+    title,
+    choices,
+    current,
+    apply,
+    pool === allFamilies
+      ? 'Ranks, normalization, fold wins and tests use the chosen families and versions.'
+      : 'Choose among the families included in this comparison.',
+  );
+}
+$('pick').onclick = () =>
+  chooseMany('Compare datasets', Object.entries(data.datasets), sets, (chosen) => (sets = chosen));
+$('family').onclick = () => {
+  const available = selectMethods(all[task].methods, allFamilies, $('latest').checked);
+  chooseFamilies(
+    'Compare model families',
+    allFamilies,
+    selectedFamilies,
+    (chosen) => {
+      selectedFamilies = chosen;
+      rowGroup = [];
+      columnGroup = [];
+      query = '';
+    },
+    Object.values(available),
+  );
 };
-
 const docs = repo + '/blob/main/docs/';
 const guide = docs + 'CONTRIBUTING.md';
 $('docs').onclick = () =>
@@ -1171,12 +1309,12 @@ $('guide').onclick = () =>
     'How to read CreditArena',
     `<h3>1 · Choose a prediction task</h3><p>PD predicts whether a borrower defaults. LGD estimates the share lost following default. AUC and R² are the primary scores. Arrows mark which direction is better.</p>
 <h3>2 · Choose how to compare</h3><p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
-<p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. A rank or score always uses the complete eligible field, even when you hide model families.</p>
+<p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. Change families or versions to recompute ranks, normalized scores, wins and tests for those methods. Search only hides rows. Latest only refers to each model’s newest generation evaluated in this benchmark release.</p>
 <h3>3 · Explore datasets and methods</h3><p>Open Datasets for portfolio summaries or Score matrix to compare methods on individual datasets. Under Head to head, choose Win/loss matrix to compare every pair. A method wins a dataset only if its five-fold mean is strictly better. Ties count for neither method.</p><h3>4 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. The frontier plots prediction error or rank against time. For AUC and R² it uses one minus the score, so lower and farther left is better. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method. Only methods with complete measurements are compared. Empty timings are unavailable. A zero search time means tuning was skipped.</p>
 <p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
   );
 $('close').onclick = () => $('modal').close();
-$('reset').onclick = () => reset(task);
+$('reset').onclick = $('resetSmall').onclick = () => reset(task, true);
 for (const b of $$('[data-go]'))
   b.onclick = (e) => {
     if (task !== b.dataset.go) reset(b.dataset.go);
@@ -1211,9 +1349,7 @@ panel.onclick = (e) => {
     render();
   } else if (d.dataset) {
     if (view === 'pair' || view === 'datasets') {
-      $('family').value = '';
-      $('agg').value = 'mean';
-      $('scale').value = 'raw';
+      resetSummary();
     }
     sort = 'score';
     ascending = false;
@@ -1254,12 +1390,6 @@ async function selectVersion(version) {
   const [pd, lgd] = await Promise.all(['pd', 'lgd'].map((t) => read(release.version + '/' + t + '.json')));
   all = { pd, lgd };
   $('source').href = 'https://huggingface.co/datasets/' + release.dataset + '/tree/' + release.version;
-  for (const t of ['pd', 'lgd'])
-    $(t).textContent =
-      Object.keys(all[t].methods).length +
-      ' methods · ' +
-      Object.keys(all[t].datasets).length +
-      ' datasets';
   reset(task);
 }
 async function start() {

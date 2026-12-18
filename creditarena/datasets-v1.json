@@ -113,6 +113,41 @@
       "numeric": 10,
       "categorical": 7,
       "rate": 59.05
+    },
+    "proplgd1": {
+      "paper": "LGD3",
+      "rows": 58862,
+      "numeric": 9,
+      "categorical": 0,
+      "rate": 70.69
+    },
+    "proplgd2": {
+      "paper": "LGD4",
+      "rows": 4637,
+      "numeric": 29,
+      "categorical": 23,
+      "rate": 39.2
+    },
+    "proplgd3": {
+      "paper": "LGD5",
+      "rows": 2545,
+      "numeric": 2,
+      "categorical": 0,
+      "rate": 22.81
+    },
+    "proplgd4": {
+      "paper": "LGD6",
+      "rows": 762,
+      "numeric": 114,
+      "categorical": 88,
+      "rate": 32.34
+    },
+    "proplgd5": {
+      "paper": "LGD7",
+      "rows": 594,
+      "numeric": 179,
+      "categorical": 77,
+      "rate": 33.01
     }
   }
 }

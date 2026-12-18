@@ -208,3 +208,34 @@ def test_win_matrix_uses_dataset_means_and_keeps_ties_in_denominator():
         }
     """
     subprocess.run([NODE, "--input-type=module", "-e", script, str(source)], check=True)
+
+
+def test_model_selection_uses_available_generations_before_metric_eligibility():
+    source = SCRIPT.with_name("analysis.js")
+    script = """
+        import {readFileSync} from "node:fs";
+        import assert from "node:assert/strict";
+        const {selectMethods, analyze, generations} = await import(
+            "data:text/javascript;base64," + readFileSync(process.argv[1],"base64"));
+        const tfm = ['TFM'], both = [...tfm,'Gradient boosting'];
+        const versions = Object.values(generations).flat(2);
+        assert.equal(new Set(versions).size, versions.length);
+        const methods = Object.fromEntries([...versions,'standalone'].map(id=>[id,{name:id,family:'TFM'}]));
+        methods.catboost={name:'CatBoost',family:'Gradient boosting'};
+        const current = selectMethods(methods,both,true);
+        assert.deepEqual(Object.keys(current).sort(),[
+            'causilo','tabpfn-3.5','tabpfn-3.5-fast','mitra-v2','tabicl-v2',
+            'kumo-tabular','kumo-tabular-medium','kumo-tabular-small','standalone','catboost'
+        ].sort());
+        assert.deepEqual(selectMethods(methods,both,false),methods);
+        const historical = Object.fromEntries(['tabpfn-real','tabpfn','catboost','tabpfn-v2']
+            .map(id=>[id,methods[id]]));
+        assert.deepEqual(Object.keys(selectMethods(historical,tfm,true)), ['tabpfn-real','tabpfn-v2']);
+        const panel = {keys:['AUC','total_time'],methods:selectMethods(historical,both,true),
+            folds:{d:{tabpfn:Array(5).fill([1,1]), 'tabpfn-v2':Array(5).fill([.75,null]),
+                      'tabpfn-real':Array(5).fill([.5,null]),catboost:Array(5).fill([.25,2])}}};
+        const results=analyze(panel,['d'],'AUC','mean',true);
+        assert.deepEqual(results.map(r=>[r.value,r.avgRank,r.wins]),[[1,1,1],[.5,2,0],[0,3,0]]);
+        assert.deepEqual(analyze(panel,['d'],'total_time','mean',false).map(r=>r.id),['catboost']);
+    """
+    subprocess.run([NODE, "--input-type=module", "-e", script, str(source)], check=True)

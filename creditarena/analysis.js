@@ -1,4 +1,4 @@
-// Pure calculations, independent of the visible table order and family filter.
+// Pure calculations, independent of the table ordering and search.
 export const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 export function quantile(a, p) {
   const b = a.slice().sort((x, y) => x - y),
@@ -106,4 +106,36 @@ export function matchup(a, b) {
   const wins = diff.filter((x) => x > 0).length;
   const losses = diff.filter((x) => x < 0).length;
   return { diff, wins, losses, ties: diff.length - wins - losses, rate: wins / diff.length };
+}
+
+// Oldest to newest, with sibling variants in the same generation. Use the
+// newest available in this task and benchmark release, before metric filtering.
+export const generations = {
+  TabPFN: [
+    ['tabpfn'],
+    ['tabpfn-v2', 'tabpfn-real'],
+    ['tabpfn-2.5'],
+    ['tabpfn-v3'],
+    ['tabpfn-3.5', 'tabpfn-3.5-fast'],
+  ],
+  Causilo: [['causilo-v1-0'], ['causilo']],
+  TabICL: [['tabicl'], ['tabicl-v2']],
+  Mitra: [['mitra'], ['mitra-v2']],
+  Kumo: [['kumo-tabular-small', 'kumo-tabular-medium', 'kumo-tabular']],
+};
+
+export function selectMethods(methods, families, latest) {
+  const hidden = new Set();
+  if (latest) {
+    for (const versions of Object.values(generations)) {
+      let found = false;
+      for (const siblings of versions.slice().reverse()) {
+        if (found) siblings.forEach((id) => hidden.add(id));
+        else found = siblings.some((id) => Object.hasOwn(methods, id));
+      }
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(methods).filter(([id, m]) => families.includes(m.family) && !hidden.has(id)),
+  );
 }

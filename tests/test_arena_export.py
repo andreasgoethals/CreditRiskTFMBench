@@ -127,12 +127,12 @@ def test_public_inference_medians_match_the_v1_report():
         assert measured[task] == expected
 
 
-def test_public_profiles_exclude_proprietary_portfolios_and_match_report():
+def test_all_dataset_profiles_only_include_published_summary_fields():
     catalog = json.loads((arena.ROOT / "catalog.json").read_bytes())["datasets"]
     profiles = json.loads((arena.ROOT / "datasets-v1.json").read_bytes())
     assert set(profiles) == {"pd", "lgd"}
     assert set(profiles["pd"]) == set(catalog["pd"])
-    assert set(profiles["lgd"]) == {"freddie", "lendingclub"}
+    assert set(profiles["lgd"]) == set(catalog["lgd"])
     report = (arena.ROOT.parent / "output" / "All_Results.md").read_text(encoding="utf-8")
     blocks = report.split("target_max\n")[1:3]
     for task, block in zip(("pd", "lgd"), blocks, strict=True):
