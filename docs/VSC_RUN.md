@@ -4,7 +4,7 @@ Experiment 1 uses wICE, with all timed GPU comparisons on H100. Experiments 2 an
 
 After a fast-forward in DATA, run `git submodule status`. If the library is behind the recorded pin, check that its working tree is clean, that the old commit is preserved upstream and that no jobs need the checkout. Run `git submodule update --init --checkout -- vsc-library` and verify that `git rev-parse HEAD:vsc-library` matches `git -C vsc-library rev-parse HEAD`. Update the pin itself through the Literature workspace when publishing a library release.
 
-For a public website update, [rebuild CreditArena from its Dataset tag](CREDITARENA.md#rebuild-the-space-from-a-public-release). No VSC access is required. To collect an approved Experiment 1 release for private analysis, use the [verified downloader](CREDITARENA.md#download-a-private-release).
+For a public website update, [rebuild CreditArena from its Dataset tag](CREDITARENA.md#rebuild-the-space-from-a-public-release). No VSC access is required. To collect an approved Experiment 1 release for private analysis, use the [verified downloader](#download-a-private-release).
 
 ## Access and storage
 
@@ -72,7 +72,7 @@ The Experiment 1 XGBoost search bounds `min_child_weight` to `[0.01, 10]` to avo
 
 The workstation and wICE PROJECT use the same relative layout. The private Experiment 1 inventory at `output/experiment1/releases/v1.json` identifies each dataset, method, measured timing status, relative path and both SHA-256 checksums. The path is relative to `output/experiment1/results/`. Each directory contains `metrics.json` and `predictions.npz` for all five folds. Keep both files together in private storage. Never upload this tree to GitHub or Hugging Face.
 
-For a new workstation, use the [verified release downloader](CREDITARENA.md#download-a-private-release). Run these commands from the repository root with the workstation environment active.
+For a new workstation, use the [verified release downloader](#download-a-private-release). Run these commands from the repository root with the workstation environment active.
 
 ```powershell
 python -m src.utils.releases output --version v1
@@ -84,6 +84,17 @@ The paper release contains 644 PD and 280 LGD pairs. Its 399 evaluations without
 The default run executes 12 general and four paper notebooks. The optional `paper/Benchmark_diagnostics` also requires the paired predictions described in that notebook. `general/Individual_Method_Runner` fits an example model. Select either by name with `python -m src.utils.run_notebooks NAME --no-md --no-captions`. Use `--update-notebooks` to refresh tracked notebooks. Inspect outputs for private paths and identifiers before committing. Without that flag executed copies go to `output/notebooks/<group>/`.
 
 Set `TABPFN_ANALYSIS_ROOT` to an alternative complete output tree and `TABPFN_OUTPUT_ROOT` to redirect reports. Clear worker overrides such as `TABPFN_RESULTS_ROOT` before rebuilding the paper. The notebook inventory stays pinned to v1.
+
+### Download a private release
+
+Use the [VSC access procedure](#access-and-storage) and activate the workstation environment. Replace the host, allocation and digest with those of the approved release. Read the digest independently with `sha256sum` on the VSC release manifest.
+
+```powershell
+python -m src.utils.download_release --host USER@login.hpc.kuleuven.be --root /lustre1/project/ALLOCATION/CreditRiskTFMBench/output --version v1 --output output --manifest-sha256 DIGEST
+python -m src.utils.check_method --release-root output --version v1
+```
+
+The downloader checks the SSH return status and both output streams, verifies the inventory and downloads only missing files by batch SFTP. It checks hashes for existing and incoming files before installing the manifest last. It stops on conflicts. Building or downloading a release requires a filesystem that supports hard links for publication. Keep this directory private. It includes individual outcomes and predictions.
 
 ### Prepare another private release
 

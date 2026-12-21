@@ -12,7 +12,8 @@ The method identifier retains its original HPO suffix. Historical Experiments
 2 and 3 store several sweep points
 inside one packed JSON file or shard. The resulting table includes a method,
 sweep axis and sweep value so readers can select the intended comparison.
-Current train-only curves use src.utils.curve_results to read per-fit NPZ files.
+For current train-only curves, src.utils.curve_results reads fit metadata
+from SQLite without loading the prediction arrays.
 
 Falls back to pandas if ``polars`` is not installed (warns once).
 """

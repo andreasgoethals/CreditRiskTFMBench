@@ -152,7 +152,23 @@ def test_frontier_navigation_and_notebook_zoom():
         const url = text => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
         const analysis = url(source('analysis.js'));
         const chart = url(source('frontier.js').replace('./analysis.js', analysis));
-        const {viewport, magnify, detailBounds, ordinate} = await import(chart);
+        const {viewport, magnify, detailBounds, ordinate, timeScale} = await import(chart);
+        const scale = timeScale([0, .01, .1, 1, 10], true);
+        assert.ok(0 < scale.position(0) && scale.position(0) < scale.split);
+        assert.ok(scale.split < scale.position(.01));
+        const spacing = scale.position(.1) - scale.position(.01);
+        assert.ok(Math.abs(scale.position(10) - scale.position(1) - spacing) < 1e-12);
+        for (const t of [.01, .1, 1, 10]) {
+          assert.ok(Math.abs(scale.value(scale.position(t)) - Math.log10(t)) < 1e-12);
+        }
+        // Panning entirely into the zero band must leave no positive tick range.
+        assert.equal(scale.value(0),scale.value(scale.split));
+        assert.equal(timeScale([0, 0],true),null);
+        assert.equal(timeScale([1, 2],true).split,0);
+        const linear = timeScale([0, 1, 2], false);
+        assert.equal(linear.position(0),0);
+        assert.equal(linear.position(2),2 * linear.position(1));
+        assert.ok(timeScale([0, .001],true).position(.001) > scale.split);
         const {times} = await import(analysis);
         const anchor = {x:.15,y:.8};
         const zoom = magnify(viewport(),4,anchor);

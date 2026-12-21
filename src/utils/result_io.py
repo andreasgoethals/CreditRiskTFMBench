@@ -7,7 +7,8 @@ with metrics.json and predictions.npz. Its inventory selects the exact result
 for each method and dataset. Worker outputs use flat pairs in a separate,
 unpublished directory so that retries cannot change an accepted release.
 
-The current learning curves use per-fit NPZ files (see src.utils.curve_results).
+Current train-only curves use one SQLite database per dataset and method
+(see src.utils.curve_store).
 The original Experiments 2 and 3 packed points in method JSON files or shards. A point keeps its row-budget or minority-fraction suffix, for example
 ``tabpfn_v3__row20000``. Readers also accept archived result directories
 with the layout ``<base>/<experiment>/<task>/<dataset>/``.

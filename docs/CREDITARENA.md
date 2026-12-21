@@ -23,20 +23,9 @@ python -m src.utils.arena --from-hub --version v1 --publish
 
 This updates only the Space. Use the latest release tag. The version picker retains earlier releases. Hub edits alone do not trigger a rebuild.
 
-## Download a private release
-
-Use the [VSC access procedure](VSC_RUN.md#access-and-storage) and activate the workstation environment. Replace the host, allocation and digest with those of the approved release. Read the digest independently with `sha256sum` on the VSC release manifest.
-
-```powershell
-python -m src.utils.download_release --host USER@login.hpc.kuleuven.be --root /lustre1/project/ALLOCATION/CreditRiskTFMBench/output --version v1 --output output --manifest-sha256 DIGEST
-python -m src.utils.check_method --release-root output --version v1
-```
-
-The downloader checks the SSH return status and both output streams, verifies the inventory and downloads only missing files by batch SFTP. It checks hashes for existing and incoming files before installing the manifest last. It stops on conflicts. Building or downloading a release requires a filesystem that supports hard links for publication. Keep this directory private. It includes individual outcomes and predictions.
-
 ## Review and publish
 
-1. Test new methods or datasets with [Experiment 0](CONTRIBUTING.md). For reviewed fixed-setting adapters, follow the [private method procedure](CONTRIBUTING.md#evaluate-a-reviewed-private-method). Use a new [private release](VSC_RUN.md#prepare-another-private-release) for any official change. Keep distinct checkpoint versions as separate methods. Include each method on every dataset for its task.
+1. Test new methods or datasets with [Experiment 0](CONTRIBUTING.md). For reviewed fixed-setting adapters, follow the [private method procedure](CONTRIBUTING.md#evaluate-a-reviewed-private-method). Create a new release inventory for any official change. Reuse unchanged results and give updated results a new version. Keep distinct checkpoint versions as separate methods. Include each method on every dataset for its task.
 2. Check disclosure permissions and register only public aliases, labels and families in [catalog.json](../creditarena/catalog.json). Review the measurement lists in [arena.py](../src/utils/arena.py). Some combinations of aggregate measures reveal portfolio statistics such as prevalence. Require permission for this level of disclosure before uploading.
 3. Generate the proposed files with `python -m src.utils.arena --version v1 --preview ../creditarena-review`. Replace `v1` with the new release tag throughout. **Omitting `--from-hub` reads the private results.** Inspect the sibling `dataset` folder for aliases, headers and five rows per method and dataset. Compare both tasks with the benchmark report and confirm that missing timings are blank.
 4. Sign in with write access to both repositories and run `python -m src.utils.arena --version v1 --publish` for the reviewed tag.
@@ -58,8 +47,8 @@ The [static site](../creditarena/) runs entirely in the browser. The leaderboard
 - **Head to head** shows which datasets each method won and the score gaps. Select a cell in the win/loss matrix to open that pair.
 - **Datasets** shows the full release, independently of comparison filters. Use **Columns** to choose data characteristics and summaries of ROC AUC for PD or R² for LGD. Each method contributes its five-fold mean. Spread is the best score minus the worst. Opening a dataset starts a comparison of all its methods and versions.
 
-- **Efficiency frontier** recalculates the frontier among visible methods with complete timings. Performance and time have separate controls. The defaults match the paper’s mean performance and median time across datasets. Lower left is better. The steps show the best performance attainable within a time budget. Time uses a log axis unless you select linear or a time is zero.
-- **Notebook · four panels** pairs each overview with a close-up. The outlined region follows the close-up as you pan and zoom. Use the wheel, pinch or +/− to zoom, drag or press arrow keys to pan and press Home to reset. Select **Locate** to highlight a method or **SVG** to save a chart.
+- **Efficiency frontier** recalculates the frontier among visible methods with complete timings. Performance and time have separate controls. The defaults match the paper’s mean performance and median time across datasets. Lower left is better. The steps show the best performance attainable within a time budget. Choose total compute time, hyperparameter optimization (HPO), training / fitting or inference. Total time adds HPO, final fitting or context preparation, and test inference. Missing timings are excluded. On the default logarithmic axis, a shaded band separates zero from positive times. Switch to linear to place zero on the same scale.
+- **Overview + detail** compares total compute per fold with inference per 1,000 rows. Each chart has a linked close-up. The outlined region follows the close-up as you pan and zoom. Use the wheel, pinch or +/− to zoom, drag or press arrow keys to pan and press Home to reset. Select **Locate** to highlight a method or **SVG** to save a chart.
 
 The [v1 profiles](../creditarena/datasets-v1.json) use the dimensions and outcomes in the [report](../output/All_Results.md#the-credit-datasets). Missing cells count null predictor values, excluding the target. Register approved aggregate fields for each new release and retain portfolio aliases. The [inference medians](../creditarena/inference-v1.json) apply to the full v1 dataset selection only. Fold sizes are private, so the browser cannot calculate these rates for a subset.
 

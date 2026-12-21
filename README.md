@@ -4,7 +4,7 @@
 [![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
 [![Python 3.10–3.12](https://img.shields.io/badge/python-3.10%E2%80%933.12-blue.svg)](pyproject.toml)
 
-**[Explore CreditArena on Hugging Face](https://huggingface.co/spaces/AndreasG2001/CreditArena)** · [Download fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena) · [Contribute](docs/CONTRIBUTING.md) · [Run on VSC](docs/VSC_RUN.md)
+**[Explore CreditArena on Hugging Face](https://huggingface.co/spaces/AndreasG2001/CreditArena)** · [Download fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena) · [Contribute](docs/CONTRIBUTING.md)
 
 How well can a pretrained model predict **whether a borrower will default** and **how much a lender will lose if they do**? CreditRiskTFMBench compares tabular foundation models (TFMs) with gradient boosting, deep neural networks and classical credit models. It also measures how performance changes when labeled examples or defaults are scarce.
 
@@ -29,7 +29,7 @@ Choose PD or LGD, filter by model family and compare all versions or just the ne
 
 - **Datasets** summarizes the full release. Choose columns for features, missing values, outcomes and the distribution of performance across methods.
 - **Performance by dataset** shows scores or ranks. **Win/loss matrix** compares every pair of methods. Select a cell to see the dataset breakdown in **Head to head**.
-- **Efficiency frontier** shows how performance changes with the time budget. Choose **Notebook · four panels** to compare total compute and inference with linked close-ups.
+- **Efficiency frontier** shows how performance changes with the time budget. Choose **Overview + detail** to compare total time per fold with inference per 1,000 rows, each with a linked close-up.
 
 The Space covers Experiment 1. Each public row summarizes one test fold. The underlying portfolios, targets and individual predictions stay private. To [rebuild the Space from a public Dataset tag](docs/CREDITARENA.md#rebuild-the-space-from-a-public-release), run these commands from the repository root with Python and Git. No private inputs or Hugging Face account are needed.
 
@@ -70,7 +70,7 @@ The [benchmark diagnostics](notebooks/paper/Benchmark_diagnostics.ipynb) include
 - **Performance.** Higher AUC and R² are better. A rank of 1 is best. Normalized scores place the worst method at 0 and the best at 1 within each dataset. The time–performance plots show one minus the corresponding score, so the lower left is preferable.
 - **Paired comparisons.** We compare methods on the same datasets and report mean gains alongside median gains and dataset wins. In the auxiliary experiments we average repeated draws within folds, then folds within datasets, then datasets at each setting. Rank tests use the individual dataset scores and retain their standard mean ranks.
 - **Statistical evidence.** The primary omnibus test uses the Iman–Davenport F approximation to Friedman’s statistic, with one observation per dataset and method. For the family comparison, we take the best mean rank in each of three groups (TFMs, gradient boosting and deep tabular models) and add logistic regression for PD or linear regression for LGD. We rank those four methods again within each dataset. This comparison is exploratory because we choose and evaluate the representatives on the same datasets. The descriptive fold-win charts give each fold one win, divided equally among tied leaders.
-- **Cost.** The timed subset comprises 26 PD and 23 LGD methods. CPU baselines and GPU-based TFMs use different hardware. The common total includes search, fitting or context preparation, and test prediction. We sum the measured stages within each fold for total time. We report the median of the five-fold dataset means for typical runtime. The separate prediction benchmark scales each fold’s test time to 1,000 rows before aggregation. Separate validation prediction is recorded only where available. The fold field `used_hpo` records whether a search ran.
+- **Cost.** The timed subset comprises 26 PD and 23 LGD methods. CPU baselines and GPU-based TFMs use different hardware. Total compute time sums hyperparameter optimization (HPO), final fitting or context preparation, and test inference within each fold. We report the median of the five-fold dataset means for typical runtime. The separate prediction benchmark scales each fold’s test time to 1,000 rows before aggregation. Separate validation prediction is recorded only where available. The fold field `used_hpo` records whether a search ran.
 - **Learning curves.** The three best-ranked TFMs per task by mean dataset rank, with median rank breaking ties, compete against CatBoost and the regression baseline. These fits use fixed settings without a validation split. Experiment 2 holds the test panel fixed within each fold on nine PD and four LGD datasets. Experiment 3 changes default prevalence in both training and testing on six PD datasets. Its test panel therefore changes with prevalence.
 
 ## Data and reproducibility
@@ -92,7 +92,7 @@ python -m src.utils.run_notebooks --list
 python -m pytest -q tests/test_run_notebooks.py tests/test_notebook_integrity.py
 ```
 
-These checks require no borrower data. The [package specification](pyproject.toml) pins the TALENT fork and declares dependency ranges. The [runtime records](config/vsc/) identify the actual cluster images. Some methods require additional packages, licensed checkpoints or GPU access. The optional VSC reference submodule is unnecessary for local use.
+These checks require no borrower data. The [package specification](pyproject.toml) pins the TALENT fork and declares dependency ranges. Some methods require additional packages, licensed checkpoints or GPU access.
 
 ### Run one dataset and method
 
@@ -121,9 +121,18 @@ output/experiment1/
 └── summaries/v1/
 ```
 
-The [release reader](src/utils/releases.py) selects exact file pairs from the inventory. Later releases can reuse unchanged pairs without altering the paper results. The 399 evaluations without comparable timing have empty time fields. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
+The [release reader](src/utils/releases.py) selects exact file pairs from the inventory. Later releases can reuse unchanged pairs without altering the paper results. The 399 evaluations without comparable timing have empty time fields. Earlier runs can omit optional metadata such as tuning configurations or provenance. Use the release reader and treat absent fields as unavailable. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
 
-With the private inputs available, [verify the files and run the notebooks](docs/VSC_RUN.md#reproduce-the-notebook-analyses). By default the runner writes executed copies under `output/notebooks/`, figures under `output/figures/` and the numerical report to `output/All_Results.md`. Experiments 2 and 3 use [separate row plans and curve databases](docs/VSC_RUN.md#train-only-curves-on-b200-and-cpu-workers). Each `points.sqlite3` holds all settings, folds and draws for one dataset and method. The analysis reads the scores without loading the held-out predictions.
+With the private results and prepared datasets in place, verify the release and run the analyses from the activated environment.
+
+```powershell
+python -m src.utils.releases output --version v1
+python -m src.utils.run_notebooks --python (Get-Command python).Source
+```
+
+By default the runner writes executed copies under `output/notebooks/`, figures under `output/figures/` and the numerical report to `output/All_Results.md`.
+
+Experiments 2 and 3 use separate row plans and [curve databases](src/utils/curve_store.py). Each `points.sqlite3` holds all settings, folds and draws for one dataset and method. The analysis reads the scores without loading the held-out predictions.
 
 ## Citation
 
@@ -143,4 +152,4 @@ Please cite the [paper](https://doi.org/10.48550/arXiv.2605.18147) and record th
 
 ## License and acknowledgments
 
-The benchmark code uses the [MIT license](LICENSE.txt). Third-party software, datasets and model weights retain their own licenses. The benchmark uses [TALENT](https://github.com/andreasgoethals/TALENT) for model integration and draws on [TabArena](https://github.com/autogluon/tabarena) for normalized scores and efficiency plots. Computations ran on the infrastructure of the Flemish Supercomputer Center (VSC).
+The benchmark code uses the [MIT license](LICENSE.txt). Third-party software, datasets and model weights retain their own licenses. The benchmark uses [TALENT](https://github.com/andreasgoethals/TALENT) for model integration and draws on [TabArena](https://github.com/autogluon/tabarena) for normalized scores and efficiency plots. We thank the Flemish Supercomputer Center for providing computing resources.

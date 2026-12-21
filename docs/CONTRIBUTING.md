@@ -82,7 +82,7 @@ For each candidate, record the source and version, supported tasks, approval to 
 - **Methods**. Pin the implementation and checkpoint. Check resource requirements, offline execution and possible overlap with the evaluation datasets. Use a reviewed adapter for a fixed private method or integrate a public model with TALENT.
 - **Datasets**. Agree on the target, prediction date, eligible features, sample rules and split requirements. Perform a separate leakage and overlap review. Prepare the approved inputs through the [data workflow](../README.md#data-and-reproducibility) and verify the full method roster. If the required split differs from the benchmark protocol, resolve that difference before admitting the dataset.
 
-After reviewing the implementation, test it with the [prepared inputs](../config/experiment0/preflight.yaml) for its supported task. Registered TALENT methods use the regular experiment runner. The [cluster guide](VSC_RUN.md) covers hardware and publication checks.
+After reviewing the implementation, test it with the [prepared inputs](../config/experiment0/preflight.yaml) for its supported task. Registered TALENT methods use the regular experiment runner.
 
 ```bash
 python -m src.utils.check_method path/to/reviewed/method.py --task pd --prepared --score

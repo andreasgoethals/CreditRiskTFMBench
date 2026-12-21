@@ -1,5 +1,4 @@
-// The same axes and method symbols as the notebook figures. Coordinates in
-// the viewport are fractions of the original plot, measured from its top left.
+// Viewport coordinates are fractions of the original plot measured from its top left.
 import { frontier, loss } from './analysis.js';
 
 export const markers = {
@@ -87,6 +86,23 @@ function domain(values, floor = -Infinity, ceiling = Infinity) {
   return { project: (n) => (n - start) / (end - start || 1), value: (t) => start + t * (end - start || 1) };
 }
 
+// Zero is a separate category on log axes. Never substitute a positive runtime
+// for a skipped stage. The band pans and zooms with the corresponding points.
+export function timeScale(costs, log) {
+  const values = log ? costs.filter((t) => t > 0).map(Math.log10) : costs;
+  if (!values.length) return null;
+  const scale = domain(values, log ? -Infinity : 0);
+  const split = log && costs.includes(0) ? 0.14 : 0;
+  const project = (n) => split + (1 - split) * scale.project(n);
+  return {
+    split,
+    project,
+    position: (seconds) =>
+      split && seconds === 0 ? split / 2 : project(log ? Math.log10(seconds) : seconds),
+    value: (u) => scale.value((Math.max(u, split) - split) / (1 - split)),
+  };
+}
+
 function ticks(lo, hi, n) {
   const span = (hi - lo) / n;
   if (!(span > 0)) return [];
@@ -157,8 +173,10 @@ export function plot(root, rows, opts) {
   const { log, yTitle, xTitle, format, seconds, open, mode, floor, ceiling } = opts;
   const efficient = frontier(rows),
     best = new Set(efficient.map((r) => r.id));
-  const cost = (r) => (log ? Math.log10(r.cost) : r.cost);
-  const dx = domain(rows.map(cost), log ? -Infinity : 0);
+  const dx = timeScale(
+    rows.map((r) => r.cost),
+    log,
+  );
   const dy = domain(
     rows.map((r) => r.y),
     floor,
@@ -167,10 +185,10 @@ export function plot(root, rows, opts) {
   const points = rows.map((r) => ({
     ...r,
     efficient: best.has(r.id),
-    u: dx.project(cost(r)),
+    u: dx.position(r.cost),
     v: 1 - dy.project(r.y),
   }));
-  const bounds = log && detailBounds(rows.map((r) => ({ x: cost(r), y: r.y })));
+  const bounds = log && !dx.split && detailBounds(rows.map((r) => ({ x: Math.log10(r.cost), y: r.y })));
   function cluster() {
     if (!bounds) return;
     const [l, r, b, t] = bounds;
@@ -225,7 +243,7 @@ export function plot(root, rows, opts) {
     scale = { left, top, w, h };
     const x = (u) => left + ((u - view.x) / view.w) * w,
       y = (v) => top + ((v - view.y) / view.h) * h;
-    const px = (row) => x(dx.project(cost(row))),
+    const px = (row) => x(dx.position(row.cost)),
       py = (row) => y(1 - dy.project(row.y));
     const x0 = dx.value(view.x),
       x1 = dx.value(view.x + view.w);
@@ -246,6 +264,17 @@ export function plot(root, rows, opts) {
     const yt = ticks(y0, y1, h / 42);
     let grid = '',
       previous = -Infinity;
+    if (dx.split && view.x < dx.split) {
+      const edge = Math.min(right, x(dx.split));
+      const at = x(dx.position(0));
+      grid += `<rect data-zero-band="" x="${left}" y="${top}" width="${edge - left}" height="${h}" fill="#edf2f8"/>`;
+      if (edge < right)
+        grid += `<path d="M${edge} ${top}V${bottom}" stroke="#879aad" stroke-dasharray="4 4"/>`;
+      if (at >= left && at <= right) {
+        grid += `<text x="${at}" y="${bottom + 19}" text-anchor="middle" font-weight="600">0 s</text>`;
+        previous = at + 10;
+      }
+    }
     for (const n of xt) {
       const at = x(dx.project(log ? Math.log10(n) : n));
       const tiny = n > 0 && n < 1;
@@ -297,7 +326,7 @@ export function plot(root, rows, opts) {
       opts.overview && highlighted && view.w === 1 && view.h === 1
         ? `<rect x="${x(highlighted.x)}" y="${y(highlighted.y)}" width="${highlighted.w * w}" height="${highlighted.h * h}" fill="#2462aa08" stroke="#607da0" stroke-dasharray="4 3"/>`
         : '';
-    const arrow = `<g transform="translate(${collision ? left - 13 : left + 6},${collision ? height - 6 : bottom - 6}) rotate(-45) scale(${collision ? 0.57 : cueSize})" pointer-events="none">
+    const arrow = `<g transform="translate(${collision ? left - 23 : left + 6},${collision ? height - 6 : bottom - 6}) rotate(-45) scale(${collision ? 0.57 : cueSize})" pointer-events="none">
        <path d="M0 0L16 -14V-9H78V9H16V14Z" fill="#228b22"/><text x="44" y="4" font-size="12" font-weight="700" fill="white" text-anchor="middle">Optimal</text></g>`;
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.innerHTML = `<g font-family="Segoe UI, sans-serif" fill="#53647a" font-size="${compact ? 10 : 12}">

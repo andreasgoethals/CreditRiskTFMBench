@@ -1539,7 +1539,7 @@ td.place:has(svg) {
 }
 .plot-controls {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(205px, 1.3fr) repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 .plots {
@@ -1734,6 +1734,9 @@ td.place:has(svg) {
   }
   .statistics tr > :first-child {
     width: 40%;
+  }
+  .plot-controls {
+    grid-template-columns: minmax(160px, 1.2fr) minmax(0, 1fr);
   }
   .controls label,
   .plot-controls label {
