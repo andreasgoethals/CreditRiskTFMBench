@@ -358,6 +358,9 @@ def load_config(experiment_name: str, *, paper_methods: bool = False) -> dict[st
         data = _read_yaml(_experiment_file(directory, "data"))
         training = _read_yaml(_experiment_file(directory, "training"))
         roster = _read_yaml(_experiment_file(directory, "methods"))["methods"]
+        # Some checkpoints are registered only in the versioned runtime roster.
+        for task, names in _read_yaml(directory / "versioned_methods.yaml").items():
+            roster[task].update(dict.fromkeys(names, True))
         check = _read_yaml(get_config_dir("Experiment0") / "preflight.yaml")
         for task in ("pd", "lgd"):
             data["dataset_" + task] = {check["datasets"][task]: True}

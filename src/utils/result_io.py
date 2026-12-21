@@ -173,6 +173,10 @@ def load_method(
     for fold_id_str, fold in payload["folds"].items():
         fold_id = int(fold_id_str)
         fold_dict = _canonical_fold(fold)
+        if experiment.lower() == "experiment1":
+            # Keep immutable release bytes intact while exposing today's optional fields.
+            for field in _SCALAR_KEYS_PER_FOLD:
+                fold_dict.setdefault(field, None)
         fold_dict["fold_id"] = fold_id
         fold_dict["info"] = payload.get("info", {})
         fold_dict["method"] = method

@@ -44,7 +44,11 @@ def test_private_release_roundtrip(tmp_path, result):
     assert result_paths(**key)[1].name == "predictions.npz"
     loaded = load_method(**key)
     assert set(loaded) == {1, 2, 3, 4, 5}
-    assert loaded[1]["fit_time"] is None
+    for key_name in ("fit_time", "predict_time", "hpo_time", "validation_predict_time",
+                     "parameter_training_time", "fit_role", "device", "measurements",
+                     "hpo_config", "provenance"):
+        assert loaded[1][key_name] is None
+    assert file_hash(result_paths(**key)[0]) == result["metrics_sha256"]
     np.testing.assert_array_equal(loaded[1]["y_prob"], [0, 1])
     assert len(collect_fold_results(tmp_path, "Experiment1")) == 5
     with pytest.raises(ValueError, match="immutable"):
@@ -72,6 +76,53 @@ def test_invalid_manifest(tmp_path, result, bad_path):
     write_manifest(tmp_path, [dict(result, path=bad_path)])
     with pytest.raises(ValueError):
         release(tmp_path)
+
+
+def test_release_preflight_plans_each_task_method_once(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from src.utils import cli, slurm_generator
+
+    names = {"pd": ["LogReg", "xgboost", "kumo_tabular_medium"],
+             "lgd": ["LinearRegression", "xgboost", "kumo_tabular_small", "tabpfn_v3_5_fast"]}
+    records = [
+        dict(task=task, dataset=ds, method=m, path=f"{task}/{ds}/{m.lower()}/v1",
+             metrics_sha256="0" * 64, predictions_sha256="1" * 64, native_fit_predict_timing=False)
+        for task, methods in names.items() for ds in ("first", "second") for m in methods
+    ]
+    write_manifest(tmp_path, records)
+    monkeypatch.setattr(cli, "_PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(slurm_generator, "_REPO_ROOT", str(tmp_path))
+    monkeypatch.setattr(cli, "configure_quiet_runtime", lambda: None)
+    monkeypatch.setattr(cli, "_sbatch", lambda *a, **k: pytest.fail("unexpected submission"))
+    for flag in ("TABPFN_HOST_JOB_MANIFEST", "TABPFN_TFM_METHODS", "TABPFN_VSC_PROFILE",
+                 "TABPFN_MAX_CELLS_PER_SLOT"):
+        monkeypatch.delenv(flag, raising=False)
+    monkeypatch.setenv("TABPFN_REVISION", "1")
+    monkeypatch.setenv("TABPFN_ANALYSIS_ROOT", str(tmp_path))
+    monkeypatch.setenv("TABPFN_RESULTS_ROOT", str(tmp_path / "workers/preflight/output"))
+    args = ["experiment", "Experiment0", "--preflight-release", "v1"]
+    outcome = CliRunner().invoke(cli.app, args)
+    assert outcome.exit_code == 0, (outcome.output, outcome.exception)
+    slots = [slot for f in tmp_path.rglob("*_plan.json") for slot in slurm_generator.load_plan(f)]
+    assert len(slots) == 7 and all(len(slot) == 1 for slot in slots)
+    assert {(p["task"], p["method"]) for p, in slots} == {
+        (task, m) for task, methods in names.items() for m in methods
+    }
+    for p, in slots:
+        assert p["row_limit"] == 256
+        assert p["dataset"] == ("0001.gmsc" if p["task"] == "pd" else "0007.lgd_lendingclub")
+        assert p["tune"] == (p["method"] in cli.HPO_METHODS)
+
+    planned = []
+    monkeypatch.setattr(cli, "_run_experiment_vsc", lambda name, cells, *a, **kw: planned.extend(cells))
+    assert CliRunner().invoke(cli.app, [*args, "--task", "pd", "--no-submit"]).exit_code == 0
+    assert {cell["method"] for cell in planned} == set(names["pd"])
+    for bad in ([*args, "--method", "LogReg"], ["experiment", "Experiment1", *args[2:]],
+                [*args[:-1], "v999"]):
+        assert CliRunner().invoke(cli.app, bad).exit_code != 0
+    with pytest.raises(cli.typer.BadParameter, match="Unregistered preflight methods"):
+        cli._release_preflight_cells([], "v1", "pd")
 
 
 def test_public_preflight_does_not_require_private_datasets(monkeypatch):

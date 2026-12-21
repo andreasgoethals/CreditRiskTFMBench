@@ -49,6 +49,20 @@ Select one registered method with `--method`. The [Experiment 0 preflight](../co
 
 Review the plan before switching to `--submit`. Check prediction shapes, publication receipts, timing and memory requirements. A larger public test may be needed for resource estimates. Authors of external methods can first run the [synthetic local checks](CONTRIBUTING.md#try-your-adapter-locally).
 
+### Check a release roster before a rerun
+
+Use the previous private inventory to select methods. For example, before v2, preview all 46 PD and 40 LGD checks in v1 from a fresh worker directory.
+
+```bash
+project=$(bash scripts/vsc.sh --project-root)
+export TABPFN_RESULTS_ROOT="$project/workers/preflight/v2-check-01/output"
+bash scripts/vsc.sh --creditarena experiment Experiment0 --preflight-release v1 --no-submit
+```
+
+The planner reads the task and method names from `$project/output/experiment1/releases/v1.json`. It uses the two preflight datasets regardless of the datasets in the inventory. No private portfolio is needed for these fits. The release selector defaults to planning. Add `--task pd` or `--task lgd` to narrow the roster. For an additional registered method, use `--method NAME` instead of `--preflight-release v1`.
+
+After checking the counts and resources, replace `--no-submit` with `--submit`. Review the array logs and publication receipts in `output/experiment0/`. Once the jobs finish, repeat the preview with the same worker directory to list outstanding work. Resolve failed checks before larger runs. A successful preflight only demonstrates execution at the reduced budget. It never schedules Experiment 1 or publishes a release. Unset `TABPFN_RESULTS_ROOT` when done.
+
 ### Run Experiment 1
 
 ```bash

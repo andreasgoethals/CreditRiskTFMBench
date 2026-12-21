@@ -114,27 +114,11 @@ def test_arena_runtime_matches_workstation():
     assert len(lock["sha256"]) == 64
 
 
-def test_public_inference_medians_match_the_v1_report():
-    """Only previously published whole-panel timings belong in the static asset."""
-    from src.methods.method_names import display_name
-
-    methods = json.loads((arena.ROOT / "catalog.json").read_bytes())["methods"]
-    by_name = {m["name"]: key for key, m in methods.items()}
-    baselines = {"LogReg": "Logistic regression", "LinearRegression": "Linear regression"}
-    report = (arena.ROOT.parent / "output" / "All_Results.md").read_text(encoding="utf-8")
-    measured = json.loads((arena.ROOT / "inference-v1.json").read_bytes())
-    assert set(measured) == {"pd", "lgd"}
-    blocks = report.split("seconds_per_1000")[1:]
-    for task, block in zip(("pd", "lgd"), blocks, strict=True):
-        expected = {}
-        for line in block.strip().splitlines()[1:]:
-            fields = line.split()
-            if len(fields) != 6:
-                break
-            name = baselines.get(fields[0], display_name(fields[0]))
-            expected[by_name[name]] = float(fields[-1])
-        assert len(expected) == (26 if task == "pd" else 23)
-        assert measured[task] == expected
+def test_normalized_time_requires_a_row_per_fold():
+    profiles = json.loads((arena.ROOT / "datasets-v1.json").read_bytes())
+    next(iter(profiles["pd"].values()))["rows"] = 4
+    with pytest.raises(ValueError, match="Invalid public dataset profile"):
+        arena.validate_assets({"datasets-v1.json": arena.encode(profiles)})
 
 
 def test_dataset_profiles_only_include_approved_summary_fields():

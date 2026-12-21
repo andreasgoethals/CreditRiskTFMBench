@@ -1539,13 +1539,34 @@ td.place:has(svg) {
 }
 .plot-controls {
   display: grid;
-  grid-template-columns: minmax(205px, 1.3fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(176px, 1.14fr) minmax(215px, 1.28fr) 1fr 0.9fr 0.9fr;
+  align-items: end;
   gap: 12px;
 }
-.plots {
+#perThousandOption {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(465px, 100%), 1fr));
-  gap: 12px;
+  gap: 4px;
+}
+#perThousandOption .choice {
+  height: 39px;
+  grid-template-columns: 2fr 3fr;
+  margin: 0;
+  font-size: 13px;
+}
+#perThousandOption.inactive .choice:after {
+  content: 'Per fold only';
+}
+@media (max-width: 1030px) {
+  .plot-controls {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .plot-controls > * {
+    grid-column: span 2;
+  }
+  .plot-controls > :first-child,
+  #perThousandOption {
+    grid-column: span 3;
+  }
 }
 .plot-panel {
   min-width: 0;
@@ -1564,6 +1585,7 @@ td.place:has(svg) {
 }
 .plot-title h3 {
   margin: 0;
+  text-wrap: balance;
 }
 .chart-tools {
   gap: 4px;
@@ -1628,7 +1650,7 @@ td.place:has(svg) {
 }
 @media (max-width: 940px) {
   .plot-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
   .bar-key {
     gap: 6px 12px;
@@ -1736,7 +1758,25 @@ td.place:has(svg) {
     width: 40%;
   }
   .plot-controls {
-    grid-template-columns: minmax(160px, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .plot-controls > *,
+  .plot-controls > :first-child {
+    grid-column: span 1;
+  }
+  #perThousandOption {
+    grid-column: 1/-1;
+    grid-row: 2;
+    display: flex;
+    gap: 8px;
+  }
+  #perThousandOption .choice {
+    height: 34px;
+    font-size: 12px;
+  }
+  .plot-controls > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
   }
   .controls label,
   .plot-controls label {
@@ -1802,19 +1842,6 @@ td.place:has(svg) {
   }
   .tools input[type='search'] {
     padding-inline: 4px;
-  }
-}
-
-.plots:has(.plot-panel + .plot-panel) .plot-title {
-  flex-direction: column;
-  align-items: flex-start;
-}
-@media (min-width: 1050px) {
-  .plots:has(.plot-panel + .plot-panel) .chart-tools {
-    width: 100%;
-  }
-  .plots:has(.plot-panel + .plot-panel) [data-command='save'] {
-    margin-left: auto;
   }
 }
 

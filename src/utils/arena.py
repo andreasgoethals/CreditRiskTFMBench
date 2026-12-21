@@ -23,7 +23,6 @@ ASSETS = (
     "analysis.js",
     "stats.js",
     "frontier.js",
-    "inference-v1.json",
     "datasets-v1.json",
     "brand.svg",
     "cover.svg",
@@ -222,11 +221,10 @@ def bundle(files, version):
 
 
 def validate_assets(space):
-    """Reject extra fields or values outside the public profile and timing schemas."""
+    """Reject extra fields or values outside the public dataset profile schema."""
     catalog = reviewed_catalog()
     profiles = json.loads(space["datasets-v1.json"])
-    timings = json.loads(space["inference-v1.json"])
-    if set(profiles) != set(SCORES) or set(timings) != set(SCORES):
+    if set(profiles) != set(SCORES):
         raise ValueError("Invalid public asset tasks")
     for task, entries in profiles.items():
         if len(entries) != {"pd": 14, "lgd": 7}[task]:
@@ -240,14 +238,12 @@ def validate_assets(space):
                     type(row[k]) is not int or row[k] < 0
                     for k in ("rows", "numeric", "categorical", "missing")
                 )
+                or row["rows"] < 5
                 or scalar(row["rate"]) is None
                 or not 0 <= row["rate"] <= 100
                 or row["missing"] > row["rows"] * (row["numeric"] + row["categorical"])
             ):
                 raise ValueError("Invalid public dataset profile")
-        for key, value in timings[task].items():
-            if key not in catalog["methods"] or scalar(value) is None or value < 0:
-                raise ValueError("Invalid public inference summary")
 
 
 def build(files, version, revision):

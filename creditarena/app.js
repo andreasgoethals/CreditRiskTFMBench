@@ -89,13 +89,13 @@ let sort = 'score',
   clock = 'total_time',
   metricBeforeFrontier,
   familyTest = false,
-  plots = [],
+  activePlot,
   axis = 'log',
   annotations = 'best',
   costAgg = 'median',
   chart = 'Table',
   whiskers = true,
-  rates;
+  perThousand = false;
 const direction = () =>
   rank
     ? '↓ Lower ranks are better'
@@ -156,16 +156,19 @@ $('summarySwitches').innerHTML = [
     'Raw keeps the original units. Normalized maps the worst method to 0 and the best to 1 within each dataset. We skip datasets where all methods tie. Scaling does not affect ranks.',
   ),
 ].join('');
-for (const box of $$('.choice input')) {
+function bindChoice(box, onChange) {
   const label = box.parentElement;
   label.onclick = (e) => {
     if (e.target.dataset.state === (box.checked ? 'on' : 'off')) e.preventDefault();
   };
-  box.onchange = () => {
+  box.onchange = onChange;
+}
+for (const box of $$('.choice input')) {
+  bindChoice(box, () => {
     sort = 'score';
     ascending = false;
     render();
-  };
+  });
 }
 function showHint(button) {
   const hint = button.nextElementSibling;
@@ -180,7 +183,8 @@ function showHint(button) {
       ? rect.bottom + 7
       : Math.max(8, rect.top - hint.offsetHeight - 7)) + 'px';
 }
-for (const button of $$('.explain')) {
+for (const button of $$('.explain')) bindHint(button);
+function bindHint(button) {
   button.onfocus = button.onpointerenter = () => {
     for (const other of $$('.explain:focus,.explain:hover')) {
       if (other !== button) other.classList.add('dismissed');
@@ -267,6 +271,7 @@ function reset(t, clear = false) {
   pair = [];
 
   clock = 'total_time';
+  perThousand = false;
   metricBeforeFrontier = null;
   axis = 'log';
   costAgg = 'median';
@@ -278,8 +283,8 @@ function reset(t, clear = false) {
 }
 function render() {
   if (!data) return;
-  for (const g of plots) g.destroy();
-  plots = [];
+  activePlot?.destroy();
+  activePlot = null;
   $('tip').hidden = true;
   const catalog = view === 'datasets';
   $('filters').hidden = catalog;
@@ -597,14 +602,8 @@ function download() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function details(id, only) {
-  const timing = only
-    ? 'mean'
-    : view === 'frontier'
-      ? ['both', 'detailGrid', 'rate'].includes(clock)
-        ? 'median'
-        : costAgg
-      : agg;
-
+  const timing = only ? 'mean' : view === 'frontier' ? costAgg : agg;
+  const scale = view === 'frontier' && perThousand ? profiles[release.version][task] : null;
   const local = view === 'datasets' && only;
   const restricted = view === 'tests' && familyTest;
   const source = local ? all[task] : data;
@@ -635,7 +634,7 @@ function details(id, only) {
           ? 'These ranks compare only the four representatives. The selection step uses all eligible methods.'
           : 'Ranks compare five-fold means among the methods in this comparison. Scroll across to see all folds.',
       ) +
-      `<h3>Compute per fold</h3><div class="cards">${timeKeys.map((k) => card(label(k), secs(times(source, only ? [only] : sets, id, k, timing)))).join('')}</div>` +
+      `<h3>Compute ${scale ? 'per 1,000 test rows' : 'per fold'}</h3><div class="cards">${timeKeys.map((k) => card(label(k), secs(times(source, only ? [only] : sets, id, k, timing, scale)))).join('')}</div>` +
       note(
         `${only || single() ? 'Mean of five folds' : (timing.startsWith('median') ? 'Median' : 'Mean') + ' across selected datasets'}. Missing times appear as dashes.`,
       ) +
@@ -1153,38 +1152,33 @@ function statistics() {
 }
 
 function efficiency() {
-  const published = release.version === 'v1' && sets.length === Object.keys(data.datasets).length && rates;
-  const perFold = Object.fromEntries(timeKeys.map((k) => [k, label(k)]));
-  const comparison = { both: 'Side by side', detailGrid: 'Overview + detail' };
-  const perThousand = { rate: 'Inference / 1,000 rows' };
-  if (!published && !timeKeys.includes(clock)) clock = 'total_time';
-  const measureMenu = `<label>Compute measure<select id="clock">
-    <optgroup label="Per fold">${options(perFold, clock)}</optgroup>
-    ${
-      published
-        ? `<optgroup label="Per 1,000 rows">${options(perThousand, clock)}</optgroup>
-       <optgroup label="Total vs. inference / 1,000 rows">${options(comparison, clock)}</optgroup>`
-        : ''
-    }
-    </select></label>`;
-  const detailGrid = clock === 'detailGrid';
-  const withRate = ['rate', 'both', 'detailGrid'].includes(clock);
-  const phases = detailGrid || clock === 'both' ? ['total_time', 'rate'] : [clock];
-  const timing = single() ? 'mean' : withRate ? 'median' : costAgg;
-  const name = (k) => (k === 'rate' ? 'Inference per 1,000 observations' : label(k) + ' per fold');
-  const title = (k) =>
-    (timing === 'mean' ? 'Mean ' : 'Median ') + (k === 'hpo_time' ? name(k) : name(k).toLowerCase());
-  function points(k) {
-    return rows
-      .map((r) => ({
-        ...r,
-        y: ordinate(key, rank, norm, r.value),
-        cost: k === 'rate' ? rates[task][r.id] : times(data, sets, r.id, k, timing),
-      }))
-      .filter((r) => Number.isFinite(r.cost));
-  }
-  const panels = phases.map(points);
-  const timed = panels[0];
+  const profile = profiles[release.version]?.[task];
+  const canScale = sets.every((d) => Number.isInteger(profile?.[d]?.rows) && profile[d].rows >= 5);
+  if (!canScale) perThousand = false;
+  const timing = single() ? 'mean' : costAgg;
+  const unit = perThousand ? 'per 1,000 test rows' : 'per fold';
+  const measure = label(clock);
+  const title =
+    (timing === 'mean' ? 'Mean ' : 'Median ') +
+    (clock === 'hpo_time' ? measure : measure.toLowerCase()) +
+    ' ' +
+    unit;
+  const timed = rows
+    .map((r) => ({
+      ...r,
+      y: ordinate(key, rank, norm, r.value),
+      cost: times(data, sets, r.id, clock, timing, perThousand ? profile : null),
+    }))
+    .filter((r) => Number.isFinite(r.cost));
+  const unitMenu = toggle(
+    'perThousand',
+    'Time unit',
+    'Per fold',
+    'Per 1,000 rows',
+    canScale
+      ? 'Divide each fold’s time by its test rows and multiply by 1,000. For HPO and training, this spreads the cost across the predictions made in that fold.'
+      : 'This release lacks verified test sizes for one or more selected datasets.',
+  );
   const zero = timed.some((r) => r.cost === 0);
   const control = (id, title, items, sel, disabled = false) =>
     `<label>${title}<select id="${id}" ${disabled ? 'disabled' : ''}>${options(items, sel)}</select></label>`;
@@ -1204,7 +1198,23 @@ function efficiency() {
       'Efficiency frontier',
       `${timed.length} of ${rows.length} methods with complete timing · Lower left is better. The steps trace the best performance within each time budget.`,
     ) +
-    `<div class="plot-controls">${measureMenu}${control('costAgg', 'Time across datasets', { median: 'Median', mean: 'Mean' }, timing, withRate || single())}${control('axis', 'Time axis', { log: 'Logarithmic', linear: 'Linear' }, axis)}${control('labels', 'Method labels', { best: detailGrid ? 'Automatic' : 'Frontier', all: 'All that fit', none: 'Off' }, annotations)}</div>`;
+    `<div class="plot-controls">
+      ${control('clock', 'Compute measure', Object.fromEntries(timeKeys.map((k) => [k, label(k)])), clock)}
+      ${unitMenu}
+      ${control('costAgg', 'Time across datasets', { median: 'Median', mean: 'Mean' }, timing, single())}
+      ${control('axis', 'Time axis', { log: 'Logarithmic', linear: 'Linear' }, axis)}
+      ${control('labels', 'Method labels', { best: 'Frontier', all: 'All that fit', none: 'Off' }, annotations)}
+    </div>`;
+  const unitChoice = $('perThousand');
+  unitChoice.checked = perThousand;
+  unitChoice.disabled = !canScale;
+  $('perThousandOption').classList.toggle('inactive', !canScale);
+  bindHint($('perThousandOption').querySelector('.explain'));
+  bindChoice(unitChoice, () => {
+    perThousand = unitChoice.checked;
+    render();
+    $('perThousand').focus({ preventScroll: true });
+  });
   for (const [id, set] of [
     ['clock', (v) => (clock = v)],
     ['costAgg', (v) => (costAgg = v)],
@@ -1230,47 +1240,38 @@ function efficiency() {
         `<span class="family"><svg width="16" height="16" viewBox="-8 -8 16 16" fill="${color}" aria-hidden="true">${mark}</svg>${f}</span>`,
     )
     .join('');
-  const fronts = panels.map((a) => new Set(frontier(a).map((r) => r.id)));
+  const best = new Set(frontier(timed).map((r) => r.id));
   const allZero = timed.every((r) => r.cost === 0);
   const timeNotes = {
     total_time:
       'Total compute time includes HPO (hyperparameter optimization), final fitting or context preparation, and test inference.',
     fit_time:
       'This measures the final model fit or context preparation. HPO and test inference are timed separately.',
-    predict_time: 'Inference time covers the entire test fold. Fold sizes vary across datasets.',
+    predict_time: perThousand
+      ? ''
+      : 'Inference time covers the entire test fold. Fold sizes vary across datasets.',
     hpo_time: hpoNote,
   };
   const info =
     (timeNotes[clock] ? note(timeNotes[clock]) : '') +
+    (perThousand
+      ? note(
+          'Times are scaled to 1,000 test rows within each fold before averaging. This measures cost per 1,000 predictions at the observed batch sizes.',
+        )
+      : '') +
     (zero && axis === 'log'
       ? note('The shaded band shows zero seconds. Positive times use a logarithmic scale.')
       : '');
-  const extra = withRate
-    ? note(
-        (detailGrid
-          ? 'The four panels show total time and inference time, each with a close-up. The box in each overview tracks the close-up. '
-          : '') +
-          'Inference per 1,000 observations uses the published v1 median across all datasets. Choose inference per fold for other selections or a mean.',
-      )
-    : '';
-  const layout = panels.flatMap((a, i) =>
-    detailGrid
-      ? [
-          { i, detail: false },
-          { i, detail: true },
-        ]
-      : [{ i, detail: false }],
-  );
-  const charts = layout.map((k, i) => `<section class="plot-panel" id="chart${i}"></section>`).join('');
   const header =
-    '<th class="left">Method</th><th>' +
-    summary() +
-    '</th>' +
-    phases.map((k) => `<th>${title(k)}</th>${allZero ? '' : '<th>Frontier</th>'}`).join('');
-  const costs = panels.map((a) => new Map(a.map((r) => [r.id, r.cost])));
+    `<th class="left">Method</th><th>${summary()}</th><th>${title}</th>` +
+    (allZero ? '' : '<th>Frontier</th><th>Plot</th>');
   const records = timed.map(
     (r) =>
-      `<tr><td class="left">${method(r)}</td><td class="val">${showValue(r.value)}</td>${phases.map((k, i) => `<td>${secs(costs[i].get(r.id))}</td>${allZero ? '' : `<td>${fronts[i].has(r.id) ? '<strong>Yes</strong>' : 'No'}</td>`}`).join('')}${allZero ? '' : `<td><button class="plain" data-locate="${r.id}" aria-label="Locate ${r.name} in chart">Locate ↗</button></td>`}</tr>`,
+      `<tr><td class="left">${method(r)}</td><td class="val">${showValue(r.value)}</td><td>${secs(r.cost)}</td>` +
+      (allZero
+        ? ''
+        : `<td>${best.has(r.id) ? '<strong>Yes</strong>' : 'No'}</td><td><button class="plain" data-locate="${r.id}" aria-label="Locate ${r.name} in chart">Locate ↗</button></td>`) +
+      '</tr>',
   );
   panel.insertAdjacentHTML(
     'beforeend',
@@ -1279,40 +1280,30 @@ function efficiency() {
           (clock === 'hpo_time' ? hpoNote + ' ' : '') +
             'Every displayed time is zero. Choose another compute measure to compare methods.',
         )
-      : info + `<div class="bar-key">${legend}</div><div class="plots">${charts}</div>` + extra,
+      : info + `<div class="bar-key">${legend}</div><section class="plot-panel" id="chart0"></section>`,
   );
   panel.insertAdjacentHTML(
     'beforeend',
-    `<h3>${summary()} · ${direction()}</h3>` +
-      table(header + (allZero ? '' : '<th>Plot</th>'), records, 'costs'),
+    `<h3>${summary()} · ${direction()}</h3>` + table(header, records, 'costs'),
   );
   if (allZero) return;
-  for (const [index, { i, detail }] of layout.entries()) {
-    const a = panels[i];
-    const overview = detail ? plots[index - 1] : null;
-    plots.push(
-      plot($('chart' + index), a, {
-        detail,
-        overview: detailGrid && !detail,
-        onViewport: overview?.mark,
-        title: detail ? 'Frontier detail · ' + (i === 0 ? 'total' : 'inference') : title(phases[i]),
-        xTitle: name(phases[i]),
-        yTitle,
-        log: axis === 'log',
-        mode: annotations,
-        open: details,
-        metric: summary(),
-        format: showValue,
-        seconds: secs,
-        floor: rank ? 1 : !norm && key === 'Optimal_Profit' ? -Infinity : Math.min(0, ...a.map((r) => r.y)),
-        ceiling: norm ? 1 : Infinity,
-        filename: `CreditArena-${release.version}-${task}-${key}-${phases[i]}${detail ? '-detail' : ''}`,
-      }),
-    );
-  }
+  activePlot = plot($('chart0'), timed, {
+    title,
+    xTitle: measure + ' ' + unit,
+    yTitle,
+    log: axis === 'log',
+    mode: annotations,
+    open: details,
+    metric: summary(),
+    format: showValue,
+    seconds: secs,
+    floor: rank ? 1 : !norm && key === 'Optimal_Profit' ? -Infinity : Math.min(0, ...timed.map((r) => r.y)),
+    ceiling: norm ? 1 : Infinity,
+    filename: `CreditArena-${release.version}-${task}-${key}-${clock}${perThousand ? '-per-1000' : ''}`,
+  });
   for (const b of $$('[data-locate]'))
     b.onclick = () => {
-      for (const g of plots) g.locate(b.dataset.locate);
+      activePlot.locate(b.dataset.locate);
       $('chart0').scrollIntoView({
         block: 'center',
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
@@ -1522,7 +1513,7 @@ $('guide').onclick = () =>
     `<h3>1 · Choose a prediction task</h3><p>PD predicts whether a borrower defaults. LGD estimates the share lost following default. AUC and R² are the primary scores. Arrows mark which direction is better.</p>
 <h3>2 · Choose how to compare</h3><p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
 <p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. Change families or versions to recompute ranks, normalized scores, wins and tests for those methods. Search only hides rows. Latest only keeps the newest generation tested for each model, including its variants.</p>
-<h3>3 · Explore datasets and methods</h3><p>The Datasets tab summarizes the full release, independent of filters. Choose Columns to compare dataset structure, missing values and the range of scores.</p><p>Performance by dataset compares methods within each dataset. The win/loss matrix compares each pair across datasets. Select a cell there to open Head to head. A method wins only when its five-fold mean is strictly better.</p><h3>4 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. The frontier plots prediction error or rank against time. For AUC and R² it uses one minus the score, so lower and farther left is better. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method. Only methods with complete measurements are compared. Empty timings are unavailable. Total compute time includes hyperparameter optimization (HPO), final fitting or context preparation, and test inference. A fold without tuning has zero HPO time.</p>
+<h3>3 · Explore datasets and methods</h3><p>The Datasets tab summarizes the full release, independent of filters. Choose Columns to compare dataset structure, missing values and the range of scores.</p><p>Performance by dataset compares methods within each dataset. The win/loss matrix compares each pair across datasets. Select a cell there to open Head to head. A method wins only when its five-fold mean is strictly better.</p><h3>4 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. The frontier plots prediction error or rank against time. For AUC and R² it uses one minus the score, so lower and farther left is better. The default uses mean performance and median time across datasets. Select Per 1,000 rows to spread the chosen cost across the test predictions in each fold. Select Frontier detail to zoom in, or Locate to highlight any method. Only methods with complete measurements are compared. Empty timings are unavailable. Total compute time includes hyperparameter optimization (HPO), final fitting or context preparation, and test inference. A fold without tuning has zero HPO time.</p>
 <p>Statistical tests compare mean ranks across datasets. The family comparison selects one method from each of three families, adds a fixed regression baseline and reranks the four. Selection on the same datasets makes this comparison exploratory.</p><p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
   );
 $('close').onclick = () => $('modal').close();
@@ -1620,10 +1611,7 @@ async function selectVersion(version) {
 }
 async function start() {
   release = await read('release.json');
-  [rates, profiles.v1] = await Promise.all([
-    read('inference-v1.json').catch(() => null),
-    read('datasets-v1.json').catch(() => null),
-  ]);
+  profiles.v1 = await read('datasets-v1.json').catch(() => null);
   const versions = Object.keys(release.versions || { [release.version]: release.revision }).reverse();
   if (versions.length > 1) {
     $('tag').innerHTML =

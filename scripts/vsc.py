@@ -55,6 +55,12 @@ def main(arguments=None):
             arg.lower().split("=")[-1] in ("experiment2", "experiment3") for arg in arguments
         ):
             raise SystemExit("This wICE image is for Experiments 0 and 1. Submit a train-only curve manifest with scripts/submit_curves.py.")
+    if arguments[0] == "experiment" and any(arg.split("=")[0] == "--preflight-release" for arg in arguments):
+        if not arena:
+            raise SystemExit("Use --creditarena for a release preflight")
+        # Host-side submission must also respect the planner's preview default.
+        if "--submit" not in arguments and "--no-submit" not in arguments:
+            arguments.append("--no-submit")
     repo = Path(__file__).resolve().parents[1]
     data = Path(os.environ["VSC_DATA"]).resolve(strict=True)
     if not repo.is_relative_to(data):
@@ -176,6 +182,8 @@ def main(arguments=None):
         jobs = json.loads(manifest.read_text())
         if any(job["cluster"] != "wice" for job in jobs):
             raise SystemExit("Submission manifest contains a job outside wICE")
+        if preview and jobs and any(arg.lower() == "experiment0" for arg in arguments):
+            print("Plan only. Use the same launcher and selection with --submit to run the checks.")
         if not preview:
             accepted = []
             receipt = manifest.with_suffix(".receipt.json")

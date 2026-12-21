@@ -2,7 +2,7 @@
 
 [Explore the Space](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Browse the Dataset](https://huggingface.co/datasets/AndreasG2001/CreditArena) · [Contribute a method or dataset](CONTRIBUTING.md)
 
-CreditArena displays Experiment 1. The Hugging Face Dataset supplies the fold scores. The [site source](../creditarena/) supplies the interface, approved dataset profiles and the published v1 inference medians per 1,000 observations. The Space records its source Dataset commit in `release.json`. It serves static files and performs comparisons in the browser.
+CreditArena displays Experiment 1. The Hugging Face Dataset supplies the fold scores. The [site source](../creditarena/) supplies the interface and approved dataset profiles. The Space records its source Dataset commit in `release.json`. It serves static files and performs comparisons in the browser.
 
 ## Rebuild the Space from a public release
 
@@ -48,9 +48,10 @@ The [static site](../creditarena/) runs entirely in the browser. The leaderboard
 - **Datasets** shows the full release, independently of comparison filters. Use **Columns** to choose data characteristics and summaries of ROC AUC for PD or R² for LGD. Each method contributes its five-fold mean. Spread is the best score minus the worst. Opening a dataset starts a comparison of all its methods and versions.
 
 - **Efficiency frontier** recalculates the frontier among visible methods with complete timings. Performance and time have separate controls. The defaults match the paper’s mean performance and median time across datasets. Lower left is better. The steps show the best performance attainable within a time budget. Choose total compute time, hyperparameter optimization (HPO), training / fitting or inference. Total time adds HPO, final fitting or context preparation, and test inference. Missing timings are excluded. On the default logarithmic axis, a shaded band separates zero from positive times. Switch to linear to place zero on the same scale.
-- **Overview + detail** compares total compute per fold with inference per 1,000 rows. Each chart has a linked close-up. The outlined region follows the close-up as you pan and zoom. Use the wheel, pinch or +/− to zoom, drag or press arrow keys to pan and press Home to reset. Select **Locate** to highlight a method or **SVG** to save a chart.
+- **Time unit** switches all four measures between seconds per fold and seconds per 1,000 test rows. The latter divides the measured time by the number of predictions in that fold and multiplies by 1,000. CreditArena then averages the five folds and applies the selected mean or median across datasets. This spreads the actual tuning and fitting costs over the predictions served. It does not estimate runtime for a training set of 1,000 rows.
+- **Chart navigation** supports wheel, pinch and +/− to zoom. Drag or use arrow keys to pan and press Home to reset. Select **Locate** to highlight a method or **SVG** to save a chart.
 
-The [v1 profiles](../creditarena/datasets-v1.json) use the dimensions and outcomes in the [report](../output/All_Results.md#the-credit-datasets). Missing cells count null predictor values, excluding the target. Register approved aggregate fields for each new release and retain portfolio aliases. The [inference medians](../creditarena/inference-v1.json) apply to the full v1 dataset selection only. Fold sizes are private, so the browser cannot calculate these rates for a subset.
+The [v1 profiles](../creditarena/datasets-v1.json) use the dimensions and outcomes in the [report](../output/All_Results.md#the-credit-datasets). Missing cells count null predictor values, excluding the target. Register approved aggregate fields for each new release and retain portfolio aliases. For v1, the first `n % 5` test folds contain one more row than the remaining folds, where `n` is the published dataset size. The browser uses that split rule and the public fold times. Verify the rule against all private test sizes before enabling this option for a new release.
 
 Check that both PD and LGD work on desktop and a narrow screen. Try a metric with missing measurements, a single dataset, the family test, a CSV download and the public form and confidential draft for both contribution types. Verify a pinned v1 preview against the public report before refreshing the Space.
 

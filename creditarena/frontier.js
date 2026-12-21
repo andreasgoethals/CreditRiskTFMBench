@@ -200,8 +200,7 @@ export function plot(root, rows, opts) {
     );
   }
   const inset = cluster();
-  let highlighted = inset;
-  let view = opts.detail && inset ? inset : viewport(),
+  let view = viewport(),
     focus = '',
     dragged = false,
     frame = 0,
@@ -312,20 +311,13 @@ export function plot(root, rows, opts) {
     const collision = shown.some(
       (p) => p.x - left < cue && bottom - p.y < cue && Math.abs(p.x - left - (bottom - p.y)) < 22,
     );
-    opts.onViewport?.(view);
-    const automatic = mode === 'best' && opts.overview && inset && view.w === 1 && view.h === 1;
-    const named = automatic ? shown.filter((p) => !within(p, highlighted) || p.id === focus) : shown;
     const labels = annotations(
-      named,
-      { left, right, top, bottom, cue: collision || opts.detail ? 0 : cue },
+      shown,
+      { left, right, top, bottom, cue: collision ? 0 : cue },
       focus,
-      mode === 'best' && (opts.detail || automatic) ? 'all' : mode,
+      mode,
       compact,
     );
-    const box =
-      opts.overview && highlighted && view.w === 1 && view.h === 1
-        ? `<rect x="${x(highlighted.x)}" y="${y(highlighted.y)}" width="${highlighted.w * w}" height="${highlighted.h * h}" fill="#2462aa08" stroke="#607da0" stroke-dasharray="4 3"/>`
-        : '';
     const arrow = `<g transform="translate(${collision ? left - 23 : left + 6},${collision ? height - 6 : bottom - 6}) rotate(-45) scale(${collision ? 0.57 : cueSize})" pointer-events="none">
        <path d="M0 0L16 -14V-9H78V9H16V14Z" fill="#228b22"/><text x="44" y="4" font-size="12" font-weight="700" fill="white" text-anchor="middle">Optimal</text></g>`;
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
@@ -333,7 +325,7 @@ export function plot(root, rows, opts) {
    <defs><clipPath id="window-${uid}"><rect x="${left}" y="${top}" width="${w}" height="${h}"/></clipPath></defs>
    <rect x="${left}" y="${top}" width="${w}" height="${h}" fill="#fcfdff" stroke="#d8e1eb"/>
    ${grid}<g font-size="${compact ? 11 : 13}" font-weight="600" fill="#243e59"><text x="${compact ? 10 : left}" y="19">${yTitle}</text><text x="${left + w / 2}" y="${height - 12}" text-anchor="middle">${xTitle} · ${log ? 'log' : 'linear'}</text></g>
-   ${box}<path data-staircase="" clip-path="url(#window-${uid})" d="${stair}" fill="none" stroke="#334359" stroke-width="1.6" ${opts.detail || opts.overview ? '' : 'stroke-dasharray="6 3"'}/>${opts.detail ? '' : arrow}${labels}${dots}</g>`;
+   <path data-staircase="" clip-path="url(#window-${uid})" d="${stair}" fill="none" stroke="#334359" stroke-width="1.6" stroke-dasharray="6 3"/>${arrow}${labels}${dots}</g>`;
     root.querySelector('.view-count').textContent =
       `${shown.length} of ${points.length} visible · ${efficient.length} on frontier · ${Number((1 / Math.min(view.w, view.h)).toFixed(1))}×`;
     btn('out').disabled = view.w === 1 && view.h === 1;
@@ -403,7 +395,6 @@ export function plot(root, rows, opts) {
     move(viewport(), true);
   };
   btn('detail').onclick = () => detail();
-  if (opts.detail && !inset) detail(false);
   btn('save').onclick = () => {
     const saved = svg.cloneNode(true);
     saved.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -538,10 +529,6 @@ export function plot(root, rows, opts) {
   paint();
   return {
     locate,
-    mark(next) {
-      highlighted = next;
-      redraw();
-    },
     destroy() {
       observer.disconnect();
       cancelAnimationFrame(frame);

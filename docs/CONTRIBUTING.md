@@ -95,7 +95,7 @@ For a newly prepared dataset, replace `--prepared` with `--prepared-dataset ID` 
 python -m src.utils.check_method --task pd --prepared-dataset 0008.german --score
 ```
 
-For a new registered-method run, select a fresh `TABPFN_RESULTS_ROOT`. A skipped local fit or a missing selected dataset fails the preflight. Use `--task pd` or `--task lgd` to test one task explicitly.
+For a new registered-method run, select a fresh `TABPFN_RESULTS_ROOT`. A skipped local fit or a missing selected dataset fails the preflight. Use `--task pd` or `--task lgd` to test one task explicitly. Maintainers with a private release inventory can preview the entire roster with `creditrisktfmbench experiment Experiment0 --preflight-release v1 --no-submit`. Each method runs on one small dataset per supported task in that release. Check new methods separately with `--method` before adding them to a release.
 
 The [adapter interface](../src/methods/contributor.py) supplies test features only. The evaluator retains test outcomes and computes scores. Python code runs in the caller's process, so this interface alone cannot prevent access to other files. Restrict execution to reviewed code and use an isolated environment with only approved inputs, no credentials and no external network access for confidential evaluations.
 

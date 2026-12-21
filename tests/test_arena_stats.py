@@ -189,6 +189,18 @@ def test_frontier_navigation_and_notebook_zoom():
         const data = {keys:['total_time'],folds:[1,3,200].map(t=>({a:Array(5).fill([t])}))};
         assert.equal(times(data,[0,1,2],'a','total_time','median'),3);
         assert.equal(times(data,[0,1,2],'a','total_time','mean'),68);
+        // Uneven folds of 12 rows have sizes 3, 3, 2, 2, 2.
+        const sizes = {0:{rows:12},1:{rows:5000},2:{rows:10000}};
+        const uneven = {keys:['total_time'],folds:[
+            {a:[3,3,2,2,2].map(n=>[n])}, ...data.folds.slice(1)]};
+        assert.equal(times(uneven,[0],'a','total_time','mean',sizes),1000);
+        assert.equal(times(uneven,[0,1,2],'a','total_time','median',sizes),100);
+        assert.equal(times(uneven,[0,1,2],'a','total_time','mean',sizes),1103/3);
+        assert.equal(times(uneven,[0],'a','total_time','mean',{}),null);
+        const zero = {keys:['hpo_time'],folds:[{a:Array(5).fill([0])}]};
+        assert.equal(times(zero,[0],'a','hpo_time','mean',sizes),0);
+        zero.folds[0].a[3] = [null];
+        assert.equal(times(zero,[0],'a','hpo_time','mean',sizes),null);
         assert.equal(detailBounds([]),undefined);
         console.log(JSON.stringify(detailBounds(JSON.parse(readFileSync(0,'utf8')))));
     """

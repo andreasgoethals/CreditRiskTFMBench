@@ -624,14 +624,21 @@ def _run_experiment_vsc(
         table.add_row(str(j.path.name), j.partition_key, str(j.n_array_slots), j.walltime)
     console.print(table)
     console.print(f"Written under: [blue]{out_dir}[/blue]")
-    console.print(
-        "[dim]Summaries are NOT auto-generated. Build the CSVs by opening the "
-        "notebooks (they refresh on run) or with "
-        "`creditrisktfmbench summarize --experiment <name>`.[/dim]"
-    )
+    if config.get("preflight"):
+        console.print(f"Preflight checks: {len(work_items)} outstanding, {coverage['done']} already complete.")
+    else:
+        console.print(
+            "[dim]Summaries are NOT auto-generated. Build the CSVs by opening the "
+            "notebooks (they refresh on run) or with "
+            "`creditrisktfmbench summarize --experiment <name>`.[/dim]"
+        )
 
     _record_host_jobs(jobs, after_job_id=after_job_id)
     if not submit:
+        if config.get("preflight"):
+            if not os.environ.get("TABPFN_HOST_JOB_MANIFEST"):
+                console.print("Plan only. Use --submit to run the checks.")
+            return None
         console.print("\n[bold]--no-submit[/bold]: not submitting. To submit:")
         for j in jobs:
             console.print(f"  sbatch {j.path}")
@@ -656,12 +663,37 @@ def _run_experiment_vsc(
 #  `experiment` -- the only command most users need to know
 # ============================================================================
 
+def _release_preflight_cells(cells: Sequence[dict], version: str, task: str | None) -> list[dict]:
+    """Select each released task and method once on the small preflight inputs."""
+    from src.utils.paths import staging_root
+    from src.utils.releases import release
+
+    # TABPFN_RESULTS_ROOT points at the new run, never the source inventory.
+    base = Path(os.environ["TABPFN_ANALYSIS_ROOT"]) if os.environ.get("TABPFN_ANALYSIS_ROOT") else (
+        staging_root() or _PROJECT_ROOT
+    ) / "output"
+    try:
+        index = release(base, version)
+    except (OSError, ValueError, KeyError) as exc:
+        raise typer.BadParameter(f"Cannot read the {version} release inventory under {base}: {exc}") from exc
+    requested = {(t, m) for t, _, m in index if task is None or t == task}
+    available = {(cell["task"], cell["method"]) for cell in cells}
+    missing = requested - available
+    if missing:
+        detail = ", ".join(f"{t}/{m}" for t, m in sorted(missing))
+        raise typer.BadParameter(f"Unregistered preflight methods: {detail}")
+    return [cell for cell in cells if (cell["task"], cell["method"]) in requested]
+
+
 @app.command("experiment")
 def cmd_experiment(
     name: str = typer.Argument(..., help="e.g. 'Experiment0' .. 'Experiment3'."),
     task: str | None = typer.Option(None, help="Run only 'pd' or 'lgd' cells."),
     dataset: str | None = typer.Option(None, help="Run only cells for this dataset name."),
     method: str | None = typer.Option(None, help="Run only cells for this method name."),
+    preflight_release: str | None = typer.Option(
+        None, "--preflight-release", help="Experiment 0 only. Test every method in a private release, e.g. v1."
+    ),
     submit: bool | None = typer.Option(
         None,
         help="--no-submit generates Slurm plans only; --submit submits them. Default: VSC submission or local execution.",
@@ -681,18 +713,38 @@ def cmd_experiment(
     if verbose:
         logging.basicConfig(level=logging.DEBUG)
 
+    if preflight_release is not None:
+        if name != "Experiment0" or method or dataset:
+            raise typer.BadParameter("Use --preflight-release only with Experiment0 and optionally --task.")
+        if submit is None:
+            submit = False
     if name in ("Experiment2", "Experiment3"):
         _run_curve_campaign(name, task, dataset, method, submit, after)
         return
     config = load_config(name)
     if name.lower() == "experiment1" and published(_results_root()):
         raise typer.BadParameter("The release is read-only. Set TABPFN_RESULTS_ROOT to a fresh worker directory.")
-    if config.get("preflight") and not method:
-        raise typer.BadParameter("Select one method with --method for the Experiment 0 preflight.")
+    if config.get("preflight") and not method and preflight_release is None:
+        raise typer.BadParameter("Select one method with --method or a roster with --preflight-release.")
     cells = _build_task_list(
         config, task_filter=task, dataset_filter=dataset, method_filter=method,
     )
+    if preflight_release is not None:
+        cells = _release_preflight_cells(cells, preflight_release, task)
+        console.print(f"Preflight roster from {preflight_release}: {len(cells)} task-method pairs.")
     _check_tfm_runtime_methods(cells)
+    if config.get("preflight"):
+        from TALENT.model.method_registry import get_method_spec
+        from src.methods.method_names import talent_method_name
+
+        for cell in cells:
+            try:
+                spec = get_method_spec(talent_method_name(cell["method"]))
+            except KeyError as exc:
+                raise typer.BadParameter(f"Method unavailable in this TALENT runtime: {cell['method']}") from exc
+            supported = spec.supports_classification if cell["task"] == "pd" else spec.supports_regression
+            if not supported:
+                raise typer.BadParameter(f"{cell['method']} does not support {cell['task']}")
     if not cells:
         console.print(
             f"[red]No cells to run for {name} "
@@ -805,7 +857,7 @@ def cmd_resubmit(
         raise typer.Exit(code=1)
 
     if "Experiment0" in targets:
-        raise typer.BadParameter("Resume a preflight with experiment Experiment0 --method NAME.")
+        raise typer.BadParameter("Resume with experiment Experiment0 and --method NAME or --preflight-release VERSION.")
     if "Experiment1" in targets and published(_results_root()):
         raise typer.BadParameter("Resume from the original worker directory, outside the sealed release.")
 

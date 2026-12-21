@@ -29,7 +29,7 @@ Choose PD or LGD, filter by model family and compare all versions or just the ne
 
 - **Datasets** summarizes the full release. Choose columns for features, missing values, outcomes and the distribution of performance across methods.
 - **Performance by dataset** shows scores or ranks. **Win/loss matrix** compares every pair of methods. Select a cell to see the dataset breakdown in **Head to head**.
-- **Efficiency frontier** shows how performance changes with the time budget. Choose **Overview + detail** to compare total time per fold with inference per 1,000 rows, each with a linked close-up.
+- **Efficiency frontier** shows how performance changes with the time budget. Compare total compute, hyperparameter optimization (HPO), training or inference. Switch between **Per fold** and **Per 1,000 rows** to express any of these costs per 1,000 test predictions.
 
 The Space covers Experiment 1. Each public row summarizes one test fold. The underlying portfolios, targets and individual predictions stay private. To [rebuild the Space from a public Dataset tag](docs/CREDITARENA.md#rebuild-the-space-from-a-public-release), run these commands from the repository root with Python and Git. No private inputs or Hugging Face account are needed.
 
@@ -121,7 +121,7 @@ output/experiment1/
 └── summaries/v1/
 ```
 
-The [release reader](src/utils/releases.py) selects exact file pairs from the inventory. Later releases can reuse unchanged pairs without altering the paper results. The 399 evaluations without comparable timing have empty time fields. Earlier runs can omit optional metadata such as tuning configurations or provenance. Use the release reader and treat absent fields as unavailable. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
+The [release inventory](src/utils/releases.py) selects the exact file pairs. Later releases can reuse unchanged pairs. The 399 evaluations without comparable timing have empty time fields. [`load_method`](src/utils/result_io.py) returns `None` for missing optional fold fields, including tuning configurations and provenance. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
 
 With the private results and prepared datasets in place, verify the release and run the analyses from the activated environment.
 

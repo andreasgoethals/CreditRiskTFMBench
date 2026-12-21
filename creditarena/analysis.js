@@ -73,9 +73,20 @@ export function analyze(data, sets, key, agg, norm) {
     .filter(Boolean)
     .sort((a, b) => b.score - a.score || a.avgRank - b.avgRank || a.name.localeCompare(b.name));
 }
-export function times(data, sets, id, key, agg) {
+export function times(data, sets, id, key, agg, profiles = null) {
   const j = data.keys.indexOf(key);
-  const rows = sets.map((d) => data.folds[d][id].map((row) => row[j]));
+  const rows = sets.map((d) => {
+    const folds = data.folds[d][id];
+    const n = profiles?.[d]?.rows;
+    if (profiles && (!Number.isInteger(n) || n < folds.length)) return [null];
+    return folds.map((row, i) => {
+      const seconds = row[j];
+      if (!profiles || !Number.isFinite(seconds)) return seconds;
+      // The first n % k test folds each have one extra row in the verified v1 split.
+      const count = Math.floor(n / folds.length) + Number(i < n % folds.length);
+      return (seconds * 1000) / count;
+    });
+  });
   if (!rows.flat().every(Number.isFinite)) return null;
   return (agg.startsWith('median') ? median : mean)(rows.map(mean));
 }

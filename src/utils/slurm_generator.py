@@ -741,7 +741,7 @@ def generate_scripts_for_experiment(
         raise ValueError("retired/unvalidated routes: " + ", ".join(sorted(unsupported)))
     if os.environ.get("TABPFN_ALL_CLUSTERS", "").strip().lower() in ("1", "true", "yes", "on") or os.environ.get("TABPFN_GENIUS_GPUS"):
         raise ValueError("Use wICE partitions only; unset TABPFN_ALL_CLUSTERS and TABPFN_GENIUS_GPUS")
-    if not h100_only:
+    if not h100_only and experiment.lower() != "experiment0":
         _replicate_small_data(by_partition, log=_log)
         _spillover_gpu(by_partition, max_slots=max_slots, log=_log)
 
