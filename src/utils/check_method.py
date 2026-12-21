@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
 from pathlib import Path
 
 import numpy as np
@@ -133,14 +134,20 @@ def _local_folds(task, data, settings):
         }
 
 
-def check_method(factory, task, device="cpu", *, data=None, prepared=False, score=False):
+def check_method(
+    factory, task, device="cpu", *, data=None, prepared=False, prepared_dataset=None, score=False
+):
     """Check a fresh method on each fold. Test labels stay with the evaluator."""
-    if task not in ("pd", "lgd") or (data is not None and prepared):
+    if prepared_dataset is not None and (
+        prepared or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", prepared_dataset)
+    ):
+        raise ValueError("Choose one prepared dataset by identifier, without a path")
+    if task not in ("pd", "lgd") or (data is not None and (prepared or prepared_dataset)):
         raise ValueError("Select one task and one data source per check")
     config = load_config("Experiment0")
     split = config["split"]
-    if prepared:
-        (dataset,) = config["datasets"][task]
+    if prepared or prepared_dataset:
+        dataset = prepared_dataset or next(iter(config["datasets"][task]))
         folds = prepared_folds(task, dataset, split)
     else:
         folds = _local_folds(task, data if data is not None else example_data(task), split)
@@ -206,6 +213,9 @@ def main(argv=None):
     source.add_argument("--dataset", type=Path, help="Local CSV with named columns")
     source.add_argument("--prepared", action="store_true", help="Use prepared benchmark inputs")
     source.add_argument(
+        "--prepared-dataset", help="Check a specific prepared dataset ID with --task pd or lgd"
+    )
+    source.add_argument(
         "--release-root", type=Path, help="Verify a complete private release instead"
     )
     parser.add_argument("--version", help="Release version, e.g. v1")
@@ -219,6 +229,8 @@ def main(argv=None):
         "--score", action="store_true", help="Also test benchmark metrics (requires TALENT)"
     )
     args = parser.parse_args(argv)
+    if args.prepared_dataset is not None and (not args.prepared_dataset or args.task == "both"):
+        parser.error("--prepared-dataset requires an identifier and one task")
     if args.validate_only and (not args.dataset or args.method or args.score):
         parser.error("--validate-only requires a local --dataset without an adapter or --score")
     if args.release_root:
@@ -242,7 +254,13 @@ def main(argv=None):
         with load_method(args.method or example) as factory:
             for task in ("pd", "lgd") if args.task == "both" else (args.task,):
                 results = check_method(
-                    factory, task, args.device, data=data, prepared=args.prepared, score=args.score
+                    factory,
+                    task,
+                    args.device,
+                    data=data,
+                    prepared=args.prepared,
+                    prepared_dataset=args.prepared_dataset,
+                    score=args.score,
                 )
                 print(
                     f"{task.upper()} passed {len(results)} folds with validation, test and "

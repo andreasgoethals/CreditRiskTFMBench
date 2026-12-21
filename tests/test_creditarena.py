@@ -192,3 +192,21 @@ def test_verify_rejects_mismatched_test_targets(tmp_path, result):
     write_manifest(tmp_path, [result, other], "v2")
     with pytest.raises(ValueError, match="Inconsistent test targets"):
         verify_release(tmp_path, "v2")
+
+
+def test_preflight_specific_dataset(monkeypatch):
+    from src.utils import check_method as checks
+
+    def prepared(task, dataset, split):
+        assert task == "pd" and dataset == "0008.german"
+        assert split["row_limit"] == 256 and split["cv_splits"] == 2
+        return checks._local_folds(task, checks.example_data(task), split)
+
+    monkeypatch.setattr(checks, "prepared_folds", prepared)
+    checks.main(["--prepared-dataset", "0008.german", "--task", "pd"])
+    for args in ([], ["--task", "pd", "--prepared"], ["--task", "pd", "--dataset", "private.csv"]):
+        with pytest.raises(SystemExit) as exc:
+            checks.main(["--prepared-dataset", "0008.german", *args])
+        assert exc.value.code != 0
+    with pytest.raises(ValueError):
+        checks.check_method(None, "pd", prepared_dataset="../private")

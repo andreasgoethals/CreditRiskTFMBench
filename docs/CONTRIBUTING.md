@@ -17,23 +17,11 @@ For a confidential enquiry, choose **Start email** or **Copy the email template*
 
 For a [private implementation](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20%C2%B7%20confidential%20method%20enquiry), describe how maintainers could review and run it and what they could publish. A reviewed fixed-setting adapter can run without adding it to TALENT. Mention any tuning needs or possible overlap between pretraining and evaluation data.
 
-**First email about a method**
-
-- Task and reason to include the method
-- Environment, hardware, offline operation and tuning needs, if known
-- Who can review and run the code, where it may run and which results may be published
-
 ## Propose a dataset
 
 [Open a public proposal](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=dataset.yml) with the source and terms of use. Explain what one row represents, when predictors become available, and how the outcome is measured. For PD, include the default definition and horizon. For LGD, include the loss calculation and recovery period. Flag repeat borrowers, overlapping portfolios and any required grouping or chronological split.
 
 For a [confidential dataset](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20%C2%B7%20confidential%20dataset%20enquiry), describe the portfolio in broad terms, where evaluation is allowed and whether the owner permits publication of fold-level metrics. Even aggregate measures can reveal portfolio statistics.
-
-**First email about a dataset**
-
-- Task, type of portfolio and point in time when predictions are made
-- Outcome and default horizon or recovery period
-- Who may access the data, where evaluation can run and which results may be published
 
 ## What happens next
 
@@ -55,7 +43,7 @@ After [setup](#optional-local-checks), try the [example random forest](../exampl
 python -m src.utils.check_method --task both
 ```
 
-Copy the example outside the checkout, replace the estimator and run the command for your task. Run only the command for the task your copy supports. Only run trusted adapters. Python executes their code with your account's permissions.
+Copy the example outside the checkout, replace the estimator and run the command for your task. Choose one of the commands below. Run only trusted adapters. Python executes their code with your account's permissions.
 
 ```bash
 python -m src.utils.check_method ../my_method.py --task pd
@@ -99,6 +87,12 @@ After reviewing the implementation, test it with the [prepared inputs](../config
 ```bash
 python -m src.utils.check_method path/to/reviewed/method.py --task pd --prepared --score
 creditrisktfmbench experiment Experiment0 --method LogReg --task pd
+```
+
+For a newly prepared dataset, replace `--prepared` with `--prepared-dataset ID` and choose one task. This checks the selected prepared inputs without changing the Experiment 1 roster. For example, with German Credit already prepared, run the following command.
+
+```bash
+python -m src.utils.check_method --task pd --prepared-dataset 0008.german --score
 ```
 
 For a new registered-method run, select a fresh `TABPFN_RESULTS_ROOT`. A skipped local fit or a missing selected dataset fails the preflight. Use `--task pd` or `--task lgd` to test one task explicitly.
