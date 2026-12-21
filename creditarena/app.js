@@ -1438,11 +1438,12 @@ $('docs').onclick = () =>
     'Documentation',
     `<div class="doc-list">${[
       [repo + '#readme', 'Benchmark overview', 'Installation, experiments and citation'],
+      [docs + 'REPRODUCING.md', 'Reproduce the analyses', 'Input formats, evaluation and reports'],
       [guide, 'Contribute', 'Suggest a method or dataset and run the local checks'],
       [
         docs + 'CREDITARENA.md',
-        'CreditArena release guide',
-        'Verify results and publish a new benchmark version',
+        'CreditArena user guide',
+        'Interpret comparisons and rebuild the public leaderboard',
       ],
       [
         repo + '/blob/main/output/All_Results.md',

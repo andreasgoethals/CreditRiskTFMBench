@@ -13,6 +13,7 @@ authors:
     email: andreas.goethals@kuleuven.be
     affiliation: "KU Leuven"
     orcid: "https://orcid.org/0009-0001-5203-1306"
+url: "https://huggingface.co/spaces/AndreasG2001/CreditArena"
 repository-code: "https://github.com/andreasgoethals/CreditRiskTFMBench"
 license: MIT
 version: 0.4.0
@@ -64,4 +65,3 @@ preferred-citation:
       value: "arXiv:2605.18147"
       description: "arXiv preprint"
   journal: arXiv
-  notes: "Version 3 (23 October 2026) describes the earlier benchmark. See the repository for the expanded comparison."

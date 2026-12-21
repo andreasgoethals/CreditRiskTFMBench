@@ -3,7 +3,6 @@
 The legacy runtime remains the default for existing paper campaigns.
 ``TABPFN_VSC_PROFILE=container`` selects the new DATA/PROJECT/scratch
 deployment policy without changing point planning or scientific arguments.
-See ``docs/VSC_RUN.md`` for migration and real-cluster validation requirements.
 """
 
 from __future__ import annotations

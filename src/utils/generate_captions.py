@@ -995,9 +995,8 @@ def generate_captions(
 ) -> list[Path]:
     """Write a single consolidated ``CAPTIONS.md`` file.
 
-    When ``figures_root`` is the ``output`` root and ``output/figures/`` exists,
-    figures are scanned beneath ``output/figures/<group>/<notebook>/`` and
-    ``CAPTIONS.md`` is written to ``output/figures/CAPTIONS.md``.
+    The notebook runner groups figures under ``figures/<group>/<notebook>/``.
+    Keep its index in ``figures/CAPTIONS.md`` even with a custom output root.
     """
     figures_root = Path(figures_root)
     exps = {e.lower() for e in experiments} if experiments else None
@@ -1005,8 +1004,11 @@ def generate_captions(
     from src.utils.paths import writable_results
     writable_results(figures_root)
 
-    grouped_root = figures_root / "figures" if figures_root.name == "output" and (figures_root / "figures").is_dir() else None
-    if grouped_root is not None:
+    grouped_root = figures_root / "figures"
+    if grouped_root.is_dir() and (
+        figures_root.name == "output"
+        or any((grouped_root / group).is_dir() for group in ("general", "paper"))
+    ):
         # Clean up any legacy CAPTIONS.md at output/CAPTIONS.md or inside subfolders.
         for stale in [figures_root / "CAPTIONS.md", *grouped_root.rglob("CAPTIONS.md")]:
             if stale.exists() and stale.parent != grouped_root and not dry_run:
@@ -1040,15 +1042,18 @@ def generate_captions(
                 continue
             if exps and group_name.lower() not in exps:
                 continue
-            if group_name == "paper" and any(group_dir.rglob("*.pdf")):
-                body.append("## Paper figures\n")
+            sections = []
             for nb_dir in sorted(p for p in group_dir.rglob("*") if p.is_dir() and any(p.glob("*.pdf"))):
-                rel = nb_dir.relative_to(grouped_root).as_posix()
-                # Response-letter diagnostics have their own captions outside the paper index.
-                if rel != "paper/Benchmark_diagnostics":
-                    body += _grouped_section(rel, nb_dir)
+                rel = nb_dir.relative_to(grouped_root)
+                # The preflight produces no figures. Diagnostics have their own captions.
+                if rel.parts[:2] in {("general", "Experiment0"), ("paper", "Benchmark_diagnostics")}:
+                    continue
+                sections += _grouped_section(rel.as_posix(), nb_dir)
             if any(group_dir.glob("*.pdf")):
-                body += _grouped_section(group_name, group_dir)
+                sections += _grouped_section(group_name, group_dir)
+            if sections and group_name == "paper":
+                body.append("## Paper figures\n")
+            body.extend(sections)
 
         if not body:
             return []

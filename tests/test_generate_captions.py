@@ -232,3 +232,32 @@ def test_private_filename_excluded_without_a_public_twin(tmp_path, monkeypatch):
     text = caption_file.read_text(encoding="utf-8")
     assert "example_lender" not in text.lower()
     assert "lgd_prop_lgd1.pdf" in text
+
+
+def test_custom_output_root_preserves_notebook_layout(tmp_path):
+    root = tmp_path / "new-analysis"
+    figure = root / "figures/general/Experiment1.1-PD/pd_heatmap_auc.pdf"
+    figure.parent.mkdir(parents=True)
+    figure.write_bytes(b"%PDF-1.4")
+
+    assert generate_captions(root) == [root / "figures/CAPTIONS.md"]
+    text = (root / "figures/CAPTIONS.md").read_text(encoding="utf-8")
+    assert "## general/Experiment1.1-PD" in text
+    assert "pd_heatmap_auc.pdf" in text
+    assert not (root / "CAPTIONS.md").exists()
+
+
+def test_index_omits_retired_preflight_plots_and_separate_diagnostics(tmp_path):
+    root = tmp_path / "output"
+    figures = root / "figures"
+    for folder in ("general/Experiment0", "general/Experiment1.1-PD", "paper/Benchmark_diagnostics"):
+        path = figures / folder / "pd_heatmap_auc.pdf"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"%PDF-1.4")
+
+    generate_captions(root)
+    text = (figures / "CAPTIONS.md").read_text(encoding="utf-8")
+    assert text.count("pd_heatmap_auc.pdf") == 1
+    assert "Experiment0" not in text
+    assert "## Paper figures" not in text
+    assert (figures / "general/Experiment0/pd_heatmap_auc.pdf").is_file()

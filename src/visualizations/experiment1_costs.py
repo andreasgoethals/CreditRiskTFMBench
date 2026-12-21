@@ -123,11 +123,8 @@ def inference_cost_heatmap(panel, task_name, out_dir):
 # ---------------------------------------------------------------------------
 #  Where does a deployment's compute budget actually go?
 # ---------------------------------------------------------------------------
-# Reviewer 1 asked for an explicit account of computational cost: the practical
-# counterweight to the accuracy ranking. Three quantities decide feasibility and
-# they live on very different scales, so they are shown twice -- once in absolute
-# seconds on a shared logarithmic axis (how long does each stage take?) and once
-# as a composition (which stage dominates this model's budget?).
+# Show elapsed seconds and stage shares separately so that large differences
+# in total cost do not obscure which stage dominates each method.
 
 #: One colour per cost stage, reused by every cost figure in the project.
 # An ordinal purple ramp: the stages are steps of one pipeline, and purple is

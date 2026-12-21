@@ -38,3 +38,33 @@ def test_curve_table_preserves_negative_scores_and_missing_settings():
     text = curve_table(*args)
     assert "-0.500000" in text and "0.900000" not in text
     assert _mean_curve("fixed_context", "lgd", {"a": plans["a"]}, scores) is None
+
+
+def test_audit_plot_uses_stable_positions_and_matching_labels(monkeypatch):
+    from types import SimpleNamespace
+
+    import matplotlib.pyplot as plt
+
+    audit = SimpleNamespace(
+        experiment="Experiment1",
+        table=pd.DataFrame({"base_method": ["Z", "A", "Z"], "AUC": [0.8, 0.5, 1.0]}),
+    )
+    monkeypatch.setattr(results_checking, "_import_plt", lambda: (plt, None))
+    boxplot = plt.Axes.boxplot
+
+    def check_order(ax, values, **kwargs):
+        assert [group.tolist() for group in values] == [[0.8, 1.0], [0.5]]
+        return boxplot(ax, values, **kwargs)
+
+    monkeypatch.setattr(plt.Axes, "boxplot", check_order)
+    positions = []
+    for _ in range(2):
+        fig = results_checking.plot_metric_distributions(audit)
+        try:
+            ax = fig.axes[0]
+            assert [label.get_text() for label in ax.get_xticklabels()] == ["Z", "A"]
+            assert len(ax.collections) == 2
+            positions.append([points.get_offsets().tolist() for points in ax.collections])
+        finally:
+            plt.close(fig)
+    assert positions[0] == positions[1]

@@ -2,8 +2,8 @@
 
 Experiments 0 and 1 use the configured dataset and method filters.
 Experiments 2 and 3 use immutable context or prevalence plans. Run
-creditrisktfmbench --help for available commands and see docs/VSC_RUN.md for
-deployment profiles. Explicit --no-submit generates plans without fitting.
+creditrisktfmbench --help for available commands and see docs/REPRODUCING.md
+for local examples. Explicit --no-submit generates plans without fitting.
 """
 
 from __future__ import annotations

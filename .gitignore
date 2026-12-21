@@ -4,7 +4,8 @@
 /src/data/dataset_preprocessing.py
 /src/data/dataset_registry.py
 /docs/*
-!/docs/VSC_RUN.md
+!/docs/REPRODUCING.md
+/AGENTS.md
 !/docs/CREDITARENA.md
 !/docs/CONTRIBUTING.md
 
@@ -18,10 +19,7 @@ points.sqlite3-*
 /output/figures/*
 !/output/figures/CAPTIONS.md
 /analysis/
-/archive/*
-!/archive/results/
-/archive/results/*
-!/archive/results/All_Results.md
+/archive/
 /scripts/*/_generated/
 /checkpoints/
 /runtimes/

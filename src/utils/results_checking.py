@@ -513,24 +513,29 @@ def plot_fold_completeness(audit: Audit, ax=None):
 
 
 def plot_metric_distributions(audit: Audit, metric: str = "AUC", ax=None):
-    """Box/strip of a metric across datasets, grouped by method (sanity spread)."""
-    plt, sns = _import_plt()
+    """Show the distribution of dataset scores for each method."""
     df = audit.table
     if df.empty or metric not in df.columns:
         return None
-    import matplotlib.pyplot as _p
-    if ax is None:
-        _, ax = _p.subplots(figsize=(max(7, 0.34 * df["base_method"].nunique() + 2), 5.2))
-    sub = df.dropna(subset=[metric])
+    sub = df.dropna(subset=[metric, "base_method"])
     if sub.empty:
         return None
+    plt, sns = _import_plt()
+    groups = sub.groupby("base_method", sort=False, observed=True)[metric]
+    scores = {name: values.to_numpy() for name, values in groups}
+    order = list(scores)
+    if ax is None:
+        _, ax = plt.subplots(figsize=(max(7, 0.34 * len(order) + 2), 5.2))
     if sns is not None:
-        sns.boxplot(data=sub, x="base_method", y=metric, ax=ax, color="#cfe8ff")
-        sns.stripplot(data=sub, x="base_method", y=metric, ax=ax,
-                      color="#1f77b4", size=3, alpha=0.5)
+        sns.boxplot(data=sub, x="base_method", y=metric, order=order, ax=ax, color="#cfe8ff")
     else:
-        groups = [g[metric].values for _k, g in sub.groupby("base_method")]
-        ax.boxplot(groups, labels=list(sub["base_method"].unique()))
+        ax.boxplot(list(scores.values()), tick_labels=order, positions=np.arange(len(order)))
+
+    # Repeated audits should move a point only when the inputs change.
+    rng = np.random.default_rng(42)
+    for position, values in enumerate(scores.values()):
+        offsets = rng.uniform(-0.1, 0.1, len(values))
+        ax.scatter(position + offsets, values, color="#1f77b4", s=9, alpha=0.5, linewidths=0, zorder=3)
     ax.set_title(f"{_experiment_label(audit)} · Variation in scores across datasets")
     ax.set_xlabel("")
     ax.set_ylabel("R²" if metric == "R2" else metric)

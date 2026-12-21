@@ -8,7 +8,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **Supplement**  [S1](#figure-s1) · [S2](#figure-s2) · [S3](#figure-s3) · [S4](#figure-s4) · [S5](#figure-s5) · [S6](#figure-s6) · [S7](#figure-s7) · [S8](#figure-s8) · [S9](#figure-s9) · [S10](#figure-s10) · [S11](#figure-s11) · [S12](#figure-s12) · [S13](#figure-s13) · [S14](#figure-s14) · [S15](#figure-s15) · [S16](#figure-s16) · [S17](#figure-s17) · [S18](#figure-s18) · [S19](#figure-s19) · [S20](#figure-s20) · [S21](#figure-s21) · [S22](#figure-s22) · [S23](#figure-s23) · [S24](#figure-s24) · [S25](#figure-s25) · [S26](#figure-s26) · [S27](#figure-s27) · [S28](#figure-s28) · [S29](#figure-s29) · [S30](#figure-s30) · [S31](#figure-s31) · [S32](#figure-s32) · [S33](#figure-s33) · [S34](#figure-s34)
 
-**General notebooks**  [Data_Exploration](#generaldata_exploration) · [Experiment0](#generalexperiment0) · [Experiment1.1-PD](#generalexperiment11-pd) · [Experiment1.2-PD-Stat](#generalexperiment12-pd-stat) · [Experiment1.3-PD-FamilyStat](#generalexperiment13-pd-familystat) · [Experiment1.4-LGD](#generalexperiment14-lgd) · [Experiment1.5-LGD-Stat](#generalexperiment15-lgd-stat) · [Experiment1.6-LGD-FamilyStat](#generalexperiment16-lgd-familystat) · [Experiment2.1-PD](#generalexperiment21-pd) · [Experiment2.2-LGD](#generalexperiment22-lgd) · [Experiment3](#generalexperiment3) · [Results_Checking](#generalresults_checking)
+**General notebooks**  [Data_Exploration](#generaldata_exploration) · [Experiment1.1-PD](#generalexperiment11-pd) · [Experiment1.2-PD-Stat](#generalexperiment12-pd-stat) · [Experiment1.3-PD-FamilyStat](#generalexperiment13-pd-familystat) · [Experiment1.4-LGD](#generalexperiment14-lgd) · [Experiment1.5-LGD-Stat](#generalexperiment15-lgd-stat) · [Experiment1.6-LGD-FamilyStat](#generalexperiment16-lgd-familystat) · [Experiment2.1-PD](#generalexperiment21-pd) · [Experiment2.2-LGD](#generalexperiment22-lgd) · [Experiment3](#generalexperiment3) · [Results_Checking](#generalresults_checking)
 
 ## general/Data_Exploration
 
@@ -40,38 +40,6 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 ```latex
 \caption{Dataset dimensions after preprocessing. Predictor cells include missing values and exclude the target. The first three panels use logarithmic scales (k = thousand, M = million). The final panel shows default rates for PD and mean realized loss for LGD.}
 \label{fig:general-data-exploration-processed-dataset-overview-slide}
-```
-
-## general/Experiment0
-
-**`pd_heatmap_auc.pdf`**
-```latex
-\caption{Five-fold mean \(\mathrm{AUC}\) of each method (rows, best mean first) on each probability of default (PD) dataset (columns). Green indicates better scores and red worse scores. Grey cells have no complete result. Red method labels identify tabular foundation models (TFMs).}
-\label{fig:general-experiment0-pd-heatmap-auc}
-```
-
-**`pd_bar_mean_auc.pdf`**
-```latex
-\caption{Mean \(\mathrm{AUC}\) for probability of default (PD). Each dataset contributes its five-fold mean with equal weight. Bar colors identify model families. Red method labels identify tabular foundation models (TFMs).}
-\label{fig:general-experiment0-pd-bar-mean-auc}
-```
-
-**`pd_box_auc.pdf`**
-```latex
-\caption{Distribution of \(\mathrm{AUC}\) for each method on probability of default (PD) datasets. Boxes summarize fold-level scores, and overlaid points show dataset means. Red method labels identify tabular foundation models (TFMs).}
-\label{fig:general-experiment0-pd-box-auc}
-```
-
-**`lgd_heatmap_r2.pdf`**
-```latex
-\caption{Five-fold mean \(R^2\) of each method (rows, best mean first) on each loss given default (LGD) dataset (columns). Green indicates better scores and red worse scores. Grey cells have no complete result. Red method labels identify tabular foundation models (TFMs).}
-\label{fig:general-experiment0-lgd-heatmap-r2}
-```
-
-**`lgd_bar_mean_r2.pdf`**
-```latex
-\caption{Mean \(R^2\) for loss given default (LGD). Each dataset contributes its five-fold mean with equal weight. Bar colors identify model families. Red method labels identify tabular foundation models (TFMs).}
-\label{fig:general-experiment0-lgd-bar-mean-r2}
 ```
 
 ## general/Experiment1.1-PD

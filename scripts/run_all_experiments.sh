@@ -4,8 +4,8 @@
 # ============================================================================
 #
 # Compatibility orchestrator for an already validated deployment. It submits
-# jobs immediately. Read docs/VSC_RUN.md before use; never run it alongside an
-# existing campaign without checking pending/running work and result identity.
+# jobs immediately. Check pending and running jobs and result identities
+# before starting another campaign.
 #
 # Default behaviour (no arguments) -- run Experiments 1 to 3 in sequence,
 # each waiting on the previous via SLURM ``--dependency=afterok``:
@@ -30,11 +30,11 @@
 #   5. Submits every per-partition array via ``sbatch`` (with --dependency
 #      pointing at the previous experiment's primary array IDs).
 #   6. Prints a colon-separated dependency string of the primary array job IDs;
-#      that string becomes the "previous job" for the next experiment. Summary
-#      CSVs are generated manually after the arrays finish.
+#      that string becomes the "previous job" for the next experiment. Rebuild
+#      summaries after the arrays finish.
 #
 # Run the Experiment 0 preflight separately for each proposed method.
-# See docs/CONTRIBUTING.md.
+# See docs/REPRODUCING.md.
 # ============================================================================
 
 set -euo pipefail
@@ -89,7 +89,7 @@ if ! command -v creditrisktfmbench >/dev/null 2>&1; then
     echo "ERROR: 'creditrisktfmbench' is not on PATH and could not be auto-activated." >&2
     echo "Activate your environment first, e.g.:" >&2
     echo "    source ${REPO_ROOT}/creditrisktfmbenchvenv/bin/activate" >&2
-    echo "For a new VSC deployment, prepare the PROJECT container described in docs/VSC_RUN.md." >&2
+    echo "Prepare the runtime image and select the container profile for a new deployment." >&2
     exit 1
 fi
 

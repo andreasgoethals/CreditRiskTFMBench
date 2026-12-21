@@ -4,8 +4,7 @@
 # ============================================================================
 # LEGACY writable-environment helper, retained for reproducibility. It copies
 # assets into the installed package and DATA checkout; do not use it for new
-# container deployments. See docs/VSC_RUN.md for the PROJECT migration/validation
-# gate. Running this script is a mutation, not an inspection step.
+# container deployments. Running this script changes installed files.
 # Run this ONCE on the VSC after you have:
 #   1. Downloaded weights locally with `python -m src.utils.fetch_weights`, and
 #   2. Uploaded the resulting `checkpoints/` folder to EITHER this repo's root
