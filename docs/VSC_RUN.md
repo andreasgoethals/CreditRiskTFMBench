@@ -4,6 +4,8 @@ Experiment 1 uses wICE, with all timed GPU comparisons on H100. Experiments 2 an
 
 After a fast-forward in DATA, run `git submodule status`. If the library is behind the recorded pin, check that its working tree is clean, that the old commit is preserved upstream and that no jobs need the checkout. Run `git submodule update --init --checkout -- vsc-library` and verify that `git rev-parse HEAD:vsc-library` matches `git -C vsc-library rev-parse HEAD`. Update the pin itself through the Literature workspace when publishing a library release.
 
+For a public website update, [rebuild CreditArena from its Dataset tag](CREDITARENA.md#rebuild-the-space-from-a-public-release). No VSC access is required. To collect an approved Experiment 1 release for private analysis, use the [verified downloader](CREDITARENA.md#download-a-private-release).
+
 ## Access and storage
 
 On Windows, renew the VSC SSH certificate in PowerShell with `step ssh login --context VSC` and approve KU Leuven Authenticator. Automated tools inspect the certificate's validity and reuse the native Windows SSH agent. Run a bounded batch-mode probe with `ssh.exe -F none -T`, strict host-key checking, and an LF-delimited script on stdin. Verify both output streams and deliberate exit status 7. On gateways that drop stderr, use remote Python to run Bash, capture stdout, stderr and status as JSON, and verify that the reported status matches SSH. Use the same strict route with batch `sftp.exe` or `scp.exe` and verify file transfers by SHA-256. [Probe and diagnostics](https://github.com/andreasgoethals/0.-Template/blob/5bfd08215091b1e03f6c78a8ddfbbb1390afd9bd/docs/TEMPLATE.md#vsc-access-windows-and-agents)
@@ -145,7 +147,32 @@ From the clean DATA checkout set `TABPFN_STAGING_ROOT` to the Lustre project and
 
 Experiment 2 workers and the CPU baselines use eight host cores. Each Experiment 3 B200 worker requests 24 host cores and 187.5 GiB of host memory for the largest training and test panels.
 
-Each worker writes and validates its assigned fits individually. Experiment 2 publishes files under `experiment2/results/fixed_context/<task>/<dataset>/<method>/` and Experiment 3 under `experiment3/results/fixed_prevalence/pd/<dataset>/<method>/`. Each NPZ contains held-out predictions and the metadata needed to match the fit to its row plan. Count the published fits against the submitted manifests when reporting progress. A full scientific roster can include methods awaiting selection. Repeating the launch skips queued and finished workers and resumes interrupted workers from their published fits. Receipts record the checkout, image, partition and frozen campaign. Collect both CPU and GPU results from the GPFS experiment tree and verify their checksums against the workstation copies.
+### Curve results and recovery
+
+Workers commit each completed fit to a private SQLite database. The location depends on the experiment.
+
+```text
+experiment2/results/fixed_context/<task>/<dataset>/<method>/points.sqlite3
+experiment3/results/fixed_prevalence/pd/<dataset>/<method>/points.sqlite3
+```
+
+The `fits` table holds one row per setting, fold and draw, with the original logical name, identity, metadata and checksum. The `predictions` table holds the corresponding compressed NumPy array. A transaction commits both rows together. Workers train independently and lock the method directory only for database access. Keep the database on native storage with working file locks. Never switch to WAL mode, hard-link a live database or copy an active database without its transaction state.
+
+Only offline, read-only analysis snapshots may share database hard links. The reader opens these as immutable and refuses writes.
+
+Count fits by the rows in `fits`. Compare completed identities with the submitted manifest. A full roster may still include methods awaiting selection. Repeating the launch skips queued and finished workers. An interrupted worker checks each saved identity and prediction checksum before skipping the fit. Preserve the frozen plans, receipts, runtime and checkout for resumable campaigns.
+
+After all writers stop, keep row plans and databases together. Run `python scripts/migrate_curves.py verify OUTPUT_ROOT` at each end of a transfer and compare the per-group counts and digests. The command reads every prediction. Use a CPU allocation on VSC. For a single point, call `src.utils.curve_store.read_fit(path, name)` with the database path and the logical name, for example `context-50-fold-1-draw-1`.
+
+For an older one-file-per-fit campaign, run the following in a stopped, writable output tree with an independent backup. These steps do not delete any source data.
+
+```bash
+python scripts/migrate_curves.py source OUTPUT_ROOT > source.json
+python scripts/migrate_curves.py convert OUTPUT_ROOT > converted.json
+python scripts/migrate_curves.py verify OUTPUT_ROOT > verified.json
+```
+
+Compare all three inventories and the independent copy before retiring any loose fit. Each digest covers the sorted logical names, exact metadata strings and uncompressed NumPy prediction bytes. Keep row-plan NPZs and all Experiment 1 prediction archives. During conversion, avoid running notebooks or workers against a mixed directory. Archived NPZ-only snapshots remain readable.
 
 ### Site overrides
 

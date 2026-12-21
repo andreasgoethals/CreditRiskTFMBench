@@ -9,6 +9,9 @@
 !/docs/CONTRIBUTING.md
 
 # Generated experiments, notebook analysis and deployment artifacts
+points.sqlite3
+points.sqlite3-*
+*.partial
 /output/*
 !/output/All_Results.md
 !/output/figures/

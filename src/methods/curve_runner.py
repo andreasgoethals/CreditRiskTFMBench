@@ -5,7 +5,7 @@ import json
 import os
 from functools import lru_cache
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import TALENT
@@ -18,6 +18,7 @@ from src.methods.method_names import talent_method_name
 from src.methods.method_runner import _build_talent_args, _file_digest, _fold_inputs
 from src.methods.runtime_profile import get_profile
 from src.utils.config_reader import get_config_dir, load_config
+from src.utils.curve_store import DATABASE, completed, save_fit
 from src.utils.file_hash import curve_source_identity
 from src.utils.paths import find_processed_dir, writable_results
 
@@ -100,17 +101,6 @@ def _prepare(processed, meta, train, test, fold):
     return partition("train", (nt, ct, yt)), partition("test", (nq, cq, yq)), info
 
 
-def _stored_point(path, identity):
-    with np.load(path, allow_pickle=False) as receipt:
-        record = json.loads(str(receipt["metadata"]))
-        prediction = receipt["predictions"]
-        if (record.get("identity") != identity or not record.get("metrics")
-                or not all(np.isfinite(v) for v in record["metrics"].values())
-                or len(prediction) != record["test_rows"] or not np.isfinite(prediction).all()):
-            raise ValueError(f"Existing point has different inputs or is incomplete: {path}")
-    return path
-
-
 def run_curve_point(plan_path, method, fold, *, draw=1, context=None, prevalence_bps=None, output_root):
     """Run a predeclared point. The output root is the project's output directory."""
     if not isinstance(method, str) or Path(method).name != method:
@@ -170,7 +160,8 @@ def run_curve_point(plan_path, method, fold, *, draw=1, context=None, prevalence
     seed = meta["seed"]
     setting = f"context-{context}" if context is not None else f"prevalence-bps-{prevalence_bps}"
     target = writable_results(Path(output_root) / experiment / "results" / protocol / task / dataset / method /
-                              f"{setting}-fold-{fold}-draw-{draw}.npz")
+                              DATABASE)
+    key = f"{setting}-fold-{fold}-draw-{draw}"
     target.parent.mkdir(parents=True, exist_ok=True)
     import inspect
 
@@ -209,8 +200,10 @@ def run_curve_point(plan_path, method, fold, *, draw=1, context=None, prevalence
             record["campaign_model_release"] = release
         record["model_signature"] = hashlib.sha256(json.dumps(model, sort_keys=True).encode()).hexdigest()
         record["identity"] = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
-        if target.exists():
-            return _stored_point(target, record["identity"])
+        if completed(target, key, record["identity"]):
+            return target
+        if any(target.parent.glob("*.npz")):
+            raise ValueError("Migrate existing curve fits before resuming this campaign.")
         train_data, test_data, info = _prepare(processed, meta, train, test, fold)
         run = TALENT.run(adapter, train_data, test_data, info, args=args, tune=False, tune_threshold=False,
                          seed=seed, seed_num=1, measure=True)
@@ -231,16 +224,5 @@ def run_curve_point(plan_path, method, fold, *, draw=1, context=None, prevalence
                       hpo_time=run.hpo_time, fit_role=run.fit_role, effective_config=run.config,
                       model_provenance=run.provenance, support_rows=measured.get("support_rows"),
                       context_rows_per_query=measured.get("context_rows_per_query"))
-    with NamedTemporaryFile(dir=target.parent, suffix=".partial", delete=False) as file:
-        staging = Path(file.name)
-    try:
-        with staging.open("wb") as stream:
-            np.savez_compressed(stream, metadata=json.dumps(record, sort_keys=True, allow_nan=False),
-                                predictions=prediction)
-        try:
-            os.link(staging, target)
-        except FileExistsError:
-            return _stored_point(target, record["identity"])
-    finally:
-        staging.unlink(missing_ok=True)
-    return _stored_point(target, record["identity"])
+    save_fit(target, key, record, prediction)
+    return target

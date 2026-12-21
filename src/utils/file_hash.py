@@ -14,6 +14,9 @@ def file_hash(path):
 # These source changes preserve fits for the existing curve roster.
 # Linux and Windows checkouts can use different line endings.
 _COMPATIBLE_CURVE_DIGESTS = {
+    # The SQLite runner changes only persistence. Keep the existing LF and CRLF fit identities.
+    "194ff0fdc2a075ed951d0642c9695438961cbff35e96bfee8e46cf4527ba85af": "8ee59211579d722f03d0a69ad6128e0d66dceaca9cc7582d667db18e808ad08b",
+    "b64459d31357b1190f924027e0250ecbd5050368b2d152ad533ae5edcbc90543": "3fba56ec0be486f5ff87fec97759570e875756cc6fbe84f1d6ceae5cde0daabb",
     "101b505321304571ab3847bc52275ea26d8327f28b4e131f4e79c92bba9badd9": "33086ad94c4e3bee832a778996f4586b995df4e89bcd7754b65a9af699a59170",
     "1a2e7693329cec0bd86dfd097d92c40bdd902ee2de817091c0560014a65ef6a0": "f0d8897f5091f8f2fb18df9f5e50954e8dbc47a2bf6766bb23481c0e935289f7",
     "584a890809d73e0b1e213c999cdc552a0c5a78ab8898a2effd4a91d84ae5595b": "cba91985a7f665905ca9147521db0019c2b2707a4924ef89e443d9e98b8776e8",

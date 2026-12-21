@@ -8,12 +8,14 @@ import os
 import pickle
 import warnings
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 from zipfile import BadZipFile
 
 import numpy as np
 import pandas as pd
 
+from src.utils.curve_store import DATABASE, metadata_rows
 from src.utils.file_hash import file_hash
 from src.utils.paths import (
     PROJECT_ROOT,
@@ -73,6 +75,10 @@ def _read_point(path, protocol, task, axis, metric):
         if "predictions" not in archive.files:
             raise ValueError("Missing test predictions.")
         point = json.loads(archive["metadata"].item())
+    return _validate_row(path, point, protocol, task, axis, metric)
+
+
+def _validate_row(path, point, protocol, task, axis, metric):
     dataset, method = path.parent.parent.name, path.parent.name
     if point["validation_rows"] != 0:
         raise ValueError("A curve receipt must have zero validation rows.")
@@ -143,13 +149,25 @@ def _scan(folder):
         return []
 
 
-def curve_observations(protocol, task, *, root=None, methods=None, use_cache=True):
-    """Read each individual receipt once and retain the identities of unreadable files.
+def _stored_rows(store, protocol, task, axis, metric, fingerprint):
+    rows = []
+    for name, metadata in metadata_rows(store):
+        logical = store.parent / (name + ".npz")
+        row = _validate_row(logical, json.loads(metadata), protocol, task, axis, metric)
+        rows.append((str(logical), row))
+    return tuple(rows)
 
-    Parsed receipts are cached by relative path, size and modification time, so a
-    rerun re-reads only new or changed files; uncached files are read in parallel
-    threads. The validation in ``_read_point`` is unchanged and applies to every
-    file the first time it is seen.
+
+# A notebook can request the same selection for its audit, fold and summary tables.
+# Keep only validated scalar observations in memory, never the predictions.
+_cached_rows = lru_cache(maxsize=100)(_stored_rows)
+
+
+def curve_observations(protocol, task, *, root=None, methods=None, use_cache=True):
+    """Read fit metadata without decompressing the prediction arrays.
+
+    Cache scalar observations per unchanged database for the current process.
+    Older NPZ-only snapshots retain their per-file cache in the local cache folder.
     """
     experiment, axis = _PROTOCOLS[protocol]
     if task not in ("pd", "lgd") or (protocol == "fixed_prevalence" and task != "pd"):
@@ -161,12 +179,21 @@ def curve_observations(protocol, task, *, root=None, methods=None, use_cache=Tru
     # os.scandir yields each file's size and mtime from the directory listing
     # itself on Windows, so the warm path costs no extra system calls per file.
     file_pattern = f"{pattern}-*-fold-*-draw-*.npz"
-    listed = []
+    listed, stored = [], []
     for level1 in _scan(folder):
         if not level1.is_dir():
             continue
         for level2 in _scan(level1.path):
             if not level2.is_dir() or (selected is not None and level2.name not in selected):
+                continue
+            store = Path(level2.path) / DATABASE
+            if store.exists():
+                stat = store.stat()
+                key = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+                read_rows = _cached_rows if use_cache else _stored_rows
+                stored.extend(read_rows(store, protocol, task, axis, metric, key))
+                if any(store.parent.glob("*.npz")):
+                    raise ValueError(f"Mixed curve storage in {store.parent}. Finish migration before analysis.")
                 continue
             for entry in _scan(level2.path):
                 if fnmatch.fnmatchcase(entry.name, file_pattern) and entry.is_file():
@@ -180,7 +207,7 @@ def curve_observations(protocol, task, *, root=None, methods=None, use_cache=Tru
     paths = [path for path, _ in listed]
     keys = [key for _, key in listed]
 
-    cache_path = _cache_file(folder, protocol, task) if use_cache else None
+    cache_path = _cache_file(folder, protocol, task) if use_cache and listed else None
     cache = _load_cache(cache_path) if cache_path else {}
     missing = [(path, key) for path, key in listed if key is None or key not in cache]
 
@@ -202,15 +229,16 @@ def curve_observations(protocol, task, *, root=None, methods=None, use_cache=Tru
         if cache_path:
             _save_cache(cache_path, cache)
 
-    rows, unreadable = [], []
+    rows, unreadable = stored, []
     for path, key in zip(paths, keys, strict=False):
         row = cache.get(key if key is not None else ("__unstattable__", path.as_posix()))
         if row is None:
             unreadable.append(path)
         else:
-            rows.append(row)
+            rows.append((str(path), row))
     columns = [*_COLUMNS, "fold", "draw", "folds", "draws", "manifest", "model_signature"]
-    return pd.DataFrame(rows, columns=columns), unreadable
+    rows.sort(key=lambda item: item[0])
+    return pd.DataFrame([row for _, row in rows], columns=columns), unreadable
 
 
 def curve_fold_scores(protocol, task, *, root=None, plans=None, methods=None):
