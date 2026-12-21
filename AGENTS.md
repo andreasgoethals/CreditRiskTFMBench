@@ -65,11 +65,17 @@ Slurm validation or evidence of numerical reproduction.
   or deleting scratch. Never wipe a shared scratch root. Verify publication
   and all consumers before retiring an exact owned workspace.
 
-## Shared VSC Library
+## Shared libraries
 
-`vsc-library/` is a pinned, entirely read-only infrastructure submodule. Read its
-README, source snapshot, guides and Slurm examples; never edit, refresh, lint,
-format or test inside it. There is no PROJECT_SPECIFIC exception. Keep this
-project's VSC choices and operating instructions in `docs/VSC_RUN.md`, outside the
-submodule. Shared corrections belong in the standalone VSC Library checkout.
-Record the library pin when operational evidence depends on it.
+After a library release, propagate its reviewed, published commit to all projects
+that already register it. Use the Literature workspace's downstream propagation
+tool and keep pin updates separate from scientific work. Check for local changes
+and active, queued or resumable consumers before updating a checkout. Defer and
+report any blocked updates. After an authorized VSC fast-forward, align each
+clean submodule with the exact pin in the parent and verify its HEAD.
+
+The source inside a mounted library stays read-only. Make changes, refresh
+source material, lint and run tests in the standalone library checkout.
+Updating a Git pin and checking it out are allowed. For `vsc-library/`, read
+its README, source snapshot, guides and Slurm examples. Keep project-specific
+choices in `docs/VSC_RUN.md` and record the pin used for operational evidence.
