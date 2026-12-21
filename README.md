@@ -4,6 +4,8 @@
 [![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
 [![Python 3.10–3.12](https://img.shields.io/badge/python-3.10%E2%80%933.12-blue.svg)](pyproject.toml)
 
+**[Explore CreditArena on Hugging Face](https://huggingface.co/spaces/AndreasG2001/CreditArena)** · [Download fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena) · [Contribute](docs/CONTRIBUTING.md) · [Run on VSC](docs/VSC_RUN.md)
+
 How well can a pretrained model predict **whether a borrower will default** and **how much a lender will lose if they do**? CreditRiskTFMBench compares tabular foundation models (TFMs) with gradient boosting, deep neural networks and classical credit models. It also measures how performance changes when labeled examples or defaults are scarce.
 
 **[Results tables](output/All_Results.md) · [Paper figures](notebooks/paper/) · [Dataset profiles](notebooks/general/Data_Exploration.ipynb) · [Coverage audit](notebooks/general/Results_Checking.ipynb)**
@@ -23,15 +25,20 @@ Each method is evaluated on the same held-out observations within a dataset and 
 
 [![CreditArena](creditarena/cover.svg)](https://huggingface.co/spaces/AndreasG2001/CreditArena)
 
-**[Open the live benchmark](https://huggingface.co/spaces/AndreasG2001/CreditArena)** · [Download fold measures](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) · [Release guide](docs/CREDITARENA.md)
-
 Choose PD or LGD, filter by model family and compare all versions or just the newest generation of each model. The leaderboard shows mean or median scores and ranks in a table or bar chart. Select a method to inspect its five folds.
 
 - **Datasets** summarizes the full release. Choose columns for features, missing values, outcomes and the distribution of performance across methods.
 - **Performance by dataset** shows scores or ranks. **Win/loss matrix** compares every pair of methods. Select a cell to see the dataset breakdown in **Head to head**.
 - **Efficiency frontier** shows how performance changes with the time budget. Choose **Notebook · four panels** to compare total compute and inference with linked close-ups.
 
-The Space uses Experiment 1 only. Each public row summarizes one test fold. The underlying portfolios, targets and individual predictions stay private.
+The Space covers Experiment 1. Each public row summarizes one test fold. The underlying portfolios, targets and individual predictions stay private. To [rebuild the Space from a public Dataset tag](docs/CREDITARENA.md#rebuild-the-space-from-a-public-release), run these commands from the repository root with Python and Git. No private inputs or Hugging Face account are needed.
+
+```bash
+python -m src.utils.arena --from-hub --version v1 --preview ../creditarena-v1
+python -m http.server 8000 --bind 127.0.0.1 --directory ../creditarena-v1/space
+```
+
+Open [the local preview](http://127.0.0.1:8000). Choose a new preview folder for each build.
 
 [![Contribute a method](https://img.shields.io/badge/Contribute_a_method-1769AA?style=for-the-badge)](docs/CONTRIBUTING.md#propose-a-method) [![Contribute a dataset](https://img.shields.io/badge/Contribute_a_dataset-BD5100?style=for-the-badge)](docs/CONTRIBUTING.md#propose-a-dataset)
 
@@ -54,7 +61,7 @@ The executed notebooks include their tables and figures. You can read them on Gi
 | **2.** How much do additional labeled observations help? | [50–24,000 training rows](notebooks/general/Experiment2.1-PD.ipynb) | [50–3,600 training rows](notebooks/general/Experiment2.2-LGD.ipynb) |
 | **3.** How does discrimination change as defaults become rarer? | [0.25%–15% target default rates](notebooks/general/Experiment3.ipynb) | — |
 
-The four standard [paper notebooks](notebooks/paper/) generate 58 PDF panels for 13 manuscript figures and 34 supplementary figures. The [figure index](output/figures/CAPTIONS.md#paper-figures) groups the panels in reading order. Their inline captions and LaTeX snippets share [one source](src/utils/paper_figures.py). The [general captions](output/figures/CAPTIONS.md) describe each exploratory plot separately. Use the [Experiment 0 notebook](notebooks/general/Experiment0.ipynb) to check a proposed method before a benchmark run.
+The four standard [paper notebooks](notebooks/paper/) generate 58 PDF panels for 13 manuscript figures and 34 supplementary figures. The [figure index](output/figures/CAPTIONS.md#paper-figures) groups the panels in reading order. Their inline captions and LaTeX snippets share [one source](src/utils/paper_figures.py). The [general captions](output/figures/CAPTIONS.md) describe each exploratory plot separately. Use the [Experiment 0 notebook](notebooks/general/Experiment0.ipynb) to check a proposed method or dataset before a benchmark run.
 
 The [benchmark diagnostics](notebooks/paper/Benchmark_diagnostics.ipynb) include paired Mitra results, a Vehicle Loan comparison with extra labeled examples, HMEQ checks and six other figures. This notebook runs separately from the standard report. Run its cells in order with the private v1 results, sampling plans and saved diagnostic predictions described in the first cell. The historical HMEQ refits use TabPFN-3. The test subsets use TabPFN-3.5.
 
@@ -62,7 +69,7 @@ The [benchmark diagnostics](notebooks/paper/Benchmark_diagnostics.ipynb) include
 
 - **Performance.** Higher AUC and R² are better. A rank of 1 is best. Normalized scores place the worst method at 0 and the best at 1 within each dataset. The time–performance plots show one minus the corresponding score, so the lower left is preferable.
 - **Paired comparisons.** We compare methods on the same datasets and report mean gains alongside median gains and dataset wins. In the auxiliary experiments we average repeated draws within folds, then folds within datasets, then datasets at each setting. Rank tests use the individual dataset scores and retain their standard mean ranks.
-- **Statistical evidence.** The primary omnibus test uses the Iman–Davenport F approximation to Friedman’s statistic, with one observation per dataset and method. Comparisons among family representatives are exploratory because selection and evaluation use the same datasets. The descriptive fold-win charts give each fold one win, divided equally among tied leaders.
+- **Statistical evidence.** The primary omnibus test uses the Iman–Davenport F approximation to Friedman’s statistic, with one observation per dataset and method. For the family comparison, we take the best mean rank in each of three groups (TFMs, gradient boosting and deep tabular models) and add logistic regression for PD or linear regression for LGD. We rank those four methods again within each dataset. This comparison is exploratory because we choose and evaluate the representatives on the same datasets. The descriptive fold-win charts give each fold one win, divided equally among tied leaders.
 - **Cost.** The timed subset comprises 26 PD and 23 LGD methods. CPU baselines and GPU-based TFMs use different hardware. The common total includes search, fitting or context preparation, and test prediction. We sum the measured stages within each fold for total time. We report the median of the five-fold dataset means for typical runtime. The separate prediction benchmark scales each fold’s test time to 1,000 rows before aggregation. Separate validation prediction is recorded only where available. The fold field `used_hpo` records whether a search ran.
 - **Learning curves.** The three best-ranked TFMs per task by mean dataset rank, with median rank breaking ties, compete against CatBoost and the regression baseline. These fits use fixed settings without a validation split. Experiment 2 holds the test panel fixed within each fold on nine PD and four LGD datasets. Experiment 3 changes default prevalence in both training and testing on six PD datasets. Its test panel therefore changes with prevalence.
 
@@ -99,7 +106,7 @@ creditrisktfmbench experiment Experiment1 --task pd --dataset 0008.german --meth
 
 A fresh checkout writes worker results under `output/experiment1/results/`. If you already have a sealed release, set `TABPFN_RESULTS_ROOT` to a separate working directory before running a method. The [interactive example](notebooks/general/Individual_Method_Runner.ipynb) demonstrates two local XGBoost folds on Give Me Some Credit. It runs only when explicitly selected.
 
-Each Experiment 1 result JSON records the test-fold size and three metrics for probability or loss predictions. `CalibrationBias` equals `ObservedMean` minus `PredictedMean`, so a positive value indicates underprediction. PD uses default probabilities and LGD uses predictions clipped to [0, 1]. The calibration tables average the five folds equally. Missing timings are unavailable and must never be treated as zero. The separate NPZ files contain individual outcomes and predictions and should remain private.
+Each private Experiment 1 result JSON records fold sizes, predictive metrics, calibration summaries and any available timings. `CalibrationBias` equals `ObservedMean` minus `PredictedMean`, so a positive value indicates underprediction. PD uses default probabilities and LGD uses predictions clipped to [0, 1]. The calibration tables average the five folds equally. Missing timings are unavailable and must never be treated as zero. The separate NPZ files contain individual outcomes and predictions and should remain private.
 
 ### Rebuild the reports
 
@@ -116,7 +123,7 @@ output/experiment1/
 
 The [release reader](src/utils/releases.py) selects exact file pairs from the inventory. Later releases can reuse unchanged pairs without altering the paper results. The 399 evaluations without comparable timing have empty time fields. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
 
-With the private inputs available, [verify the files and run the notebooks](docs/VSC_RUN.md#reproduce-the-notebook-analyses). By default the runner writes executed copies under `output/notebooks/`, figures under `output/figures/` and the numerical report to `output/All_Results.md`. The two auxiliary experiments have separate input files.
+With the private inputs available, [verify the files and run the notebooks](docs/VSC_RUN.md#reproduce-the-notebook-analyses). By default the runner writes executed copies under `output/notebooks/`, figures under `output/figures/` and the numerical report to `output/All_Results.md`. Experiments 2 and 3 use [separate row plans and curve databases](docs/VSC_RUN.md#train-only-curves-on-b200-and-cpu-workers). Each `points.sqlite3` holds all settings, folds and draws for one dataset and method. The analysis reads the scores without loading the held-out predictions.
 
 ## Citation
 

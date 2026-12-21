@@ -76,6 +76,16 @@ def test_private_release_roundtrip(tmp_path, monkeypatch):
     assert len(json.loads(space["v2/lgd.json"])["folds"]["proplgd1"]["catboost"]) == 5
     with pytest.raises(ValueError, match="Incomplete v1"):
         arena.export(tmp_path, "v1")
+    path = "pd/german/catboost/folds.csv"
+    for index, value in [(4, "nan"), (4, ""), (-5, ""), (-4, "-1"), (-1, "7")]:
+        rows = files[path].decode().splitlines()
+        fields = rows[1].split(",")
+        fields[index] = value
+        rows[1] = ",".join(fields)
+        with pytest.raises(ValueError):
+            arena.bundle({**files, path: "\n".join(rows).encode()}, "v2")
+    with pytest.raises(ValueError, match="five folds"):
+        arena.bundle({**files, path: b"\n".join(files[path].splitlines()[:-1])}, "v2")
     files["pd/german/catboost/folds.csv"] += b"bad record"
     with pytest.raises(ValueError, match="Invalid record"):
         arena.bundle(files, "v2")
@@ -140,7 +150,10 @@ def test_dataset_profiles_only_include_approved_summary_fields():
         by_id = {fields[-9]: fields for fields in records}
         for alias, profile in profiles[task].items():
             record = by_id[profile["paper"]]
-            assert " ".join(record[1:-9]).split(" - Imperial College London")[0] == catalog[task][alias]
+            assert (
+                " ".join(record[1:-9]).split(" - Imperial College London")[0]
+                == catalog[task][alias]
+            )
             missing = profile.pop("missing")
             cells = profile["rows"] * (profile["numeric"] + profile["categorical"])
             assert type(missing) is int and 0 <= missing <= cells
@@ -151,3 +164,30 @@ def test_dataset_profiles_only_include_approved_summary_fields():
                 "categorical": int(record[-5]),
                 "rate": round(float(record[-3]) * 100, 2),
             }
+
+
+def test_public_preview_has_no_private_dependency(tmp_path, monkeypatch):
+    import sys
+
+    destination = tmp_path / "preview"
+    monkeypatch.setattr(
+        sys, "argv", ["arena", "--version", "v1", "--from-hub", "--preview", str(destination)]
+    )
+    monkeypatch.setattr(arena, "export", lambda *_: pytest.fail("private export called"))
+    monkeypatch.setattr(
+        arena, "public_snapshot", lambda version: ("sha", {"catalog.json": b"approved"})
+    )
+    monkeypatch.setattr(
+        arena, "build", lambda files, version, revision: {"index.html": files["catalog.json"]}
+    )
+    arena.main()
+    assert (destination / "space/index.html").read_bytes() == b"approved"
+
+
+def test_reject_extra_public_fields(tmp_path, monkeypatch):
+    catalog = arena.reviewed_catalog()
+    catalog["methods"]["catboost"]["internal_path"] = "/private"
+    (tmp_path / "catalog.json").write_text(json.dumps(catalog))
+    monkeypatch.setattr(arena, "ROOT", tmp_path)
+    with pytest.raises(ValueError, match="method label"):
+        arena.reviewed_catalog()

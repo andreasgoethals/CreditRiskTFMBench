@@ -120,7 +120,7 @@ configs:
 
 [Explore the leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Methods and reproducibility](https://github.com/andreasgoethals/CreditRiskTFMBench) · [Research paper](https://arxiv.org/abs/2605.18147)
 
-Each row describes **one held-out fold** for one method on one dataset in Experiment 1. The PD configuration covers probability of default and the LGD configuration covers loss given default. The release tag `v1` identifies 3,220 PD and 1,400 LGD evaluations. Pin a tag when citing results. Later tags can reuse unchanged files.
+Each row describes **one held-out fold** for one method on one dataset in Experiment 1. The PD configuration covers probability of default and the LGD configuration covers loss given default. The `v1` release contains 3,220 PD fold scores (14 datasets × 46 methods × 5 folds) and 1,400 LGD fold scores (7 datasets × 40 methods × 5 folds). Pin a tag when citing results. Later tags can reuse unchanged files.
 
 ```python
 from datasets import load_dataset
@@ -137,4 +137,8 @@ print(folds.to_pandas().groupby(["dataset", "method"]).AUC.mean())
 - For LGD, minimize error measures and maximize R², explained variance and correlations. MAPE omits zero outcomes. See the [metric definitions](https://github.com/andreasgoethals/CreditRiskTFMBench/tree/main/src) for implementation details.
 - Times are seconds per fold. Total time adds hyperparameter search, final fit and test inference. A skipped search contributes zero. Blank entries mean unavailable or undefined. Many older evaluations lack comparable timing. Inference is for the entire test fold, so workloads differ between datasets.
 
-The files contain numerical summaries only. Access to the original portfolios and individual predictions remains restricted. The results describe these benchmark splits and compute settings. They do not establish suitability for a lending decision.
+## Scope and reproducibility
+
+The current benchmark expands the method roster in the [preprint](https://arxiv.org/abs/2605.18147v3). Use the [v1 results report](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/output/All_Results.md) for the corresponding tables. You can [rebuild the Space](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CREDITARENA.md#rebuild-the-space-from-a-public-release) directly from a public tag.
+
+The CSVs contain numerical summaries only. Access to the original portfolios and individual predictions remains restricted. The results describe these benchmark splits and compute settings. They do not establish suitability for a lending decision.

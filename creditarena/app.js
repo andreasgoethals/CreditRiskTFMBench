@@ -606,8 +606,10 @@ function details(id, only) {
       : agg;
 
   const local = view === 'datasets' && only;
+  const restricted = view === 'tests' && familyTest;
   const source = local ? all[task] : data;
   const metric = local ? mainMetric() : key;
+  const pool = restricted ? champions(rows, task) : null;
   const r = local ? analyze(source, [only], metric, 'mean', false).find((r) => r.id === id) : byId(id),
     j = source.keys.indexOf(metric);
   if (!r) return;
@@ -615,18 +617,23 @@ function details(id, only) {
     '<th class="left">Dataset</th>' +
     [1, 2, 3, 4, 5].map((i) => '<th>F' + i + '</th>').join('') +
     '<th>Mean</th><th>Rank</th>';
-  const rows = datasetOrder(local ? [only] : sets).map(({ id: d, i }) =>
+  const positions = pool
+    ? sets.map((_, i) => ranks(pool.map((m) => m.qualityValues[i]))[pool.indexOf(r)])
+    : r.r;
+  const foldRows = datasetOrder(local ? [only] : sets).map(({ id: d, i }) =>
     only && only !== d
       ? ''
-      : `<tr><td class="left">${source.datasets[d]}</td>${source.folds[d][id].map((row) => '<td>' + fmt(row[j], 4) + '</td>').join('')}<td class="val">${fmt(r.raw[local ? 0 : i], 4)}</td><td>${r.r[local ? 0 : i]}</td></tr>`,
+      : `<tr><td class="left">${source.datasets[d]}</td>${source.folds[d][id].map((row) => '<td>' + fmt(row[j], 4) + '</td>').join('')}<td class="val">${fmt(r.raw[local ? 0 : i], 4)}</td><td>${positions[local ? 0 : i]}</td></tr>`,
   );
   dialog(
     r.name,
     dot(r.family) +
       `<h3>${label(metric)} · original fold scores${metric.endsWith('_time') ? ' in seconds' : ''}</h3>` +
-      table(header, rows, 'details') +
+      table(header, foldRows, 'details') +
       note(
-        'Ranks compare five-fold means among the methods in this comparison. Scroll across to see all folds.',
+        restricted
+          ? 'These ranks compare only the four representatives. The selection step uses all eligible methods.'
+          : 'Ranks compare five-fold means among the methods in this comparison. Scroll across to see all folds.',
       ) +
       `<h3>Compute per fold</h3><div class="cards">${['total_time', 'predict_time', 'fit_time', 'hpo_time'].map((k) => card(label(k), secs(times(source, only ? [only] : sets, id, k, timing)))).join('')}</div>` +
       note(
@@ -1066,14 +1073,33 @@ function duel(title) {
       render();
     };
 }
+function familyGuide(group) {
+  const baseline = task === 'pd' ? 'Logistic regression' : 'Linear regression';
+  const choices = ['TFM', 'Gradient boosting', 'Deep tabular', 'Classical ML'].map((family) => {
+    const fixed = family === 'Classical ML';
+    const member = group.find((r) => r.family === family);
+    const count = rows.filter((r) => r.family === family).length;
+    const reason = fixed ? 'Fixed baseline' : count ? `Selected from ${noun(count, 'method')}` : 'No eligible method';
+    return `<div><span>${dot(family)}</span><strong>${member?.name || 'Unavailable'}</strong>
+       <small>${member ? reason : fixed ? baseline + ' required' : reason}</small></div>`;
+  });
+  return `<section class="family-guide">
+    <h3>Why compare four methods?</h3>
+    <p>With many methods and few datasets, only large rank gaps clear the statistical threshold. This comparison asks how three selected methods perform against each other and a fixed regression baseline.</p>
+    <div class="representatives">${choices.join('')}</div>
+    <p><b>Selection.</b> Rank all ${rows.length} eligible methods on each dataset by their five-fold mean. In each of the first three families, choose the lowest mean rank across datasets. Break ties by median rank, then by name. ${baseline} is always the baseline for ${task.toUpperCase()}.</p>
+    <p><b>Comparison.</b> Rank the four methods again within each dataset, from 1 to 4. The tests use these new ranks. The same datasets guide selection and testing, so the results are exploratory and apply only to these representatives.</p>
+  </section>`;
+}
 function statistics() {
   const group = familyTest ? champions(rows, task) : rows;
   const toggle = `<div class="tools seg" role="group" aria-label="Statistical comparison"><button data-test="all" aria-pressed="${!familyTest}">Included methods</button><button data-test="family" aria-pressed="${familyTest}">Family representatives</button></div>`;
-  const title = head(
-    'Statistical tests',
-    `Within-dataset ranks by ${label(key)} · ${noun(sets.length, 'dataset')} · ${noun(group.length, 'method')}${familyTest ? ' · Exploratory' : ''}`,
-    toggle,
-  );
+  const title =
+    head(
+      'Statistical tests',
+      `Within-dataset ranks by ${label(key)} · ${noun(sets.length, 'dataset')} · ${noun(group.length, 'method')}${familyTest ? ' · Exploratory' : ''}`,
+      toggle,
+    ) + (familyTest ? familyGuide(group) : '');
   if (sets.length < 2 || group.length < 2 || group.length > 100 || (familyTest && group.length !== 4)) {
     panel.innerHTML =
       title +
@@ -1083,7 +1109,10 @@ function statistics() {
           : familyTest && group.length !== 4
             ? 'Only ' +
               group.length +
-              ' of four representatives are available. Include all four model families and choose a metric with complete results for each representative.'
+              ' of four representatives are available. ' +
+              (key.endsWith('_time') && release.version === 'v1'
+                ? 'The deep tabular methods have no comparable v1 timings. Select a performance metric and include all four families.'
+                : 'Include all four families and choose a metric with complete scores for each representative.')
             : 'Select a metric with between two and 100 eligible methods.',
       );
     return;
@@ -1093,15 +1122,17 @@ function statistics() {
   const list = group.map((r, i) => ({ ...r, mr: result.ranks[i] })).sort((a, b) => a.mr - b.mr);
   const total = group.length;
   const explanation = familyTest
-    ? 'We select the best mean rank within TFMs, gradient boosting and deep tabular models, breaking ties by median rank. We add the regression baseline and rerank these four methods. Selection and testing use the same datasets, so this comparison is exploratory.'
-    : 'Each dataset contributes one ranking. Ties receive their average rank. The omnibus test asks whether the methods perform equally. It does not identify which pairs differ.';
+    ? ''
+    : note(
+        'Each dataset contributes one ranking. Ties share their average rank. To compare three selected methods with a fixed regression baseline, choose Family representatives.',
+      );
   panel.innerHTML =
     title +
     `<div class="cards">${card('Iman–Davenport F (' + df1 + ', ' + df2 + ')', statistic === Infinity ? '∞' : fmt(statistic))}${card('p-value', p < 0.0001 ? '&lt; 0.0001' : fmt(p, 4))}${card('Friedman χ²', fmt(result.friedman, 2))}${card('Nemenyi CD · α = 0.05', fmt(cd, 2))}</div>` +
-    note(explanation) +
+    explanation +
     `<h3>${p < 0.05 ? 'Evidence against equal performance' : 'No rejection at the 5% level'}</h3>` +
     note(
-      'Below, each gap compares the method’s mean rank with that of ' +
+      'The overall test cannot tell which pairs differ. Each gap compares the method’s mean rank with that of ' +
         list[0].name +
         '. A gap above the critical difference (CD) clears the Nemenyi threshold.',
     ) +
@@ -1478,7 +1509,7 @@ $('guide').onclick = () =>
 <h3>2 · Choose how to compare</h3><p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
 <p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. Change families or versions to recompute ranks, normalized scores, wins and tests for those methods. Search only hides rows. Latest only keeps the newest generation tested for each model, including its variants.</p>
 <h3>3 · Explore datasets and methods</h3><p>The Datasets tab summarizes the full release, independent of filters. Choose Columns to compare dataset structure, missing values and the range of scores.</p><p>Performance by dataset compares methods within each dataset. The win/loss matrix compares each pair across datasets. Select a cell there to open Head to head. A method wins only when its five-fold mean is strictly better.</p><h3>4 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. The frontier plots prediction error or rank against time. For AUC and R² it uses one minus the score, so lower and farther left is better. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method. Only methods with complete measurements are compared. Empty timings are unavailable. A zero search time means tuning was skipped.</p>
-<p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
+<p>Statistical tests compare mean ranks across datasets. The family comparison selects one method from each of three families, adds a fixed regression baseline and reranks the four. Selection on the same datasets makes this comparison exploratory.</p><p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
   );
 $('close').onclick = () => $('modal').close();
 $('reset').onclick = () => reset(task, true);
@@ -1561,15 +1592,16 @@ document.addEventListener(
 );
 window.addEventListener('resize', draw);
 async function read(path) {
-  const r = await fetch(path, { cache: 'no-cache' });
+  const r = await fetch(path, { cache: 'no-cache', credentials: 'omit' });
   if (!r.ok) throw Error('Missing ' + path);
   return r.json();
 }
 async function selectVersion(version) {
+  const revision = release.versions?.[version] ?? release.revision;
+  const [pd, lgd] = await Promise.all(['pd', 'lgd'].map((t) => read(version + '/' + t + '.json')));
   release.version = version;
-  const [pd, lgd] = await Promise.all(['pd', 'lgd'].map((t) => read(release.version + '/' + t + '.json')));
   all = { pd, lgd };
-  $('source').href = 'https://huggingface.co/datasets/' + release.dataset + '/tree/' + release.version;
+  $('source').href = 'https://huggingface.co/datasets/' + release.dataset + '/tree/' + revision;
   reset(task);
 }
 async function start() {
@@ -1589,7 +1621,8 @@ async function start() {
       try {
         await selectVersion(e.target.value);
       } catch (err) {
-        panel.textContent = 'Could not load this release. Refresh to retry.';
+        e.target.value = release.version;
+        dialog('Release unavailable', '<p>Loading failed. The previous release is still selected.</p>');
       } finally {
         e.target.disabled = false;
       }
