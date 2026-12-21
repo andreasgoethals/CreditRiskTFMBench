@@ -54,14 +54,100 @@
         </button>
       </div>
       <nav aria-label="Analysis">
-        <button data-view="board" aria-current="page">Leaderboard</button>
-        <button data-view="frontier">Efficiency frontier</button>
-        <button data-view="matrix">Score matrix</button>
-        <button data-view="pair">Head to head</button>
-        <button data-view="tests">Statistical tests</button>
-        <button data-view="datasets">Datasets</button>
+        <button data-view="board" aria-current="page">
+          <svg
+            aria-hidden="true"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 5h16M4 12h12M4 19h8" /></svg
+          >Leaderboard
+        </button>
+        <button data-view="frontier">
+          <svg
+            aria-hidden="true"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 3v18h18M6 6h4v5h5v5h5M7 13h.1M16 6h.1M12 17h.1" /></svg
+          >Efficiency frontier
+        </button>
+        <button data-view="matrix">
+          <svg
+            aria-hidden="true"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" /></svg
+          >Score matrix
+        </button>
+        <button data-view="pair">
+          <svg
+            aria-hidden="true"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 8h17l-4-4M21 16H4l4 4" /></svg
+          >Head to head
+        </button>
+        <button data-view="tests">
+          <svg
+            aria-hidden="true"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 19h18M5 10v5M12 5v10M19 12v3" /></svg
+          >Statistical tests
+        </button>
+        <button data-view="datasets">
+          <svg
+            aria-hidden="true"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"
+            /></svg
+          >Datasets
+        </button>
       </nav>
-      <div id="filters">
+      <div id="filters" role="group" aria-label="Comparison settings">
         <div class="controls">
           <label>Metric<select id="metric"></select></label>
           <label
@@ -72,12 +158,26 @@
               All families
             </button></label
           >
-          <div id="versionSwitch"></div>
-          <button id="reset" title="Reset all filters" aria-label="Reset all filters">↺ Reset</button>
+          <button id="reset" title="Reset all filters" aria-label="Reset all filters">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 11a9 9 0 1 1 2.4 7M3 4v7h7" /></svg
+            >Reset
+          </button>
         </div>
-        <div id="summarySwitches"></div>
-        <div class="selection-info">
-          <span id="fieldSize"></span><button id="resetSmall" class="plain">↺ Reset</button>
+        <div class="toggles">
+          <div id="versionSwitch"></div>
+          <div id="summarySwitches"></div>
+          <span id="fixedSummary" hidden></span>
         </div>
       </div>
       <section class="panel" id="panel" aria-live="polite">Loading the benchmark…</section>
