@@ -127,7 +127,7 @@ def test_public_inference_medians_match_the_v1_report():
         assert measured[task] == expected
 
 
-def test_all_dataset_profiles_only_include_published_summary_fields():
+def test_dataset_profiles_only_include_approved_summary_fields():
     catalog = json.loads((arena.ROOT / "catalog.json").read_bytes())["datasets"]
     profiles = json.loads((arena.ROOT / "datasets-v1.json").read_bytes())
     assert set(profiles) == {"pd", "lgd"}
@@ -141,6 +141,9 @@ def test_all_dataset_profiles_only_include_published_summary_fields():
         for alias, profile in profiles[task].items():
             record = by_id[profile["paper"]]
             assert " ".join(record[1:-9]).split(" - Imperial College London")[0] == catalog[task][alias]
+            missing = profile.pop("missing")
+            cells = profile["rows"] * (profile["numeric"] + profile["categorical"])
+            assert type(missing) is int and 0 <= missing <= cells
             assert profile == {
                 "paper": record[-9],
                 "rows": int(record[-7]),

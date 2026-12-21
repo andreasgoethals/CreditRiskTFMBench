@@ -151,3 +151,27 @@ def test_no_dataset_lost_a_row_to_a_header():
             f"{len(y)} were processed -- the first row was probably read as a header")
     if not checked:
         pytest.skip("no headerless raw CSVs present")
+
+
+@pytest.mark.parametrize("name,path", DATASETS, ids=[n for n, _ in DATASETS])
+def test_v1_profile_missing_cells(name, path):
+    """The public count covers only missing entries in the processed feature matrices."""
+    import pandas as pd
+
+    task = name.split("/")[0]
+    profiles = json.loads((PROJECT_ROOT / "creditarena/datasets-v1.json").read_bytes())[task]
+    info = json.loads((path / "info.json").read_bytes())
+    # Match the published dimensions without disclosing any private dataset names.
+    shape = (info["n_samples"], info["n_num_features"], info["n_cat_features"])
+    matches = [
+        p for p in profiles.values()
+        if (p["rows"], p["numeric"], p["categorical"]) == shape
+    ]
+    if not matches:
+        pytest.skip("No matching v1 dataset profile")
+    assert len(matches) == 1
+    count = sum(
+        int(pd.isna(np.load(path / matrix, allow_pickle=True)).sum())
+        for matrix in ("N.npy", "C.npy") if (path / matrix).is_file()
+    )
+    assert matches[0]["missing"] == count
