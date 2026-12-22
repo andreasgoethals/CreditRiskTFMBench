@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -97,8 +98,20 @@ def read_dataset(path: Path, target: str, task: str):
             raise ValueError("Remove predictors with no observed values")
         if pd.api.types.is_numeric_dtype(column) and np.isinf(column).any():
             raise ValueError("Predictors cannot contain infinite values")
-        if np.array_equal(column.to_numpy(), y):
-            raise ValueError("A predictor duplicates the target")
+        if column.hasnans:
+            continue
+        if pd.api.types.is_numeric_dtype(column):
+            values = column.to_numpy()
+            if np.array_equal(values, y):
+                raise ValueError("A predictor duplicates the target")
+            if np.allclose(values, 1 - y, rtol=0, atol=1e-12):
+                raise ValueError("A predictor equals one minus the target")
+        if task == "pd" and column.nunique() == 2:
+            # A two-valued status can be a relabeled outcome. This test is
+            # inconclusive on two rows, where any distinct values separate them.
+            groups = (column == column.iloc[0]).to_numpy()
+            if len(y) > 2 and np.array_equal(groups, y == y[0]):
+                raise ValueError("A two-valued predictor perfectly separates the PD outcomes")
     return frame, y
 
 
@@ -144,6 +157,21 @@ def check_method(
         raise ValueError("Choose one prepared dataset by identifier, without a path")
     if task not in ("pd", "lgd") or (data is not None and (prepared or prepared_dataset)):
         raise ValueError("Select one task and one data source per check")
+    if score:
+        try:
+            from TALENT import benchmark  # noqa: F401
+
+            if task == "pd":
+                from TALENT.model.lib.calibration import (  # noqa: F401
+                    brier_score,
+                    expected_calibration_error,
+                )
+                from TALENT.model.lib.threshold import tune_threshold  # noqa: F401
+        except ImportError as exc:
+            raise ValueError(
+                "Scoring needs the full installation (see README.md). "
+                "Omit --score for an interface check."
+            ) from exc
     config = load_config("Experiment0")
     split = config["split"]
     if prepared or prepared_dataset:
@@ -246,12 +274,21 @@ def main(argv=None):
     if bool(args.dataset) != bool(args.target) or (args.dataset and args.task == "both"):
         parser.error("A local CSV requires --dataset FILE --target COLUMN and --task pd or lgd")
     example = Path(__file__).resolve().parents[2] / "examples/creditarena/method.py"
+    adapter = (args.method or example).resolve()
     try:
         data = read_dataset(args.dataset, args.target, args.task) if args.dataset else None
         if args.validate_only:
-            print(f"{args.task.upper()} CSV passed input checks. No folds or scores were computed.")
+            direction = (
+                "Confirm that 1 means default and 0 means no default."
+                if args.task == "pd"
+                else "Confirm that 1 means total loss and 0 means no loss."
+            )
+            print(
+                f"{args.task.upper()} CSV passed input checks. "
+                f"No folds or scores were computed. {direction}"
+            )
             return
-        with load_method(args.method or example) as factory:
+        with load_method(adapter) as factory:
             for task in ("pd", "lgd") if args.task == "both" else (args.task,):
                 results = check_method(
                     factory,
@@ -270,8 +307,23 @@ def main(argv=None):
         parser.error(
             f"Check Python syntax at line {error.lineno} of the adapter or an imported file"
         )
-    except (ValueError, OSError, ImportError, TypeError) as error:
-        parser.error(str(error))
+    except Exception as error:
+        # Estimators often quote the offending input value in their messages.
+        lines = [
+            line
+            for frame, line in traceback.walk_tb(error.__traceback__)
+            if frame.f_code.co_filename == str(adapter)
+        ]
+        if lines and (args.dataset or args.prepared or args.prepared_dataset):
+            parser.error(
+                f"{type(error).__name__} in the adapter at line {lines[-1]}. "
+                "Reproduce with the built-in synthetic data for details."
+            )
+        if lines:
+            raise
+        if isinstance(error, (ValueError, OSError, ImportError, TypeError)):
+            parser.error(str(error))
+        raise
 
 
 if __name__ == "__main__":

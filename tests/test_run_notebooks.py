@@ -50,7 +50,7 @@ def test_discover_runs_results_checking_but_skips_opt_in_notebooks(tmp_path):
     nbdir.mkdir()
     for name in ["Experiment0.ipynb", "Experiment1.1-PD.ipynb",
                  "Results_Checking.ipynb", "Individual_Method_Runner.ipynb",
-                 "Benchmark_diagnostics.ipynb"]:
+                 "Benchmark_diagnostics.ipynb", "Supplement_CreditArena.ipynb"]:
         (nbdir / name).write_text(json.dumps(_nb()), encoding="utf-8")
     stems = [p.stem for p in rn.discover_notebooks(nbdir)]
     # Results_Checking IS discovered (it gets re-run); the method runner is not.
@@ -58,7 +58,7 @@ def test_discover_runs_results_checking_but_skips_opt_in_notebooks(tmp_path):
     assert "Individual_Method_Runner" not in stems
     # ...but Results_Checking is never collected into All_Results.md.
     assert "Results_Checking" in rn.NO_COLLECT and "Individual_Method_Runner" in rn.NO_COLLECT
-    assert {"Individual_Method_Runner", "Benchmark_diagnostics"} == rn.RUN_SKIP
+    assert {"Individual_Method_Runner", "Benchmark_diagnostics", "Supplement_CreditArena"} == rn.RUN_SKIP
     assert rn.RUN_SKIP <= rn.NO_COLLECT
     assert rn.resolve_targets(["Benchmark_diagnostics"], nbdir) == [
         nbdir / "Benchmark_diagnostics.ipynb"
@@ -66,6 +66,7 @@ def test_discover_runs_results_checking_but_skips_opt_in_notebooks(tmp_path):
     stems_all = [p.stem for p in rn.discover_notebooks(nbdir, include_exempt=True)]
     assert "Individual_Method_Runner" in stems_all
     assert "Benchmark_diagnostics" in stems_all
+    assert "Supplement_CreditArena" in stems_all
 
 
 # --------------------------------------------------------------------------- #

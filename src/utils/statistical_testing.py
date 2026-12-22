@@ -106,7 +106,7 @@ def metric_matrix(
         datasets = sub["dataset"].drop_duplicates()
     if expected_folds is not None and "n_folds" in sub:
         sub = sub.loc[sub.n_folds.eq(expected_folds)]
-    mat = (sub.pivot_table(index="dataset", columns="method", values=col, aggfunc="mean")
+    mat = (sub.pivot_table(index="dataset", columns="method", values=col, aggfunc="mean", dropna=False)
            .replace([np.inf, -np.inf], np.nan).reindex(datasets))
     # Dataset rows in PAPER order (public alphabetical, then proprietary). The
     # tests themselves are row-order invariant, but this matrix is also printed.
@@ -1128,10 +1128,12 @@ def plot_pama_bars(
                   fontsize=LABEL_FS, fontweight="bold")
     ax.set_title(f"{nm} leaders · {len(full)} methods on {n_datasets} datasets{thresh}",
                  fontweight="bold", fontsize=TITLE_FS)
-    ax.set_xlim(0, 100)
+    # Shares are often far below 100%. End the axis where the longest label fits.
+    limit = min(100, 10 * int(np.ceil(t["PAMA_%"].max() * 1.35 / 10)))
+    ax.set_xlim(0, limit)
     for y, (v, w) in enumerate(zip(t["PAMA_%"][::-1], t["wins"][::-1], strict=False)):
         inside = v > 82
-        ax.text(v - 1 if inside else v + 1, y, f"{v:.1f}%  ({_win_label(w)})", va="center",
+        ax.text(v - .01 * limit if inside else v + .01 * limit, y, f"{v:.1f}%  ({_win_label(w)})", va="center",
                 ha="right" if inside else "left", fontsize=VALUE_FS, fontweight="bold",
                 color="white" if inside and np.mean(matplotlib.colors.to_rgb(colors[y])) < .55 else "0.15")
     ax.tick_params(labelsize=TICK_FS)
@@ -1141,7 +1143,7 @@ def plot_pama_bars(
     if fm:
         group_wins = math.fsum(full.loc[full.index.isin(fm), "wins"])
         # Leave space for the badge if one long bar fills the bottom row.
-        if t["PAMA_%"].iloc[-1] > 50:
+        if t["PAMA_%"].iloc[-1] > limit / 2:
             ax.set_ylim(-1.6, n - .5)
         ax.text(.975, .08, f"TFMs combined  {100 * group_wins / n_folds:.1f}%",
                 transform=ax.transAxes, ha="right", va="bottom", zorder=5,

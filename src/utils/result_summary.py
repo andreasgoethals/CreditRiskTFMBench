@@ -382,7 +382,7 @@ def summarize_to_csv(
             aggregate_by_method(df).write_csv(methods)
         else:
             df.to_csv(folds, index=False)
-            aggregate_by_method(df).to_csv(methods)
+            aggregate_by_method(df).to_csv(methods, index=False)
         folds.replace(per_fold_path)
         methods.replace(per_method_path)
 

@@ -659,3 +659,22 @@ def test_hbar_height_is_capped_to_the_a4_page():
     # and it must still GROW while there is room, or short charts get squashed
     assert ep._hbar_figsize(10)[1] < ep._hbar_figsize(20)[1]
     assert ep._hbar_figsize(34)[1] == ep._hbar_figsize(60)[1], "cap not binding"
+
+
+def test_recurring_methods_keep_their_colour_between_figures():
+    from src.visualizations.experiment_plots import METHOD_SHADES, _sweep_colors
+
+    pd_panel = _sweep_colors(["causilo", "seldon", "tabpfn_v3_5", "catboost", "LogReg"])
+    lgd_panel = _sweep_colors(["LinearRegression", "seldon", "kumo_tabular", "causilo", "tabicl_v2"])
+    for panel in (pd_panel, lgd_panel):
+        assert len(set(panel.values())) == len(panel)
+        assert all(panel[m] == METHOD_SHADES[m] for m in panel if m in METHOD_SHADES)
+
+
+def test_durations_use_the_unit_a_reader_expects():
+    from src.visualizations.experiment_plots import format_duration
+
+    seconds = (0, 5e-5, .0015, .0123, .25, 19, 138, 1200)
+    assert [format_duration(s) for s in seconds] == [
+        "0s", "<0.1ms", "1.5ms", "12ms", "0.25s", "19s", "2.3min", "20min"]
+    assert format_duration(.0015, space=True) == "1.5 ms"

@@ -1431,7 +1431,7 @@ $('family').onclick = () => {
     Object.values(available),
   );
 };
-const docs = repo + '/blob/main/docs/';
+const docs = repo + '/blob/main/documentation/';
 const guide = docs + 'CONTRIBUTING.md';
 $('docs').onclick = () =>
   dialog(
@@ -1450,7 +1450,7 @@ $('docs').onclick = () =>
         'Benchmark results',
         'Dataset summaries and numerical results',
       ],
-      [repo + '/blob/main/output/figures/CAPTIONS.md', 'Figure guide', 'Captions and interpretation'],
+      [repo + '/blob/main/output/CAPTIONS.md', 'Figure guide', 'Captions and interpretation'],
       [
         'https://huggingface.co/datasets/AndreasG2001/CreditArena',
         'Dataset card',

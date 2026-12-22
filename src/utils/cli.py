@@ -2,7 +2,7 @@
 
 Experiments 0 and 1 use the configured dataset and method filters.
 Experiments 2 and 3 use immutable context or prevalence plans. Run
-creditrisktfmbench --help for available commands and see docs/REPRODUCING.md
+creditrisktfmbench --help for available commands and see documentation/REPRODUCING.md
 for local examples. Explicit --no-submit generates plans without fitting.
 """
 
@@ -735,6 +735,7 @@ def cmd_experiment(
     _check_tfm_runtime_methods(cells)
     if config.get("preflight"):
         from TALENT.model.method_registry import get_method_spec
+
         from src.methods.method_names import talent_method_name
 
         for cell in cells:
@@ -989,7 +990,7 @@ def _verify_publication(experiment, slot, config, base, plan_path, array_id):
             from src.utils.releases import result_paths
             _, arrays = result_paths(base, experiment, item["task"], item["dataset"], name)
             if arrays.exists():
-                with zipfile.ZipFile(arrays) as archive:
+                with arrays.open("rb") as stream, zipfile.ZipFile(stream) as archive:
                     if archive.testzip() is not None:
                         raise RuntimeError(f"Corrupt prediction archive: {arrays}")
         if not complete:

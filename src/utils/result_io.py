@@ -166,7 +166,7 @@ def load_method(
     payload = json.loads(json_path.read_text())
     arrays: dict[str, np.ndarray] = {}
     if npz_path.exists():
-        with np.load(npz_path, allow_pickle=False) as npz:
+        with npz_path.open("rb") as stream, np.load(stream, allow_pickle=False) as npz:
             arrays = {k: npz[k] for k in npz.files}
 
     out: dict[int, dict[str, Any]] = {}
@@ -323,7 +323,7 @@ def has_complete_result(
     if set(folds) != {str(i) for i in range(first, first + expected_folds)}:
         return False
     try:
-        with ZipFile(npz_path) as predictions:
+        with npz_path.open("rb") as stream, ZipFile(stream) as predictions:
             names = set(predictions.namelist())
     except (FileNotFoundError, BadZipFile):
         return False
@@ -509,8 +509,8 @@ def _format_sweep_value(axis: str, value: Any) -> str:
 
     Rules:
       * Integers and bools render as themselves (`row20000`, `HPO`).
-      * Floats render with the decimal replaced by ``p`` and four significant
-        digits (`min0p1500`, `min0p0025`) so ordering is intuitive.
+      * Floats are rounded to four decimals, with ``p`` for the decimal point
+        and no trailing zeros (`min0p15`, `min0p0025`).
       * Strings render as-is.
     """
     if isinstance(value, bool):
@@ -518,7 +518,7 @@ def _format_sweep_value(axis: str, value: Any) -> str:
     if isinstance(value, int):
         return f"{axis}{value}"
     if isinstance(value, float):
-        # 4 sig figs, decimal -> 'p' (filesystem-safe)
+        # 4 decimals, decimal point -> 'p' (filesystem-safe)
         return f"{axis}{value:.4f}".replace(".", "p").rstrip("0").rstrip("p") + (
             "" if value != int(value) else "p0"
         )
@@ -535,7 +535,7 @@ def build_method_name(method: str, sweep: Mapping[str, Any] | None = None) -> st
         >>> build_method_name("tabicl_v2", {"min": 0.0025})
         'tabicl_v2__min0p0025'
         >>> build_method_name("xgboost", {"HPO": True})
-        'xgboost__HPO1'
+        'xgboost__HPO'
     """
     if not sweep:
         return method

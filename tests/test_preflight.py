@@ -30,7 +30,9 @@ def test_documented_single_task_csv_examples(task, target, monkeypatch, capsys):
     sample = Path(__file__).resolve().parents[1] / "examples/creditarena" / f"synthetic_{task}.csv"
     args = ["--task", task, "--dataset", str(sample), "--target", target]
     main([*args, "--validate-only"])
-    assert f"{task.upper()} CSV passed input checks" in capsys.readouterr().out
+    check = capsys.readouterr().out
+    assert f"{task.upper()} CSV passed input checks" in check
+    assert ("1 means default" if task == "pd" else "1 means total loss") in check
     main(args)
     message = capsys.readouterr().out
     assert message.startswith(f"{task.upper()} passed 2 folds")
@@ -194,6 +196,9 @@ def test_local_dataset_is_capped_and_never_appears_in_console(tmp_path, task, ca
         ("a;y\n1;0", "pd", "comma-separated"),
         ("a,Y\n1,0", "pd", "Match --target"),
         ("x,y\n0,0\n1,1", "pd", "duplicates"),
+        ("x,y\n1,0\n0,1", "pd", "one minus"),
+        ("x,y\n0.7,0.3\n0.2,0.8", "lgd", "one minus"),
+        ("x,y\npaid,0\npaid,0\ndefault,1\ndefault,1", "pd", "perfectly"),
         ("x,y\n3,0\n4,0.5", "pd", "0 or 1"),
         ("x,y\n3,-0.01\n4,0.5", "lgd", "LGD"),
         ("x,y\n3,0\n4,", "lgd", "finite"),
@@ -320,7 +325,7 @@ def test_public_contribution_forms_match_the_documented_routes(kind):
 
     root = Path(__file__).resolve().parents[1]
     form = yaml.safe_load((root / ".github/ISSUE_TEMPLATE" / f"{kind}.yml").read_bytes())
-    guide = (root / "docs/CONTRIBUTING.md").read_text(encoding="utf-8")
+    guide = (root / "documentation/CONTRIBUTING.md").read_text(encoding="utf-8")
     assert f"issues/new?template={kind}.yml" in guide
     assert f"## Propose a {kind}" in guide
     intro = form["body"][0]["attributes"]["value"]
@@ -330,5 +335,106 @@ def test_public_contribution_forms_match_the_documented_routes(kind):
     }
     assert set(required) == {"source", "task", "details"}
     assert required["task"]["attributes"]["options"] == [
-        "Probability of default (PD)", "Loss given default (LGD)", "Both",
+        "Probability of default (PD)",
+        "Loss given default (LGD)",
+        "Both",
     ]
+
+    if kind == "dataset":
+        assert (
+            "loss calculation and recovery period"
+            in required["details"]["attributes"]["description"]
+        )
+
+
+def test_strong_but_imperfect_status_is_not_an_outcome_copy(tmp_path):
+    p = tmp_path / "example.csv"
+    p.write_text("status,y\na,1\na,1\nb,0\nb,1\n")
+    frame, _ = read_dataset(p, "y", "pd")
+    assert len(frame) == 4
+
+
+@pytest.mark.parametrize(("phase", "exception"), [("fit", "ValueError"), ("predict", "KeyError")])
+def test_local_adapter_failure_hides_values_but_keeps_line(tmp_path, capsys, phase, exception):
+    module = tmp_path / "model.py"
+    fail = f"raise {exception}('private_cell_value')"
+    module.write_text(
+        "class CreditArenaMethod:\n"
+        "    def __init__(self, **kw): pass\n"
+        f"    def fit(self, *args): {fail if phase == 'fit' else 'pass'}\n"
+        f"    def predict_proba(self, X): {fail}\n"
+    )
+    csv = Path(__file__).resolve().parents[1] / "examples/creditarena/synthetic_pd.csv"
+    with pytest.raises(SystemExit) as result:
+        main([str(module), "--dataset", str(csv), "--task", "pd", "--target", "default"])
+    assert result.value.code != 0
+    captured = capsys.readouterr()
+    assert "private_cell_value" not in captured.err + captured.out
+    assert exception in captured.err and f"line {3 if phase == 'fit' else 4}" in captured.err
+    with pytest.raises((ValueError, KeyError), match="private_cell_value"):
+        main([str(module), "--task", "pd"])
+
+
+def test_scoring_fails_before_fit_when_talent_missing(monkeypatch):
+    monkeypatch.setitem(sys.modules, "TALENT", None)
+
+    def unexpected(**kwargs):
+        pytest.fail("Do not start fitting when scoring is unavailable")
+
+    with pytest.raises(ValueError, match="full installation"):
+        check_method(unexpected, "pd", score=True)
+
+
+@pytest.mark.parametrize(("kind", "message"), [("sort", "reversed"), ("mean", "scored alone")])
+def test_preflight_warns_without_altering_estimates_or_timing(kind, message):
+    calls = []
+
+    class Adapter:
+        def __init__(self, **kw):
+            pass
+
+        def fit(self, *args):
+            pass
+
+        def predict(self, X):
+            calls.append(len(X))
+            x = X["x"].to_numpy()
+            return np.sort(x) if kind == "sort" else x - x.mean()
+
+    frame = pd.DataFrame({"x": [0.1, 0.2, 0.9]})
+    labeled = frame, np.zeros(3)
+    args = Adapter, "lgd", labeled, labeled, frame
+    _, baseline = run_fold(*args, seed=42, device="cpu")
+    assert calls == [3, 3]
+    calls.clear()
+    with pytest.warns(UserWarning, match=message):
+        _, checked = run_fold(*args, seed=42, device="cpu", check_single=True)
+    assert calls == [3, 3, 1, 3]
+    np.testing.assert_array_equal(checked, baseline)
+
+
+@pytest.mark.parametrize(
+    ("task", "expected"), [("pd", "0001.gmsc"), ("lgd", "0007.lgd_lendingclub")]
+)
+def test_prepared_defaults_and_anonymous_features(task, expected, monkeypatch):
+    from src.data.data_feeder import DataFeeder
+    from src.utils import check_method as checks
+
+    def fake_prepare(self):
+        numeric = {part: np.arange(20).reshape(-1, 1) for part in ("train", "val", "test")}
+        labels = {part: np.tile([0, 1], 10) for part in numeric}
+        categories = {part: np.full((20, 1), "x") for part in numeric}
+        return {i: ((numeric, categories, labels), {}) for i in [0, 1]}
+
+    def find(task, dataset):
+        assert dataset == expected
+        return Path("unused")
+
+    monkeypatch.setattr("src.utils.paths.find_processed_dir", find)
+    monkeypatch.setattr(DataFeeder, "prepare", fake_prepare)
+    example = Path(__file__).resolve().parents[1] / "examples/creditarena/method.py"
+    with load_method(example) as factory:
+        rows = checks.check_method(factory, task, prepared=True)
+    assert len(rows) == 2
+    inputs = next(checks.prepared_folds(task, expected, checks.load_config("Experiment0")["split"]))
+    assert all(list(frame) == ["num_0", "cat_0"] for frame, _ in inputs.values())

@@ -71,6 +71,21 @@ def transfer(tmp_path, monkeypatch):
     return remote, local, requests
 
 
+def test_transfer_compact_release(transfer, tmp_path):
+    from src.utils.release_store import copy_release
+
+    remote, local, requests = transfer
+    packed = tmp_path / "packed"
+    copy_release(remote, packed, "v1")
+    db = Path("experiment1/results/pd/german/v1.sqlite3")
+    shutil.copyfile(packed / db, remote / db)
+    assert download_release(HOST, ROOT, "v1", local, compact=True) == 1
+    assert requests == [MANIFEST, db]
+    assert verify_release(local) == 1
+    assert download_release(HOST, ROOT, "v1", local, compact=True) == 0
+    assert not (local / PREDICTIONS).exists()
+
+
 def test_missing_only_and_immutable_manifest(transfer):
     remote, local, requests = transfer
     expected = file_hash(remote / MANIFEST)

@@ -184,19 +184,20 @@ NOTABLE_METHODS = {
 # and prevalence curves, calibration, prediction densities, Bayesian and cost
 # panels). The hue always gives the model CLASS, exactly as in the many-method
 # bar charts: foundation models blue, gradient boosting orange, deep networks
-# green, the regression baseline grey. Within a class, members get distinct
-# shades in a fixed preference order, so the same model has the same colour in
-# every notebook.
+# green, the regression baseline grey. The methods that recur across figures
+# have a fixed shade, so each keeps its colour whichever peers it appears with.
+# Other methods take the first shade of their class that is still free.
 CLASS_SHADES = {
     FOUNDATION: ("#0B3C78", "#8E44AD", "#29A3C9", "#5B7FD6", "#B39DDB"),
     BOOSTING: ("#E69F00", "#B5651D", "#F4C266"),
     DEEP: ("#009E73", "#4DC4A0", "#00664A"),
     "Classical ML": ("#4D4D4D", "#8C8C8C", "#B3B3B3"),
 }
-_SHADE_PREFERENCE = (
-    "tabpfn_v3_5", "tabicl_v2", "tabpfn_v3", "causilo", "tabpfn_v2_5", "tabdpt",
-    "catboost", "xgboost", "lightgbm", "LogReg", "LinearRegression",
-)
+METHOD_SHADES = {
+    "tabpfn_v3_5": "#0B3C78", "causilo": "#8E44AD", "seldon": "#29A3C9", "kumo_tabular": "#3B5BDB",
+    "catboost": "#E69F00", "xgboost": "#B5651D", "lightgbm": "#F4C266",
+    "LogReg": "#4D4D4D", "LinearRegression": "#4D4D4D",
+}
 #: Task colours: PD light blue, LGD dark orange (data exploration, overviews).
 TASK_COLORS = {"pd": "#2B7BBA", "lgd": "#D55E00"}
 
@@ -204,19 +205,16 @@ TASK_COLORS = {"pd": "#2B7BBA", "lgd": "#D55E00"}
 def _sweep_colors(methods) -> dict:
     """Class-coded colour per method; shades separate members of one class.
 
-    Shades are assigned in a fixed preference order rather than call order,
-    so a method keeps its colour wherever it appears with the same peers.
+    Methods in :data:`METHOD_SHADES` always have the same colour. The others
+    take the unused shades of their class in alphabetical order, so the result
+    never depends on call order.
     """
     methods = list(dict.fromkeys(methods))
-    rank = {m: i for i, m in enumerate(_SHADE_PREFERENCE)}
-    ordered = sorted(methods, key=lambda m: (rank.get(m, len(rank)), str(m)))
-    used: dict[str, int] = {}
-    out = {}
-    for m in ordered:
-        cls = _method_class(m)
-        shades = CLASS_SHADES.get(cls, CLASS_SHADES["Classical ML"])
-        out[m] = shades[used.get(cls, 0) % len(shades)]
-        used[cls] = used.get(cls, 0) + 1
+    out = {m: METHOD_SHADES[m] for m in methods if m in METHOD_SHADES}
+    for i, m in enumerate(sorted(set(methods) - set(out), key=str)):
+        shades = CLASS_SHADES.get(_method_class(m), CLASS_SHADES["Classical ML"])
+        free = [shade for shade in shades if shade not in out.values()]
+        out[m] = free[0] if free else shades[i % len(shades)]
     return {m: out[m] for m in methods}
 
 
@@ -953,7 +951,7 @@ def _prediction_folds(path: Path, task: str):
     pred_key = "y_prob" if task == "pd" else "y_pred"
     y_parts: list[np.ndarray] = []
     pred_parts: list[np.ndarray] = []
-    with np.load(path, allow_pickle=False) as archive:
+    with path.open("rb") as stream, np.load(stream, allow_pickle=False) as archive:
         fold_ids = sorted(
             int(match.group(1))
             for key in archive.files
@@ -997,8 +995,8 @@ def _load_oof_prediction_pair(path: Path, task: str) -> tuple[np.ndarray, np.nda
 
 def _calibration_summary(path: Path, task: str) -> tuple[float, float, float, int, int]:
     """Weight folds equally. Older results may only have prediction arrays."""
-    scalar_path = path.with_suffix(".json")
-    if scalar_path.is_file():
+    scalar_path = path.with_suffix(".json") if isinstance(path, Path) else None
+    if scalar_path is not None and scalar_path.is_file():
         payload = json.loads(scalar_path.read_bytes())
         folds = list(payload["folds"].values())
         if any("CalibrationBias" in fold["metrics"] for fold in folds):
@@ -1447,7 +1445,8 @@ def calibration_decile_curve(
     # Room for the dataset labels around the cloud: with an equal-aspect
     # square panel a tight limit leaves them nowhere to go but on the points.
     pad = 0.09 * ((hi - lo) or 1.0)
-    lim = (max(lo - pad, 0.0), hi + pad)
+    # Regression estimates can be negative. Probabilities start at zero.
+    lim = (lo - pad if lo < 0 else max(lo - pad, 0.0), hi + pad)
     ax.plot(lim, lim, color="0.4", lw=1.3, ls="--", zorder=1,
             label="perfect calibration (y = x)")
     for method in present:
@@ -1547,7 +1546,7 @@ _DENSITY_ROWS_PER_PAGE = 4
 #:     h = 2.8 in -> aspect 0.93 -> 149 mm -> 65% of the 229 mm usable height
 #:     h = 3.4 in -> aspect 1.09 -> 174 mm -> 76%
 #:     h = 4.25 in -> aspect 1.37 -> 219 mm -> 96%   <-- chosen
-#: Panels are then 3.1 x 4.25 in (portrait), which suits a ridge plot: the extra
+#: The panels are portrait, which suits a ridge plot: the extra
 #: room goes to the two class densities, whose separation is the thing being read.
 #:
 #: Only PD. The LGD panels are square (``set_aspect("equal", adjustable="box")``
@@ -1563,8 +1562,8 @@ def _page_sizes(n_items: int, per_page: int) -> list[int]:
 
     ``per_page`` is the A4-filling maximum (see
     :data:`_PER_DATASET_ROWS_PER_PAGE`), so a page never EXCEEDS it. Greedy
-    chunking can leave a straggler: 7 datasets would be 6 + 1, where a lone
-    4-panel strip gets a sheet of its own. When the remainder is below
+    chunking can leave a straggler: with six rows per page, 7 datasets would be
+    6 + 1, where a lone strip gets a sheet of its own. When the remainder is below
     :data:`_MIN_ROWS_LAST_PAGE` the same number of pages is used but the rows are
     spread as evenly as possible instead (7 -> 4 + 3). Otherwise pages are
     filled to ``per_page`` so each one uses as much of the A4 sheet as it can
@@ -1657,7 +1656,7 @@ def per_dataset_calibration_grid(
     overpredicts.
 
     Axis limits are shared within a row so the diagonal is comparable across
-    the methods being compared. Returns one path PER PAGE (7 datasets each).
+    the methods being compared. Returns one path PER PAGE.
     For the raw, unbinned distribution see
     :func:`per_dataset_prediction_density`.
     """
@@ -2919,8 +2918,8 @@ def per_dataset_sweep_curves(
     ms: float = 1.7,
     out_dir: Path | None = None,
 ) -> list[Path]:
-    """One RAW-points plot PER dataset: the metric vs the sweep value, one
-    dotted line per method (NO smoothing / no cross-dataset averaging). Lets you
+    """One plot PER dataset: the metric vs the sweep value, one line per
+    method (no cross-dataset averaging). Lets you
     see how each individual dataset behaves, not only the dataset mean. Returns
     the list of saved paths (one figure per dataset)."""
     from matplotlib.ticker import MaxNLocator
@@ -3261,22 +3260,27 @@ def rank_boxplots(
 
 
 def format_duration(seconds: float, *, space: bool = False) -> str:
-    """Plain seconds or minutes, never scientific notation: '0.0015s', '2.1s', '19s', '2.3m'."""
+    """Milliseconds, seconds or minutes, never scientific notation: '1.5ms', '2.1s', '19s', '2.3min'."""
     if seconds is None or not np.isfinite(seconds):
         return ""
     sep = " " if space else ""
     if seconds >= 60:
         minutes = seconds / 60
-        return f"{minutes:.0f}{sep}m" if minutes >= 10 else f"{minutes:.1f}{sep}m"
+        return f"{minutes:.0f}{sep}min" if minutes >= 10 else f"{minutes:.1f}{sep}min"
     if seconds >= 10:
         return f"{seconds:.0f}{sep}s"
     if seconds == 0:
         return f"0{sep}s"
-    return f"{seconds:.2g}{sep}s" if seconds >= .0001 else f"<0.0001{sep}s"
+    if seconds >= .1:
+        return f"{seconds:.2g}{sep}s"
+    if seconds < .0001:
+        return f"<0.1{sep}ms"
+    milliseconds = seconds * 1000
+    return f"{milliseconds:.0f}{sep}ms" if milliseconds >= 10 else f"{milliseconds:.2g}{sep}ms"
 
 
 def _duration_axis(ax, axis="x", *, dense: bool = False):
-    """Log time axis labelled in plain seconds and minutes."""
+    """Log time axis labelled in milliseconds, seconds and minutes."""
     from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, NullFormatter
 
     target = ax.xaxis if axis == "x" else ax.yaxis
@@ -3296,8 +3300,7 @@ def _duration_axis(ax, axis="x", *, dense: bool = False):
         ticks = [ticks[i] for i in idx]
     target.set_major_locator(FixedLocator(ticks))
     target.set_major_formatter(FuncFormatter(
-        lambda v, _: {60: "1m", 120: "2m", 300: "5m", 600: "10m",
-                      1800: "30m", 3600: "60m", 36000: "600m"}.get(v, format_duration(v))))
+        lambda v, _: f"{v / 60:g} min" if v >= 60 else format_duration(v, space=True)))
     target.set_minor_locator(LogLocator(base=10, subs=np.arange(2, 10)))
     target.set_minor_formatter(NullFormatter())
 
@@ -3792,12 +3795,14 @@ WIN_COLOR, LOSS_COLOR = "#2e9e44", "#D55E00"
 
 
 def _gain_points(ax, x, y, win, fnd_disp, base_disp):
-    ax.axhline(0.0, color="#5a5a5a", lw=1.0, zorder=1)
+    """Draw the dataset gains and return the zero line, which labels should avoid."""
+    zero = ax.axhline(0.0, color="#5a5a5a", lw=1.0, zorder=1)
     ax.scatter(x[win], y[win], s=48, c=WIN_COLOR, edgecolor="white", linewidth=.7,
                zorder=3, label=f"Favors {fnd_disp}")
     if (~win).any():
         ax.scatter(x[~win], y[~win], s=48, c=LOSS_COLOR, edgecolor="white", linewidth=.7,
                    zorder=3, label=f"Favors {base_disp}")
+    return zero
 
 
 def _gain_axes(ax, xlabel, ylabel, title):
@@ -3887,7 +3892,7 @@ def foundation_vs_baseline_size_trend(
     gain is the metric improvement divided by the baseline metric value, matching
     the PD AUC plot. x = dataset rows (log). Dots are **green** where the
     foundation model wins and red otherwise; the zero (equal-performance) line is
-    dashed and the regression slope (per decade of size) is annotated."""
+    solid and the regression slope (per decade of size) is annotated."""
     from src.data.dataset_inventory import row_counts
 
     df, fnd_method, fnd_disp = _foundation_side(df, fnd_method, metric)
@@ -3919,7 +3924,7 @@ def foundation_vs_baseline_size_trend(
     fig, ax = plt.subplots(figsize=figsize)
     ax.set_xscale("log")
     trend = None
-    _gain_points(ax, x, y, win, fnd_disp, base_disp)
+    zero = _gain_points(ax, x, y, win, fnd_disp, base_disp)
     mask = np.isfinite(y)
     if mask.sum() >= 2:
         lx = np.log10(x[mask])
@@ -3931,7 +3936,7 @@ def foundation_vs_baseline_size_trend(
                f"{task_name} · {fnd_disp} versus {base_disp} by dataset size")
     _declutter_labels(ax, [(xi, yi) for xi, yi in zip(x, y, strict=False) if np.isfinite(yi)],
                       [_ds_name(d) for d, yi in zip(piv.index, y, strict=False) if np.isfinite(yi)],
-                      fontsize=8.5, avoid=[trend])
+                      fontsize=8.5, avoid=[zero, trend])
     return _save(fig, out_dir,
                  f"{task_name.lower()}_{fnd_method}_vs_{base_method}_sizetrend_{metric.lower()}")
 
@@ -3990,7 +3995,7 @@ def foundation_vs_baseline_imbalance_trend(
 
     fig, ax = plt.subplots(figsize=figsize)
     trend = None
-    _gain_points(ax, x, y, win, fnd_disp, base_disp)
+    zero = _gain_points(ax, x, y, win, fnd_disp, base_disp)
     finite = np.isfinite(x) & np.isfinite(y)
     if finite.sum() >= 2:
         coefficient = np.polyfit(x[finite], y[finite], 1)
@@ -4003,7 +4008,7 @@ def foundation_vs_baseline_imbalance_trend(
         ax,
         [(x_value, y_value) for x_value, y_value in zip(x, y, strict=False) if np.isfinite(y_value)],
         [_ds_name(dataset) for dataset, y_value in zip(pivot.index, y, strict=False) if np.isfinite(y_value)],
-        fontsize=8.5, avoid=[trend],
+        fontsize=8.5, avoid=[zero, trend],
     )
     return _save(
         fig,
@@ -4141,10 +4146,10 @@ def foundation_vs_baseline_scatter(
     lim = (lo - pad, hi + pad)
     diagonal, = ax.plot(lim, lim, color="#5a5a5a", lw=1.1, ls="--", zorder=1, label="Equal performance")
     ax.fill_between(lim, lim, [lim[1], lim[1]], color="#f0f7f1", zorder=0, lw=0)
-    ax.scatter(xb[win], yf[win], s=48, c=WIN_COLOR, edgecolor="white", linewidth=.7,
-               zorder=3, label=f"Favors {fnd_disp}")
-    ax.scatter(xb[~win], yf[~win], s=48, c=LOSS_COLOR, edgecolor="white", linewidth=.7,
-               zorder=3, label=f"Favors {base_disp}")
+    for won, colour, favored in ((win, WIN_COLOR, fnd_disp), (~win, LOSS_COLOR, base_disp)):
+        if won.any():
+            ax.scatter(xb[won], yf[won], s=48, c=colour, edgecolor="white", linewidth=.7,
+                       zorder=3, label=f"Favors {favored}")
     ax.set_xlim(lim)
     ax.set_ylim(lim)
     ax.set_aspect("equal", adjustable="box")
@@ -4153,11 +4158,15 @@ def foundation_vs_baseline_scatter(
     if show_title:
         ax.set_title(f"{task_name} · {fnd_disp} versus {base_disp} on each dataset",
                      fontsize=12.5, fontweight="bold")
-    ax.legend(loc="upper left", fontsize=9, frameon=False)
     ax.tick_params(labelsize=9.5)
     ax.grid(True, color="#e6e6e6", lw=.6)
     ax.spines[["top", "right"]].set_visible(False)
+    legend = ax.legend(loc="upper left", fontsize=9, frameon=False)
     fig.tight_layout()
+    fig.canvas.draw()
+    points = ax.transData.transform(np.column_stack([xb, yf]))
+    if legend.get_window_extent().padded(8).count_contains(points):
+        ax.legend(loc="lower right", fontsize=9, frameon=False)
     _declutter_labels(ax, list(zip(xb, yf, strict=False)), [_ds_name(d) for d in piv.index], fontsize=8.5,
                       avoid=[diagonal])
     return _save(fig, out_dir,

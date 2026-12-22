@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import warnings
 from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
@@ -72,7 +73,7 @@ def prepared_folds(task, dataset, split):
 
 
 def predictions(model, task, features):
-    """Require one finite prediction in input order for each row."""
+    """Require one finite value per row. The adapter is responsible for alignment."""
     name = {"pd": "predict_proba", "lgd": "predict"}[task]
     predict = getattr(model, name, None)
     if not callable(predict):
@@ -132,7 +133,22 @@ def run_fold(
     validation_scores = call("validation_predict_seconds", predictions, model, task, x_val.copy())
     estimates = call("predict_seconds", predictions, model, task, test_features.copy())
     if check_single:
-        predictions(model, task, test_features.iloc[:1].copy())
+        # Only the preflight probes invariance. Never score or time these predictions.
+        single = predictions(model, task, test_features.iloc[:1].copy())
+        reversed_rows = test_features.iloc[::-1].reset_index(drop=True)
+        reversed_scores = predictions(model, task, reversed_rows)
+        if not np.allclose(reversed_scores[::-1], estimates, atol=1e-3):
+            warnings.warn(
+                f"{task}: predictions changed when rows were reversed. Check output order "
+                "and whether prediction is stochastic.",
+                stacklevel=2,
+            )
+        if not np.allclose(single, estimates[:1], atol=1e-3):
+            warnings.warn(
+                f"{task}: the first prediction changed when scored alone. Check whether "
+                "prediction depends on batch composition or randomness.",
+                stacklevel=2,
+            )
     return validation_scores, estimates
 
 

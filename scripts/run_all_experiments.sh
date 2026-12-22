@@ -34,7 +34,7 @@
 #      summaries after the arrays finish.
 #
 # Run the Experiment 0 preflight separately for each proposed method.
-# See docs/REPRODUCING.md.
+# See documentation/REPRODUCING.md.
 # ============================================================================
 
 set -euo pipefail

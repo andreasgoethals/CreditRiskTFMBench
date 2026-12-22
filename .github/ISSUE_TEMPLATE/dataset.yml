@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        **This issue is public.** For a confidential dataset, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#propose-a-dataset) instead. Do not attach files, borrower records, screenshots, private links or credentials.
+        **This issue is public.** For a confidential dataset, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#propose-a-dataset) instead. Do not attach files, borrower records, screenshots, private links or credentials.
 
-        Add the dataset name to the title. Give a public link, choose a task and add a short description. One task is fine. [Checking a CSV locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CONTRIBUTING.md#check-a-csv-locally) is optional.
+        Add the dataset name to the title. Give a public link, choose a task and add a short description. One task is fine. [Checking a CSV locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#check-a-csv-locally) is optional.
   - type: input
     id: source
     attributes:
@@ -29,7 +29,7 @@ body:
     id: details
     attributes:
       label: What does the dataset measure?
-      description: Describe one row, when predictors are available, and the default horizon or loss definition. Mention any access or publication restrictions you know of.
+      description: Describe one row and when predictors are available. For PD, include the default definition and horizon. For LGD, include the loss calculation and recovery period. Mention any known access or publication restrictions.
       placeholder: Each row describes a loan at origination. The target records whether it defaults within 12 months. The provider lists research use terms on the source page.
     validations:
       required: true

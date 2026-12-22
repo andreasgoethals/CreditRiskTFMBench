@@ -15,7 +15,7 @@ For a confidential enquiry, choose **Start email** or **Copy the email template*
 
 [Open a public proposal](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=method.yml) with the paper, code or checkpoint, the supported task and why it would make a useful comparison. If known, include the version, license, dependencies, memory needs, CPU or GPU requirements and whether it runs offline.
 
-For a [private implementation](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20%C2%B7%20confidential%20method%20enquiry), describe how maintainers could review and run it and what they could publish. A reviewed fixed-setting adapter can run without adding it to TALENT. Mention any tuning needs or possible overlap between pretraining and evaluation data.
+For a [private implementation](mailto:andreas.goethals@kuleuven.be?subject=CreditArena%20%C2%B7%20confidential%20method%20enquiry), describe how maintainers could review and run it and what they could publish. A reviewed fixed-setting adapter can run without adding it to TALENT. Mention any tuning needs, reliance on descriptive feature names or possible overlap between pretraining and evaluation data.
 
 ## Propose a dataset
 
@@ -43,7 +43,7 @@ After [setup](#optional-local-checks), try the [example random forest](../exampl
 python -m src.utils.check_method --task both
 ```
 
-Copy the example outside the checkout, replace the estimator and run the command for your task. Run only trusted adapters. Python executes their code with your account's permissions.
+Copy the example outside the checkout, replace the estimator and run the command for your task. Run only trusted adapters. Python executes their code with your account's permissions. Run each adapter in a fresh process, especially after editing imported helpers. For review, supply a versioned snapshot of all required files. The adapter checksum covers only its entry file.
 
 ```bash
 python -m src.utils.check_method ../my_method.py --task pd
@@ -58,9 +58,15 @@ The checker calls `CreditArenaMethod(task=..., seed=..., device=..., params={})`
 | `predict_proba(X)` for PD | Return the probability of class 1 (default) in [0, 1] for each row. For a scikit-learn classifier with classes [0, 1], return `model.predict_proba(X)[:, 1]`. |
 | `predict(X)` for LGD | Return one finite loss estimate per row as a one-dimensional vector in input order. The evaluator clips estimates to [0, 1] before scoring. |
 
-Both functions must return a numeric vector in input order with shape `(len(X),)`, including `(1,)` for a single row. Expect missing values, numeric features and pandas categorical columns. Fit transformations on the training data and handle unseen categories. Validation and test columns may have different category codes.
+Both functions must return a numeric vector in input order with shape `(len(X),)`, including `(1,)` for a single row. Expect missing values, numeric features and pandas categorical columns. Fit transformations on the training data and handle unseen categories. Validation and test columns may have different category codes. Local CSVs retain their headers. Prepared benchmark data use generic names such as `num_0` and `cat_0`, so select columns by dtype.
 
-Experiment 0 checks validation, held-out and single-row predictions. In a [full installation](../README.md), add `--score` to check benchmark metrics. The evaluator chooses the PD threshold by validation F1 and verifies finite primary scores and signed bias. The [preflight notebook](../notebooks/general/Experiment0.ipynb) demonstrates both tasks.
+Experiment 0 checks prediction shape, range and finiteness. It warns if reversing test rows or scoring one row alone changes the corresponding predictions. Check the output order, batch effects and randomness if you see a warning. A pass cannot guarantee alignment on other data.
+
+With the [full installation](../README.md#try-the-code), try the [preflight notebook](../notebooks/general/Experiment0.ipynb) or run the example with benchmark scoring enabled. The evaluator chooses the PD threshold by validation F1 and checks that the primary scores and signed bias are finite.
+
+```bash
+python -B -m src.utils.dev run --extra dev -- python -m src.utils.check_method --task both --score
+```
 
 ### Check a CSV locally
 
@@ -71,6 +77,10 @@ python -m src.utils.check_method --task pd --dataset examples/creditarena/synthe
 python -m src.utils.check_method --task lgd --dataset examples/creditarena/synthetic_lgd.csv --target loss --validate-only
 ```
 
-To check your file, replace the path and target name. Keep confidential files outside the checkout. Use a comma-separated UTF-8 file with unique, nonempty headers, one outcome and at least one predictor. Match the target header exactly. Use the same number of fields in each record. Leave missing predictors empty, keeping the delimiters. Quote fields containing commas or line breaks. The checker uses pandas’ default missing-value markers, including `NA`. Remove identifiers, other outcomes and information unavailable at prediction time. Include both 0 and 1 for PD or varying loss fractions in [0, 1] for LGD. The checker rejects missing outcomes, empty predictor columns, numeric infinities and exact outcome copies. Individual predictor values can be missing.
+To check your file, replace the path and target name. Keep confidential files outside the checkout. Use a comma-separated UTF-8 file with unique, nonempty headers, one outcome and at least one predictor. Match the target header exactly. Use the same number of fields in each record. Leave missing predictors empty, keeping the delimiters. Quote fields containing commas or line breaks. The checker uses pandas’ default missing-value markers, including `NA`. Remove identifiers, other outcomes and information unavailable at prediction time.
+
+For PD, use 1 for default and 0 for no default. Include both classes. For LGD, use varying loss fractions in [0, 1], where 0 means no loss and 1 means total loss. Convert recovery rates to losses first. The checker cannot infer the meaning of your outcome.
+
+The checker rejects missing outcomes, empty predictor columns, numeric infinities, exact copies of the outcome and its complement. For PD it also flags two-valued predictors that perfectly separate the classes. Review these for leakage before proceeding. Keep logs private. An adapter or its dependencies may print raw values.
 
 Omit `--validate-only` to also fit the example adapter after removing the target. This uses up to 256 rows in two folds. Rare defaults may leave too few examples for both classes in every partition. A file can pass input checks even when that fit is infeasible. Neither check establishes that borrowers are independent or rules out leakage.

@@ -4,10 +4,8 @@
 /src/data/dataset_preprocessing.py
 /src/data/dataset_registry.py
 /docs/*
-!/docs/REPRODUCING.md
 /AGENTS.md
-!/docs/CREDITARENA.md
-!/docs/CONTRIBUTING.md
+/CLAUDE.md
 
 # Generated experiments, notebook analysis and deployment artifacts
 points.sqlite3
@@ -15,9 +13,7 @@ points.sqlite3-*
 *.partial
 /output/*
 !/output/All_Results.md
-!/output/figures/
-/output/figures/*
-!/output/figures/CAPTIONS.md
+!/output/CAPTIONS.md
 /analysis/
 /archive/
 /scripts/*/_generated/

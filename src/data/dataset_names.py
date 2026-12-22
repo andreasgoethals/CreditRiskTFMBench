@@ -25,8 +25,14 @@ from dataclasses import replace
 logger = logging.getLogger(__name__)
 
 _PUBLIC_PD_NAMES = {
-    "0009.bank_status": ("Bank Loan Status Dataset", "PD13", "PropPD1"),
-    "0011.loan_default": ("Loan Default Prediction - Imperial College London", "PD14", "PropPD2"),
+    "0006.hackerearth": ("HackerEarth", "PD4", "Hackerearth"),
+    "0009.bank_status": ("Bank Loan Status", "PD13", "PropPD1"),
+    "0011.loan_default": ("Loan Default Prediction", "PD14", "PropPD2"),
+}
+#: Longer names used in earlier outputs. They still resolve to the same dataset.
+_EARLIER_PD_NAMES = {
+    "0009.bank_status": "Bank Loan Status Dataset",
+    "0011.loan_default": "Loan Default Prediction - Imperial College London",
 }
 
 
@@ -37,7 +43,8 @@ def _alias_key(dataset: object) -> str:
 _PUBLIC_PD_ALIASES = {
     _alias_key(alias): slug
     for slug, (name, paper, former) in _PUBLIC_PD_NAMES.items()
-    for alias in (slug, slug.replace(".", "_"), slug.split(".", 1)[1], name, paper, former)
+    for alias in (slug, slug.replace(".", "_"), slug.split(".", 1)[1], name, paper, former,
+                  _EARLIER_PD_NAMES.get(slug, name))
 }
 
 try:  # the private mapping

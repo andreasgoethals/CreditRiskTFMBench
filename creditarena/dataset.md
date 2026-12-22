@@ -139,6 +139,6 @@ print(folds.to_pandas().groupby(["dataset", "method"]).AUC.mean())
 
 ## Scope and reproducibility
 
-The current benchmark expands the method roster in the [preprint](https://arxiv.org/abs/2605.18147v3). Use the [v1 results report](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/output/All_Results.md) for the corresponding tables. You can [rebuild the Space](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/docs/CREDITARENA.md#rebuild-the-space-from-a-public-release) directly from a public tag.
+The current benchmark expands the method roster in the [preprint](https://arxiv.org/abs/2605.18147v3). Use the [v1 results report](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/output/All_Results.md) for the corresponding tables. You can [rebuild the Space](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CREDITARENA.md#rebuild-the-space-from-a-public-release) directly from a public tag.
 
 The CSVs contain numerical summaries only. Access to the original portfolios and individual predictions remains restricted. The results describe these benchmark splits and compute settings. They do not establish suitability for a lending decision.

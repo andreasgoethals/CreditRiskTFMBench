@@ -3,7 +3,7 @@
 Every figure is saved with a structured stem such as ``pd_bar_mean_auc`` or
 ``lgd_tabpfn_v3_vs_catboost_scatter_r2``. This tool parses those stems, writes
 short paper-facing captions, and collects them into one
-``output/figures/CAPTIONS.md`` file grouped by notebook. The generated captions are
+``output/CAPTIONS.md`` file grouped by notebook. The generated captions are
 intended to identify the task, observations and comparison even when read
 independently of the corresponding figure.
 
@@ -216,7 +216,7 @@ def latex_caption_block(stem: str, label_stem: str | None = None) -> str:
         if (parts[0] == "experiment1" and parts[1] in {"pd", "lgd"}
                 and sort_key[0] == S_MATRIX):
             caption += " Each method uses its available datasets; coverage can differ between methods."
-        if parts[1].endswith("_stats"):
+        if parts[1].endswith(("_stats", "-Stat")):
             if "_pama" in stem:
                 caption += " The denominator is the number of matched folds across all datasets."
             elif stem.endswith("_stat_effects"):
@@ -996,7 +996,7 @@ def generate_captions(
     """Write a single consolidated ``CAPTIONS.md`` file.
 
     The notebook runner groups figures under ``figures/<group>/<notebook>/``.
-    Keep its index in ``figures/CAPTIONS.md`` even with a custom output root.
+    Keep its index in ``CAPTIONS.md`` even with a custom output root.
     """
     figures_root = Path(figures_root)
     exps = {e.lower() for e in experiments} if experiments else None
@@ -1009,11 +1009,6 @@ def generate_captions(
         figures_root.name == "output"
         or any((grouped_root / group).is_dir() for group in ("general", "paper"))
     ):
-        # Clean up any legacy CAPTIONS.md at output/CAPTIONS.md or inside subfolders.
-        for stale in [figures_root / "CAPTIONS.md", *grouped_root.rglob("CAPTIONS.md")]:
-            if stale.exists() and stale.parent != grouped_root and not dry_run:
-                stale.unlink()
-
         def _grouped_section(title: str, d: Path) -> list[str]:
             stems = _ordered_stems(d)
             if not stems:
@@ -1073,7 +1068,7 @@ def generate_captions(
         if general:
             links = " · ".join(f"[{name}](#general{name.lower().replace('.', '')})" for name in general)
             header += f"\n**General notebooks**  {links}\n"
-        out = grouped_root / "CAPTIONS.md"
+        out = figures_root / "CAPTIONS.md"
         if not dry_run:
             grouped_root.mkdir(parents=True, exist_ok=True)
             out.write_text(header + "\n" + "\n".join(body).rstrip() + "\n", encoding="utf-8")
@@ -1149,7 +1144,7 @@ def generate_captions(
 
 
 def refresh_captions_for_saved_figure(saved_path: Path | None) -> None:
-    """Refresh ``output/figures/CAPTIONS.md`` after a project figure is written.
+    """Refresh ``output/CAPTIONS.md`` after a project figure is written.
 
     This is intentionally best-effort: figure saving should never fail because
     the caption sidecar could not be regenerated. ``run_notebooks`` disables
@@ -1169,7 +1164,7 @@ def refresh_captions_for_saved_figure(saved_path: Path | None) -> None:
     try:
         generate_captions(figures_root)
     except Exception as exc:  # noqa: BLE001 -- captions are non-critical sidecars
-        logger.warning("Could not refresh output/figures/CAPTIONS.md after saving %s: %s", saved_path, exc)
+        logger.warning("Could not refresh output/CAPTIONS.md after saving %s: %s", saved_path, exc)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -15,9 +15,9 @@ def test_paper_index_groups_panels_in_reading_order(tmp_path):
     folder = root / "figures" / "paper" / "Experiment1"
     folder.mkdir(parents=True)
     panels = [name for figure in FIGURES for name in figure.panels]
-    assert len(panels) == len(set(panels)) == 58
+    assert len(panels) == len(set(panels)) == 60
     assert [f.number for f in FIGURES] == (
-        [str(i) for i in range(1, 14)] + [f"S{i}" for i in range(1, 35)]
+        [str(i) for i in range(1, 14)] + [f"S{i}" for i in range(1, 36)]
     )
     for name in reversed(panels):
         (folder / f"{name}.pdf").touch()
@@ -69,3 +69,43 @@ def test_prevalence_ticks_show_actual_endpoints(compact):
         assert "0%" not in labels
     finally:
         plt.close(fig)
+
+
+def test_creditarena_checks_release_and_assets_before_launching_browser(monkeypatch):
+    from src.visualizations import creditarena
+
+    manifest = {"version": "v1", "revision": "unexpected"}
+    files = {name: b"" for name in creditarena.FILES}
+    files["release.json"] = json.dumps(manifest).encode()
+    monkeypatch.setattr(creditarena, "_download", lambda: files)
+    with pytest.raises(ValueError, match="dataset release"):
+        creditarena._snapshot()
+
+    manifest["revision"] = creditarena.PAPER_REVISION
+    files["release.json"] = json.dumps(manifest).encode()
+    with pytest.raises(ValueError, match="Space contents"):
+        creditarena._snapshot()
+
+def test_creditarena_reuses_only_verified_snapshots(tmp_path, monkeypatch):
+    import hashlib
+
+    from src.visualizations import creditarena as ca
+
+    files = {name: name.encode() for name in ca.FILES}
+    files["release.json"] = json.dumps(dict(version="v1", revision=ca.PAPER_REVISION)).encode()
+    calls = []
+
+    def download():
+        calls.append(True)
+        return files
+
+    monkeypatch.setattr(ca, "_download", download)
+    monkeypatch.setattr(ca, "DIGEST", hashlib.sha256(b"".join(files.values())).hexdigest())
+    assert ca._snapshot(tmp_path) == ca._snapshot(tmp_path) == files
+    assert len(calls) == 1
+    cache = tmp_path / (ca.SPACE_REVISION + ".json")
+    payload = json.loads(cache.read_bytes())
+    payload["app.js"] = "changed"
+    cache.write_text(json.dumps(payload))
+    assert ca._snapshot(tmp_path) == files
+    assert len(calls) == 2

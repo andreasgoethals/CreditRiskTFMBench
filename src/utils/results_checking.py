@@ -603,7 +603,7 @@ def evaluation_set_mismatches(
         # __HPO is not a data axis -- it must land in the same group as its twin
         key_axis = "" if axis is None or axis[0] == "HPO" else f"{axis[0]}={axis[1]:g}"
         try:
-            with np.load(npz_path, allow_pickle=False) as npz:
+            with npz_path.open("rb") as stream, np.load(stream, allow_pickle=False) as npz:
                 folds = sorted(
                     (int(m.group(1)), k)
                     for k in npz.files

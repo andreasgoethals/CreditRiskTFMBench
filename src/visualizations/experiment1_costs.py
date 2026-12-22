@@ -127,8 +127,8 @@ def inference_cost_heatmap(panel, task_name, out_dir):
 # in total cost do not obscure which stage dominates each method.
 
 #: One colour per cost stage, reused by every cost figure in the project.
-# An ordinal purple ramp: the stages are steps of one pipeline, and purple is
-# kept out of the model-class palette (blue/orange/green/grey) on purpose.
+# An ordinal teal ramp for the steps of one pipeline, with purple for the extra
+# validation pass. Both stay clear of the model-class palette.
 PHASE_COLORS = {
     "hpo_time": "#17465A",
     "fit_time": "#4A8BA6",

@@ -36,12 +36,16 @@ logger = logging.getLogger(__name__)
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+#: Raw files without a header row, as in ``dataset_preprocessing._HEADERLESS_RAW``.
+_HEADERLESS_RAW = frozenset({"0008.german"})
+
 
 def _count_rows_csv(path: Path) -> int | None:
-    """Count rows in a CSV (minus the header). Best-effort: returns None on error."""
+    """Count rows in a CSV (minus any header). Best-effort: returns None on error."""
+    header = 0 if path.stem in _HEADERLESS_RAW else 1
     try:
         with path.open("r", encoding="utf-8-sig", errors="replace") as f:
-            return max(sum(1 for _ in f) - 1, 0)
+            return max(sum(1 for _ in f) - header, 0)
     except OSError as exc:
         logger.warning("Could not count rows in %s: %s", path, exc)
         return None

@@ -455,7 +455,8 @@ def plot_target_balance(
         logger.warning("plot_target_balance: no PD datasets to plot")
         return None
     fig, ax = plt.subplots(figsize=figsize, layout="constrained")
-    rates = df["positive_rate"].to_numpy() * 100
+    # Use the counts: the rounded table rate can round a second time (19.9497% to 20.0%).
+    rates = (df["n_positive"] / df["n_total"]).to_numpy() * 100
     bars = ax.barh([_ds_name(d) for d in df["dataset"]], rates, height=.7,
                    color=_TASK_COLORS["pd"], edgecolor="none")
     ax.bar_label(bars, labels=[f"{v:.1f}%" for v in rates], padding=2.5, fontsize=10, color=_INK)
@@ -546,10 +547,9 @@ def plot_lgd_target_hists(
 ) -> Path | None:
     """Grid of realised-LGD histograms, one panel per dataset.
 
-    Bars give the share of loans in each 0.025-wide interval, so panels with
-    very different sizes read on the same scale. The exact masses at zero
-    (full recovery) and one (total loss) -- the reason LGD is hard to model --
-    are stated in each panel. A solid line marks the mean and a dashed line the
+    Bars give the share of loans in each of ``bins`` equal intervals, so panels
+    with very different sizes read on the same scale. Each panel states the
+    number of loans, the mean and the median. A solid line marks the mean and a dashed line the
     median. When the grid has a free cell it holds the key; otherwise the key
     sits above the panels. Datasets that fail to load are skipped.
     """
@@ -613,7 +613,7 @@ def plot_lgd_target_hists(
             ax.set_xlabel("Realized LGD", fontsize=9.5, fontweight="normal")
             ax.xaxis.set_tick_params(labelbottom=True)
     handles = [
-        Patch(color=C_BAR, alpha=.9, label="Loans per 0.025 interval"),
+        Patch(color=C_BAR, alpha=.9, label=f"Loans per {1 / bins:g} interval"),
         Line2D([0], [0], color=C_KDE, lw=1.4, label="Kernel density"),
         Line2D([0], [0], color=C_MEAN, lw=1.6, label="Mean"),
         Line2D([0], [0], color=C_MEDIAN, lw=1.4, ls=(0, (3, 2)), label="Median"),

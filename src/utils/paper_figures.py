@@ -195,7 +195,7 @@ FIGURES = (
     ),
     PaperFigure(
         "S17", ("pd_per_dataset_prediction_density_p2",),
-        "Out-of-fold default probabilities for Hackerearth, HMEQ, Home Credit and LendingClub. "
+        "Out-of-fold default probabilities for HackerEarth, HMEQ, Home Credit and LendingClub. "
         "Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. Dashed "
         "lines mark observed default rates.",
     ),
@@ -300,6 +300,13 @@ FIGURES = (
         "S34", ("pd_fixed_prevalence_datasets",),
         "Five-fold mean AUC on each of six PD datasets. Only the number of defaults varies within each "
         "training and test fold. Vertical scales vary by dataset.",
+    ),
+    PaperFigure(
+        "S35", ("creditarena_leaderboard", "creditarena_head_to_head"),
+        "CreditArena v1. The leaderboard ranks methods by mean $R^2$ across seven LGD portfolios. "
+        "The head-to-head comparison shows the five-fold mean for each method on each portfolio. "
+        "Bars extend toward the method with the higher score and show the size of its advantage.",
+        ("The three highest-ranked methods by mean $R^2$", "Causilo 1.5 and Kumo Tabular by portfolio"),
     ),
 )
 BY_PANEL = {name: figure for figure in FIGURES for name in figure.panels}

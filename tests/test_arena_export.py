@@ -134,10 +134,10 @@ def test_dataset_profiles_only_include_approved_summary_fields():
         by_id = {fields[-9]: fields for fields in records}
         for alias, profile in profiles[task].items():
             record = by_id[profile["paper"]]
-            assert (
-                " ".join(record[1:-9]).split(" - Imperial College London")[0]
-                == catalog[task][alias]
-            )
+            # The catalog is pinned by the published release and keeps its original labels.
+            label = " ".join(record[1:-9]).split(" - Imperial College London")[0]
+            published = catalog[task][alias].removesuffix(" Dataset")
+            assert label.removesuffix(" Dataset").casefold() == published.casefold()
             missing = profile.pop("missing")
             cells = profile["rows"] * (profile["numeric"] + profile["categorical"])
             assert type(missing) is int and 0 <= missing <= cells

@@ -83,7 +83,7 @@ def audit_hmeq(results_root):
                 predictions = result_paths(Path(results_root), "experiment1", "pd", DATASET, method + "__HPO")[1]
                 if not predictions.is_file():
                     continue
-                with np.load(predictions) as arr:
+                with predictions.open("rb") as stream, np.load(stream, allow_pickle=False) as arr:
                     prefix = f"fold_{fold}_"
                     if not np.array_equal(arr[prefix + "y_true"].ravel(), y[te]):
                         raise ValueError(f"HMEQ held-out target mismatch for {method}, fold {fold}")

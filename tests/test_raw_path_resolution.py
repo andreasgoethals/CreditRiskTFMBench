@@ -83,3 +83,22 @@ def test_row_count_uses_the_raw_file_when_there_is_no_processed_cache(monkeypatc
     monkeypatch.setattr(inv, "_processed_row_count", lambda task, dataset: None)
 
     assert inv.row_count("pd", "0042.demo") == 3, "header excluded, 3 data rows"
+
+
+def test_headerless_raw_file_counts_every_row(tmp_path):
+    from src.data.dataset_inventory import _count_rows_csv
+
+    for name, expected in (("0008.german.csv", 3), ("0001.gmsc.csv", 2)):
+        path = tmp_path / name
+        path.write_text("1,2\n3,4\n5,6\n", encoding="utf-8")
+        assert _count_rows_csv(path) == expected
+
+
+def test_inventory_agrees_with_private_headerless_configuration():
+    from src.data.dataset_inventory import _HEADERLESS_RAW
+
+    if not (Path(__file__).resolve().parents[1] / "src/data/dataset_preprocessing.py").exists():
+        pytest.skip("Private preprocessing configuration unavailable")
+    from src.data.dataset_preprocessing import _HEADERLESS_RAW as preprocessing_headerless
+
+    assert preprocessing_headerless == _HEADERLESS_RAW

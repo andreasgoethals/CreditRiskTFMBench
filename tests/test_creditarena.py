@@ -208,6 +208,17 @@ def test_failed_build_preserves_previous_release(tmp_path, result):
     assert not (tmp_path / "experiment1/results/pd/german/catboost/v2").exists()
 
 
+def test_rejected_first_plan_leaves_the_worker_tree_writable(tmp_path):
+    from src.utils.releases import build_release
+
+    (tmp_path / "experiment1").mkdir()
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps(dict(version="v1", folds=5, records=[])))
+    with pytest.raises(ValueError):
+        build_release(tmp_path, plan)
+    assert not (tmp_path / "experiment1/releases").exists()
+
+
 def test_build_never_replaces_a_concurrently_installed_manifest(tmp_path, result, monkeypatch):
     from src.utils import releases
 

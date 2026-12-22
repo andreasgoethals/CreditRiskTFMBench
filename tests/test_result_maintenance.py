@@ -97,3 +97,15 @@ def test_consolidation_retains_existing_points_and_merges_valid_shards(tmp_path)
     assert report == {"cells": 1, "shards_merged": 2, "shards_deleted": 2}
     assert list(cell.iterdir()) == [cell / "model.json"]
     assert set(json.loads((cell / "model.json").read_bytes())["points"]) == set("012")
+
+
+def test_consolidation_never_replaces_a_fuller_point(tmp_path):
+    """Shard names sort as text, so shard_1000 is read before shard_999."""
+    cell = tmp_path / "experiment2/pd/example"
+    cell.mkdir(parents=True)
+    for job, folds in ((999, "123"), (1000, "12345")):
+        point = {"folds": {fold: {"score": int(fold)} for fold in folds}}
+        (cell / f"model__shard_{job}_0.json").write_text(json.dumps({"points": {"row50": point}}))
+    consolidate_shards.consolidate_shards(tmp_path)
+    merged = json.loads((cell / "model.json").read_bytes())
+    assert set(merged["points"]["row50"]["folds"]) == set("12345")

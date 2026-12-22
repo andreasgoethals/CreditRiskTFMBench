@@ -70,7 +70,7 @@ def p_values(values, title, stem, folder, *, one_row=False):
             shown = f"{value:.2g}" if value else "< machine precision"
             ax.text(i+.5, .29, shown, ha="center", va="center", fontsize=12,
                     fontweight="bold", color="#174e66" if significant else "#414b50")
-        ax.set_title(title + " · p-values", fontsize=12, fontweight="bold", loc="left")
+        ax.set_title(title + " · p-values", fontsize=12, fontweight="bold")
         return _save(fig, folder, stem)
     fig, ax = plt.subplots(figsize=(9, max(3.2, .5 * len(values) + 2)), layout="constrained")
     for y, value in enumerate(values):

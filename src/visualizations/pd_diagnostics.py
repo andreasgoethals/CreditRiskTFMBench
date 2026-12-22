@@ -64,7 +64,7 @@ def plot_vehicle(frame, out_dir):
     styles = {
         "TabPFNv2": dict(color="#4D4D4D", marker="o", ls="-", label="TabPFNv2 (synthetic pretraining only)"),
         "TabPFNv2 + extra labels": dict(color="#2e9e44", marker="s", ls="--",
-                                        label=f"TabPFNv2 + {HEAD_START} extra Vehicle Loan rows (known head-start control)"),
+                                        label=f"Known head start (TabPFNv2 with {HEAD_START} extra Vehicle Loan rows)"),
         "Real-TabPFN": dict(color="#0072B2", marker="D", ls="-",
                             label="Real-TabPFN (TabPFNv2 fine-tuned on real tables incl. Vehicle Loan)"),
     }
@@ -85,7 +85,7 @@ def plot_vehicle(frame, out_dir):
         if model != "Real-TabPFN":
             anchor_x = sizes[1] * jitter if len(sizes) > 1 else sizes[0] * jitter
             anchor_y = float(mean_gains.loc[sizes[1], model]) if len(sizes) > 1 else float(mean_gains.loc[sizes[0], model])
-            right.annotate(f"Control: {gain} at {sizes[0]} rows",
+            right.annotate(f"Known head start: {gain} at {sizes[0]} rows",
                            (anchor_x, anchor_y), xytext=(6, 12),
                            textcoords="offset points", ha="left", va="bottom", fontsize=8.0,
                            color=style["color"], fontweight="bold",

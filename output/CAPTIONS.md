@@ -6,7 +6,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **Main paper**  [1](#figure-1) · [2](#figure-2) · [3](#figure-3) · [4](#figure-4) · [5](#figure-5) · [6](#figure-6) · [7](#figure-7) · [8](#figure-8) · [9](#figure-9) · [10](#figure-10) · [11](#figure-11) · [12](#figure-12) · [13](#figure-13)
 
-**Supplement**  [S1](#figure-s1) · [S2](#figure-s2) · [S3](#figure-s3) · [S4](#figure-s4) · [S5](#figure-s5) · [S6](#figure-s6) · [S7](#figure-s7) · [S8](#figure-s8) · [S9](#figure-s9) · [S10](#figure-s10) · [S11](#figure-s11) · [S12](#figure-s12) · [S13](#figure-s13) · [S14](#figure-s14) · [S15](#figure-s15) · [S16](#figure-s16) · [S17](#figure-s17) · [S18](#figure-s18) · [S19](#figure-s19) · [S20](#figure-s20) · [S21](#figure-s21) · [S22](#figure-s22) · [S23](#figure-s23) · [S24](#figure-s24) · [S25](#figure-s25) · [S26](#figure-s26) · [S27](#figure-s27) · [S28](#figure-s28) · [S29](#figure-s29) · [S30](#figure-s30) · [S31](#figure-s31) · [S32](#figure-s32) · [S33](#figure-s33) · [S34](#figure-s34)
+**Supplement**  [S1](#figure-s1) · [S2](#figure-s2) · [S3](#figure-s3) · [S4](#figure-s4) · [S5](#figure-s5) · [S6](#figure-s6) · [S7](#figure-s7) · [S8](#figure-s8) · [S9](#figure-s9) · [S10](#figure-s10) · [S11](#figure-s11) · [S12](#figure-s12) · [S13](#figure-s13) · [S14](#figure-s14) · [S15](#figure-s15) · [S16](#figure-s16) · [S17](#figure-s17) · [S18](#figure-s18) · [S19](#figure-s19) · [S20](#figure-s20) · [S21](#figure-s21) · [S22](#figure-s22) · [S23](#figure-s23) · [S24](#figure-s24) · [S25](#figure-s25) · [S26](#figure-s26) · [S27](#figure-s27) · [S28](#figure-s28) · [S29](#figure-s29) · [S30](#figure-s30) · [S31](#figure-s31) · [S32](#figure-s32) · [S33](#figure-s33) · [S34](#figure-s34) · [S35](#figure-s35)
 
 **General notebooks**  [Data_Exploration](#generaldata_exploration) · [Experiment1.1-PD](#generalexperiment11-pd) · [Experiment1.2-PD-Stat](#generalexperiment12-pd-stat) · [Experiment1.3-PD-FamilyStat](#generalexperiment13-pd-familystat) · [Experiment1.4-LGD](#generalexperiment14-lgd) · [Experiment1.5-LGD-Stat](#generalexperiment15-lgd-stat) · [Experiment1.6-LGD-FamilyStat](#generalexperiment16-lgd-familystat) · [Experiment2.1-PD](#generalexperiment21-pd) · [Experiment2.2-LGD](#generalexperiment22-lgd) · [Experiment3](#generalexperiment3) · [Results_Checking](#generalresults_checking)
 
@@ -204,49 +204,49 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`pd_winloss.pdf`**
 ```latex
-\caption{Percentage of matched probability of default (PD) datasets on which the row method achieves a strictly higher five-fold mean \(\mathrm{AUC}\) than the column method. Each dataset has equal weight. Ties count in the denominator and give neither method a win. Cells show whole percentages on a red (0) to green (100) scale. The diagonal is blank. Red method labels identify tabular foundation models (TFMs).}
+\caption{Percentage of matched probability of default (PD) datasets on which the row method achieves a strictly higher five-fold mean \(\mathrm{AUC}\) than the column method. Each dataset has equal weight. Ties count in the denominator and give neither method a win. Cells show whole percentages on a red (0) to green (100) scale. The diagonal is blank. Red method labels identify tabular foundation models (TFMs). The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-2-pd-stat-pd-winloss}
 ```
 
 **`pd_stat_omnibus.pdf`**
 ```latex
-\caption{PD (AUC). Blue tiles indicate $p \leq 0.05$. The primary test uses the Iman--Davenport $F$ approximation to Friedman's statistic. The other tiles show the chi-square approximation and two sensitivity tests.}
+\caption{PD (AUC). Blue tiles indicate $p \leq 0.05$. The primary test uses the Iman--Davenport $F$ approximation to Friedman's statistic. The other tiles show the chi-square approximation and two sensitivity tests. The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-2-pd-stat-pd-stat-omnibus}
 ```
 
 **`pd_cd_auc.pdf`**
 ```latex
-\caption{Mean method ranks by \(\mathrm{AUC}\) across probability of default (PD) datasets. Rank 1 is best; mean ranks are printed beside the names. Horizontal bars join methods whose mean ranks differ by no more than the Nemenyi critical difference (CD, ruler) at the 5\% level. Red method labels identify tabular foundation models (TFMs).}
+\caption{Mean method ranks by \(\mathrm{AUC}\) across probability of default (PD) datasets. Rank 1 is best; mean ranks are printed beside the names. Horizontal bars join methods whose mean ranks differ by no more than the Nemenyi critical difference (CD, ruler) at the 5\% level. Red method labels identify tabular foundation models (TFMs). The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-2-pd-stat-pd-cd-auc}
 ```
 
 **`pd_stat_holm.pdf`**
 ```latex
-\caption{PD (AUC). Number of paired tests reaching the 5\% threshold. Holm correction is applied separately across all pairs for the signed-rank test and the paired $t$-test.}
+\caption{PD (AUC). Number of paired tests reaching the 5\% threshold. Holm correction is applied separately across all pairs for the signed-rank test and the paired $t$-test. The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-2-pd-stat-pd-stat-holm}
 ```
 
 **`pd_significance.pdf`**
 ```latex
-\caption{Pairwise comparison of method ranks by \(\mathrm{AUC}\) across probability of default (PD) datasets. Each cell gives the two-sided Shaffer-adjusted \(p\)-value for a difference in mean rank between the row and column methods. Bold values meet the 0.05 threshold before rounding. Green denotes small values, yellow marks 0.05 and red denotes large values. Values below 0.001 are shown as inequalities. The diagonal is blank. Red method labels identify tabular foundation models (TFMs).}
+\caption{Pairwise comparison of method ranks by \(\mathrm{AUC}\) across probability of default (PD) datasets. Each cell gives the two-sided Shaffer-adjusted \(p\)-value for a difference in mean rank between the row and column methods. Bold values meet the 0.05 threshold before rounding. Green denotes small values, yellow marks 0.05 and red denotes large values. Values below 0.001 are shown as inequalities. The diagonal is blank. Red method labels identify tabular foundation models (TFMs). The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-2-pd-stat-pd-significance}
 ```
 
 **`pd_stat_probability.pdf`**
 ```latex
-\caption{PD (AUC). Bayesian signed-rank comparisons using one difference per dataset. Corners represent a win for either method or a practical tie (within $\pm 0.01$). Percentages give the fraction of 50,000 posterior draws in which each outcome has the largest share. Blue points show 4,000 draws. Thicker edge segments indicate more mass on that edge.}
+\caption{PD (AUC). Bayesian signed-rank comparisons using one difference per dataset. Corners represent a win for either method or a practical tie (within $\pm 0.01$). Percentages give the fraction of 50,000 posterior draws in which each outcome has the largest share. Blue points show 4,000 draws. Thicker edge segments indicate more mass on that edge. The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-2-pd-stat-pd-stat-probability}
 ```
 
 **`pd_pama.pdf`**
 ```latex
-\caption{Share of fold wins by \(\mathrm{AUC}\) for probability of default (PD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Labels show the share and credited wins in parentheses. The box sums the credits of all TFMs in the comparison. Red method labels identify tabular foundation models (TFMs).}
+\caption{Share of fold wins by \(\mathrm{AUC}\) for probability of default (PD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Labels show the share and credited wins in parentheses. The box sums the credits of all TFMs in the comparison. Red method labels identify tabular foundation models (TFMs). The denominator is the number of matched folds across all datasets.}
 \label{fig:general-experiment1-2-pd-stat-pd-pama}
 ```
 
 **`pd_pama_min2wins.pdf`**
 ```latex
-\caption{Share of first places by \(\mathrm{AUC}\) for probability of default (PD) (PAMA). Tied leaders split one fold win equally. Counts in parentheses are credited wins. Only methods with at least two are shown. The TFM total includes all TFMs. Red method labels identify tabular foundation models (TFMs).}
+\caption{Share of first places by \(\mathrm{AUC}\) for probability of default (PD) (PAMA). Tied leaders split one fold win equally. Counts in parentheses are credited wins. Only methods with at least two are shown. The TFM total includes all TFMs. Red method labels identify tabular foundation models (TFMs). The denominator is the number of matched folds across all datasets.}
 \label{fig:general-experiment1-2-pd-stat-pd-pama-min2wins}
 ```
 
@@ -432,49 +432,49 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`lgd_winloss.pdf`**
 ```latex
-\caption{Percentage of matched loss given default (LGD) datasets on which the row method achieves a strictly higher five-fold mean \(R^2\) than the column method. Each dataset has equal weight. Ties count in the denominator and give neither method a win. Cells show whole percentages on a red (0) to green (100) scale. The diagonal is blank. Red method labels identify tabular foundation models (TFMs).}
+\caption{Percentage of matched loss given default (LGD) datasets on which the row method achieves a strictly higher five-fold mean \(R^2\) than the column method. Each dataset has equal weight. Ties count in the denominator and give neither method a win. Cells show whole percentages on a red (0) to green (100) scale. The diagonal is blank. Red method labels identify tabular foundation models (TFMs). The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-winloss}
 ```
 
 **`lgd_stat_omnibus.pdf`**
 ```latex
-\caption{LGD ($R^2$). Blue tiles indicate $p \leq 0.05$. The primary test uses the Iman--Davenport $F$ approximation to Friedman's statistic. The other tiles show the chi-square approximation and two sensitivity tests.}
+\caption{LGD ($R^2$). Blue tiles indicate $p \leq 0.05$. The primary test uses the Iman--Davenport $F$ approximation to Friedman's statistic. The other tiles show the chi-square approximation and two sensitivity tests. The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-stat-omnibus}
 ```
 
 **`lgd_cd_r2.pdf`**
 ```latex
-\caption{Mean method ranks by \(R^2\) across loss given default (LGD) datasets. Rank 1 is best; mean ranks are printed beside the names. Horizontal bars join methods whose mean ranks differ by no more than the Nemenyi critical difference (CD, ruler) at the 5\% level. Red method labels identify tabular foundation models (TFMs).}
+\caption{Mean method ranks by \(R^2\) across loss given default (LGD) datasets. Rank 1 is best; mean ranks are printed beside the names. Horizontal bars join methods whose mean ranks differ by no more than the Nemenyi critical difference (CD, ruler) at the 5\% level. Red method labels identify tabular foundation models (TFMs). The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-cd-r2}
 ```
 
 **`lgd_stat_holm.pdf`**
 ```latex
-\caption{LGD ($R^2$). Number of paired tests reaching the 5\% threshold. Holm correction is applied separately across all pairs for the signed-rank test and the paired $t$-test.}
+\caption{LGD ($R^2$). Number of paired tests reaching the 5\% threshold. Holm correction is applied separately across all pairs for the signed-rank test and the paired $t$-test. The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-stat-holm}
 ```
 
 **`lgd_significance.pdf`**
 ```latex
-\caption{Pairwise comparison of method ranks by \(R^2\) across loss given default (LGD) datasets. Each cell gives the two-sided Shaffer-adjusted \(p\)-value for a difference in mean rank between the row and column methods. Bold values meet the 0.05 threshold before rounding. Green denotes small values, yellow marks 0.05 and red denotes large values. Values below 0.001 are shown as inequalities. The diagonal is blank. Red method labels identify tabular foundation models (TFMs).}
+\caption{Pairwise comparison of method ranks by \(R^2\) across loss given default (LGD) datasets. Each cell gives the two-sided Shaffer-adjusted \(p\)-value for a difference in mean rank between the row and column methods. Bold values meet the 0.05 threshold before rounding. Green denotes small values, yellow marks 0.05 and red denotes large values. Values below 0.001 are shown as inequalities. The diagonal is blank. Red method labels identify tabular foundation models (TFMs). The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-significance}
 ```
 
 **`lgd_stat_probability.pdf`**
 ```latex
-\caption{LGD ($R^2$). Bayesian signed-rank comparisons using one difference per dataset. Corners represent a win for either method or a practical tie (within $\pm 0.01$). Percentages give the fraction of 50,000 posterior draws in which each outcome has the largest share. Blue points show 4,000 draws. Thicker edge segments indicate more mass on that edge.}
+\caption{LGD ($R^2$). Bayesian signed-rank comparisons using one difference per dataset. Corners represent a win for either method or a practical tie (within $\pm 0.01$). Percentages give the fraction of 50,000 posterior draws in which each outcome has the largest share. Blue points show 4,000 draws. Thicker edge segments indicate more mass on that edge. The comparison includes learners with scores on all datasets.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-stat-probability}
 ```
 
 **`lgd_pama.pdf`**
 ```latex
-\caption{Share of fold wins by \(R^2\) for loss given default (LGD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Labels show the share and credited wins in parentheses. The box sums the credits of all TFMs in the comparison. Red method labels identify tabular foundation models (TFMs).}
+\caption{Share of fold wins by \(R^2\) for loss given default (LGD) (fold-level PAMA). Each fold contributes one win, divided equally among tied leaders. Labels show the share and credited wins in parentheses. The box sums the credits of all TFMs in the comparison. Red method labels identify tabular foundation models (TFMs). The denominator is the number of matched folds across all datasets.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-pama}
 ```
 
 **`lgd_pama_min2wins.pdf`**
 ```latex
-\caption{Share of first places by \(R^2\) for loss given default (LGD) (PAMA). Tied leaders split one fold win equally. Counts in parentheses are credited wins. Only methods with at least two are shown. The TFM total includes all TFMs. Red method labels identify tabular foundation models (TFMs).}
+\caption{Share of first places by \(R^2\) for loss given default (LGD) (PAMA). Tied leaders split one fold win equally. Counts in parentheses are credited wins. Only methods with at least two are shown. The TFM total includes all TFMs. Red method labels identify tabular foundation models (TFMs). The denominator is the number of matched folds across all datasets.}
 \label{fig:general-experiment1-5-lgd-stat-lgd-pama-min2wins}
 ```
 
@@ -926,7 +926,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_per_dataset_prediction_density_p2.pdf`
 
 ```latex
-\caption{Out-of-fold default probabilities for Hackerearth, HMEQ, Home Credit and LendingClub. Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. Dashed lines mark observed default rates.}
+\caption{Out-of-fold default probabilities for HackerEarth, HMEQ, Home Credit and LendingClub. Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. Dashed lines mark observed default rates.}
 \label{fig:paper-s17}
 ```
 
@@ -1116,4 +1116,16 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 ```latex
 \caption{Five-fold mean AUC on each of six PD datasets. Only the number of defaults varies within each training and test fold. Vertical scales vary by dataset.}
 \label{fig:paper-s34}
+```
+
+### Paper · Supplement_CreditArena
+
+#### Figure S35
+
+- `creditarena_leaderboard.pdf` — The three highest-ranked methods by mean $R^2$
+- `creditarena_head_to_head.pdf` — Causilo 1.5 and Kumo Tabular by portfolio
+
+```latex
+\caption{CreditArena v1. The leaderboard ranks methods by mean $R^2$ across seven LGD portfolios. The head-to-head comparison shows the five-fold mean for each method on each portfolio. Bars extend toward the method with the higher score and show the size of its advantage.}
+\label{fig:paper-s35}
 ```

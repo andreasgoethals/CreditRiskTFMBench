@@ -211,7 +211,9 @@ def curve_observations(protocol, task, *, root=None, methods=None, use_cache=Tru
 
     cache_path = _cache_file(folder, protocol, task) if use_cache and listed else None
     cache = _load_cache(cache_path) if cache_path else {}
-    missing = [(path, key) for path, key in listed if key is None or key not in cache]
+    # A failed read can be temporary (a file lock, for example), so it is retried
+    # on the next call and never saved.
+    missing = [(path, key) for path, key in listed if key is None or cache.get(key) is None]
 
     def _parse(item):
         path, _ = item
@@ -229,7 +231,7 @@ def curve_observations(protocol, task, *, root=None, methods=None, use_cache=Tru
             else:
                 cache[("__unstattable__", path.as_posix())] = row
         if cache_path:
-            _save_cache(cache_path, cache)
+            _save_cache(cache_path, {key: row for key, row in cache.items() if row is not None})
 
     rows, unreadable = stored, []
     for path, key in zip(paths, keys, strict=False):

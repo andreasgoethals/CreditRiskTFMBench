@@ -193,6 +193,8 @@ def test_generate_removes_stale_per_directory_files(tmp_path):
 
 def test_saved_project_figure_refreshes_consolidated_captions(tmp_path, monkeypatch):
     monkeypatch.setattr(gc, "PROJECT_ROOT", tmp_path)
+    monkeypatch.delenv("TABPFN_OUTPUT_ROOT", raising=False)
+    monkeypatch.delenv("CREDITRISKTFMBENCH_AUTO_CAPTIONS", raising=False)
     figure = tmp_path / "output" / "experiment1" / "figures" / "Experiment1.1-PD" / "pd_heatmap_auc.pdf"
     figure.parent.mkdir(parents=True)
     figure.write_bytes(b"%PDF-1.4")
@@ -206,6 +208,7 @@ def test_saved_project_figure_refreshes_consolidated_captions(tmp_path, monkeypa
 
 def test_saved_figure_refresh_respects_disable_env(tmp_path, monkeypatch):
     monkeypatch.setattr(gc, "PROJECT_ROOT", tmp_path)
+    monkeypatch.delenv("TABPFN_OUTPUT_ROOT", raising=False)
     monkeypatch.setenv("CREDITRISKTFMBENCH_AUTO_CAPTIONS", "0")
     figure = tmp_path / "output" / "experiment1" / "figures" / "Experiment1.1-PD" / "pd_heatmap_auc.pdf"
     figure.parent.mkdir(parents=True)
@@ -240,11 +243,11 @@ def test_custom_output_root_preserves_notebook_layout(tmp_path):
     figure.parent.mkdir(parents=True)
     figure.write_bytes(b"%PDF-1.4")
 
-    assert generate_captions(root) == [root / "figures/CAPTIONS.md"]
-    text = (root / "figures/CAPTIONS.md").read_text(encoding="utf-8")
+    assert generate_captions(root) == [root / "CAPTIONS.md"]
+    text = (root / "CAPTIONS.md").read_text(encoding="utf-8")
     assert "## general/Experiment1.1-PD" in text
     assert "pd_heatmap_auc.pdf" in text
-    assert not (root / "CAPTIONS.md").exists()
+    assert not (root / "figures/CAPTIONS.md").exists()
 
 
 def test_index_omits_retired_preflight_plots_and_separate_diagnostics(tmp_path):
@@ -256,7 +259,7 @@ def test_index_omits_retired_preflight_plots_and_separate_diagnostics(tmp_path):
         path.write_bytes(b"%PDF-1.4")
 
     generate_captions(root)
-    text = (figures / "CAPTIONS.md").read_text(encoding="utf-8")
+    text = (root / "CAPTIONS.md").read_text(encoding="utf-8")
     assert text.count("pd_heatmap_auc.pdf") == 1
     assert "Experiment0" not in text
     assert "## Paper figures" not in text
