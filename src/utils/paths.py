@@ -281,8 +281,11 @@ def results_root() -> Path:
 
 def writable_results(path: Path) -> Path:
     """Historical result files are inputs to analysis only."""
+    dest = path.resolve()
     for root in (PROJECT_ROOT, staging_root()):
-        if root and path.resolve().is_relative_to((root / "archive").resolve()):
+        if root and dest.is_relative_to((root / "analysis").resolve()):
+            raise ValueError(f"Cannot write into a historical analysis snapshot: {path}")
+        if root and dest.is_relative_to((root / "archive").resolve()):
             raise ValueError(f"Cannot write into archived research outputs: {path}")
     return path
 
@@ -298,6 +301,13 @@ def analysis_results_root() -> Path:
     selected = os.environ.get("TABPFN_ANALYSIS_ROOT") or os.environ.get("TABPFN_RESULTS_ROOT")
     if selected:
         path = Path(selected)
+        # Check the selection before following the historical junction to its dated target.
+        selected_path = Path(os.path.abspath(path))
+        if any(
+            root and selected_path.is_relative_to(root / "analysis/current")
+            for root in (PROJECT_ROOT, staging_root())
+        ):
+            raise ValueError("Select a dated analysis snapshot or the paper output explicitly.")
         if not path.is_dir():
             raise FileNotFoundError(path)
         return path
@@ -309,7 +319,8 @@ def analysis_results_root() -> Path:
 
 def figure_root(project_root: Path | None = None) -> Path:
     """Generated figures, tables and reports live in the workstation output tree."""
-    return Path(os.environ.get("TABPFN_OUTPUT_ROOT") or (project_root or PROJECT_ROOT) / "output")
+    dest = os.environ.get("TABPFN_OUTPUT_ROOT")
+    return writable_results(Path(dest)) if dest else (project_root or PROJECT_ROOT) / "output"
 
 
 def archive_summary_dir(results: Path) -> Path | None:

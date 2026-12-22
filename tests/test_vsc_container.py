@@ -37,6 +37,9 @@ def deployment(monkeypatch, tmp_path):
     image = project / "runtimes" / "paper.sif"
     image.write_text("fake image", encoding="utf-8")
     monkeypatch.setattr(sg, "_REPO_ROOT", _bash_path(repo))
+    # Bash needs /c/... inside the job, but Python creates log directories
+    # before submission. A native Windows mkdir would interpret /c as C:\c.
+    monkeypatch.setattr(sg, "_log_dir", lambda exp: str(repo / "output" / exp.lower() / "logs"))
     for key, value in {
         "TABPFN_VSC_PROFILE": "container",
         "TABPFN_PROJECT_ROOT": _bash_path(project.parent),
@@ -91,6 +94,7 @@ def test_container_changes_runtime_not_point_plans(deployment, monkeypatch, tmp_
     jobs = sg.generate_scripts_for_experiment(
         experiment=experiment, work_items=_items(), out_dir=tmp_path / "new")
     container_script = jobs[0].path.read_text()
+    assert (deployment[0] / "output" / experiment.lower() / "logs").is_dir()
     container_plan = json.loads(next((tmp_path / "new").glob("*_plan.json")).read_text())
     monkeypatch.delenv("TABPFN_VSC_PROFILE")
     monkeypatch.delenv("TABPFN_PROJECT_ROOT")
