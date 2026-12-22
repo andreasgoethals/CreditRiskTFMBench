@@ -54,6 +54,7 @@ def _index(manifest: Path, data: dict):
         raise ValueError(f"Invalid release: {manifest}")
     root = manifest.parent.parent / "results"
     index, seen = {}, set()
+    aliases, identities = {}, {}
     for row in data["records"]:
         key = row["task"], row["dataset"], row["method"]
         relative = PurePosixPath(row["path"])
@@ -66,6 +67,15 @@ def _index(manifest: Path, data: dict):
                 or key in index or relative in seen):
             raise ValueError(f"Invalid or duplicate release entry: {key}, {relative}")
         seen.add(relative)
+        # Public slugs can differ from private IDs. Each mapping must be
+        # reversible across the panel, including inherited result pairs.
+        for scope, name, alias in (
+            (key[0], key[1], relative.parts[1]),
+            ("method", key[2], relative.parts[2]),
+        ):
+            if (aliases.setdefault((scope, name), alias) != alias
+                    or identities.setdefault((scope, alias), name) != name):
+                raise ValueError(f"Inconsistent public alias in {manifest}: {relative}")
         folder = root / relative
         index[key] = Result(folder / "metrics.json", folder / "predictions.npz",
                             row["metrics_sha256"], row["predictions_sha256"],

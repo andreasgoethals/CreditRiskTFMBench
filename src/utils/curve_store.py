@@ -79,11 +79,15 @@ def _validate(metadata, raw, expected=None):
     point = json.loads(metadata)
     array = np.load(io.BytesIO(raw), allow_pickle=False)
     if (
-        not point["identity"]
+        not isinstance(point, dict)
+        or not point.get("identity")
         or (expected is not None and point["identity"] != expected)
+        or not isinstance(point.get("metrics"), dict)
         or not point["metrics"]
-        or not all(np.isfinite(v) for v in point["metrics"].values())
-        or array.shape != (point["test_rows"],)
+        or not all(type(v) in (int, float) and np.isfinite(v) for v in point["metrics"].values())
+        or not isinstance(array, np.ndarray)
+        or array.dtype.kind not in "biuf"
+        or array.shape != (point.get("test_rows"),)
         or not np.isfinite(array).all()
     ):
         raise ValueError("Curve fit has different inputs or incomplete predictions.")
@@ -107,7 +111,12 @@ def insert_fit(db, name, metadata, raw):
 
 
 def _decode(metadata, digest, data, expected=None):
-    raw = zlib.decompress(data)
+    if data is None:
+        raise ValueError("Missing curve predictions.")
+    try:
+        raw = zlib.decompress(data)
+    except (zlib.error, TypeError) as exc:
+        raise ValueError("Corrupt curve predictions.") from exc
     if _digest(metadata, raw) != digest:
         raise ValueError("Corrupt curve fit.")
     return _validate(metadata, raw, expected)
@@ -137,6 +146,7 @@ def save_fit(path, name, record, predictions):
     raw = io.BytesIO()
     np.save(raw, predictions, allow_pickle=False)
     metadata = json.dumps(record, sort_keys=True, allow_nan=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with database(path, write=True) as db:
         if not _existing(db, name, record["identity"]):
             insert_fit(db, name, metadata, raw.getvalue())

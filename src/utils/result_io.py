@@ -203,7 +203,9 @@ def scan_results(base: Path) -> Iterator[tuple[str, str, str, str, dict[str, Any
     sealed = published(base)
     if sealed:
         for (task, dataset, method), pair in release(base).items():
-            yield "experiment1", task, dataset, method + "__HPO", json.loads(pair.metrics.read_bytes())
+            payload = json.loads(pair.metrics.read_bytes())
+            payload["folds"] = {k: _canonical_fold(v) for k, v in payload["folds"].items()}
+            yield "experiment1", task, dataset, payload.get("method", method), payload
     for json_path in base.rglob("*.json"):
         # Path: results/<experiment>/<task>/<dataset>/<method>.json
         parts = json_path.relative_to(base).parts
@@ -303,10 +305,8 @@ def has_complete_result(
     already have complete results -- so re-running an experiment over a
     partial sweep is safe.
     """
-    json_path, npz_path = result_paths(base, experiment, task, dataset, method)
-    if not json_path.exists():
-        return False
     try:
+        json_path, npz_path = result_paths(base, experiment, task, dataset, method)
         payload = json.loads(json_path.read_text())
     except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
         return False
@@ -327,7 +327,8 @@ def has_complete_result(
             names = set(predictions.namelist())
     except (FileNotFoundError, BadZipFile):
         return False
-    return all(f"fold_{i}_{key}.npy" in names for i in folds for key in ("y_true", "y_pred"))
+    fields = ("y_true", "y_pred", "y_prob") if task.lower() == "pd" else ("y_true", "y_pred")
+    return all(f"fold_{i}_{key}.npy" in names for i in folds for key in fields)
 
 
 # ============================================================================
@@ -407,13 +408,14 @@ def save_packed_point(
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = out_dir / f"{_packed_stem(method_base, shard)}.json"
 
-    payload: dict[str, Any] | None = None
     if json_path.exists():
         try:
-            payload = json.loads(json_path.read_text())
-        except json.JSONDecodeError:
-            payload = None  # truncated by an earlier kill -> start fresh
-    if not isinstance(payload, dict) or "points" not in payload:
+            payload = json.loads(json_path.read_bytes())
+        except ValueError as exc:
+            raise ValueError(f"Cannot resume damaged packed results: {json_path}") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get("points"), dict):
+            raise ValueError(f"Expected packed results: {json_path}")
+    else:
         payload = {
             "experiment": experiment.lower(), "task": task.lower(),
             "dataset": dataset, "method": method_base, "packed": True, "points": {},

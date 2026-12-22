@@ -109,6 +109,9 @@ dependencies = [
 
 [project.optional-dependencies]
 
+# Reproduce the workstation analyses, including the optional screenshot notebook.
+dev = ["creditrisktfmbench[local]", "playwright==1.66.1", "scikit-learn==1.4.2"]
+
 # Workstation dependencies. The selected PyTorch distribution determines CUDA support.
 local = [
     "torch>=2.8.0",
@@ -150,11 +153,11 @@ dnnr = ["annoy>=1.17,<2"]
 
 # TabFM requires Python 3.11+ and separate checkpoint access.
 tabfm = [
-    "tabfm[pytorch]>=1.0.0,<2",
+    "tabfm[pytorch]>=1.0.0,<2; python_version >= '3.11'",
     # tabfm 1.0.0 imports sklearn's `validate_data` (added in scikit-learn 1.6)
     # but forgets to declare the floor in its metadata -- pin it here so the
     # extra installs a working combination (core deps only require >=1.4.2).
-    "scikit-learn>=1.6",
+    "scikit-learn>=1.6; python_version >= '3.11'",
 ]
 
 [project.urls]
@@ -195,7 +198,60 @@ packages = ["src"]
 [tool.hatch.metadata]
 allow-direct-references = true
 
-# Linters / formatters
+# Reproduce the analysis workstation without changing the historical SIF images.
+[tool.uv]
+conflicts = [[{ extra = "dev" }, { extra = "tabfm" }]]
+constraint-dependencies = [
+    "numpy==1.26.4",
+    "pandas==2.2.2",
+    "scipy==1.13.0",
+    "pyarrow==21.0.0",
+    "delu==0.0.23",
+    "einops==0.8.0",
+    "qhoptim==1.1.0",
+    "category_encoders==2.6.3",
+    "tqdm==4.66.4",
+    "requests==2.34.2",
+    "optuna==3.6.1",
+    "dill==0.3.9",
+    "msgpack==1.1.2",
+    "msgpack-numpy==0.4.8",
+    "torchmetrics==1.9.0",
+    "pytorch-lightning==2.5.6",
+    "einx==0.4.3",
+    "safetensors==0.7.0",
+    "xgboost==2.1.4",
+    "lightgbm==4.6.0",
+    "catboost==1.2.10",
+    "tabpfn==8.0.5",
+    "tabicl==2.1.1",
+    "tabdpt==1.1.14",
+    "omegaconf==2.3.0",
+    "huggingface-hub==0.36.2",
+    "joblib==1.5.3",
+    "threadpoolctl==3.6.0",
+    "filelock==3.29.1",
+    "packaging==24.2",
+    "PyYAML==6.0.3",
+    "typing_extensions==4.15.0",
+    "typer==0.26.8",
+    "rich==14.3.4",
+    "hmeasure==0.1.6",
+    "imbalanced-learn==0.14.1",
+    "statsmodels==0.14.6",
+    "matplotlib==3.10.9",
+    "seaborn==0.13.2",
+    "plotly==5.24.1",
+    "polars==1.41.2",
+    "ipython==9.14.0; python_version >= '3.11'",
+    "ipykernel==6.31.0",
+    "nbconvert==7.17.1",
+    "torch==2.8.0",
+    "torchvision==0.23.0",
+    "faiss-cpu==1.12.0",
+    "pytest==8.4.2",
+    "ruff==0.15.15",
+]
 
 [tool.black]
 line-length = 100

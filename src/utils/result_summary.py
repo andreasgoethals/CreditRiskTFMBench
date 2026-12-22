@@ -178,7 +178,7 @@ def _rows_from_point(method_stem: str, point: dict[str, Any], task: str, dataset
         yield row
 
 
-def _rows_from_method_file(path: Path) -> Iterable[dict[str, Any]]:
+def _rows_from_method_file(path: Path, *, packed=None) -> Iterable[dict[str, Any]]:
     """Yield one row per fold inside ``<method>.json``.
 
     Handles both layouts: a plain single result (top-level ``folds``) and a
@@ -198,7 +198,15 @@ def _rows_from_method_file(path: Path) -> Iterable[dict[str, Any]]:
         task, dataset, method_stem = payload["task"], payload["dataset"], payload["method"]
     if isinstance(payload, dict) and "points" in payload:
         for point_name, entry in (payload.get("points") or {}).items():
-            yield from _rows_from_point(point_name, entry, task, dataset)
+            if packed is None:
+                yield from _rows_from_point(point_name, entry, task, dataset)
+            else:
+                from src.utils.consolidate_shards import _compatible_point
+
+                key = task, dataset, point_name
+                if key in packed:
+                    entry = _compatible_point(point_name, packed[key], entry)
+                packed[key] = entry
     else:
         yield from _rows_from_point(method_stem, payload, task, dataset)
 
@@ -221,23 +229,26 @@ def collect_fold_results(base: Path, experiment: str):
                                  sweep_value=entry.setting, result_source="new", **{metric: entry.score}))
     else:
         origin = PAPER_RELEASE if published(base, experiment) else None
+        packed = {}
         for path in _iter_method_files(base, experiment):
-            for row in _rows_from_method_file(path):
+            for row in _rows_from_method_file(path, packed=packed):
                 row["result_source"] = origin
                 rows.append(row)
-    # A sweep point normally lives in exactly one packed shard, but replicated
-    # runs (TABPFN_REPLICATE_PARTITIONS) or overlapping resubmissions can write
-    # it to more than one shard file. Dedupe on (task, dataset, method_full,
-    # fold), keeping the first occurrence so a duplicate doesn't inflate fold
-    # counts or skew the per-method aggregates.
+        for (task, dataset, name), entry in packed.items():
+            for row in _rows_from_point(name, entry, task, dataset):
+                row["result_source"] = origin
+                rows.append(row)
+    # A remaining duplicate cannot be resolved by filename order.
     if rows:
-        seen: set = set()
+        seen: dict = {}
         deduped: list[dict[str, Any]] = []
         for r in rows:
             key = (r.get("task"), r.get("dataset"), r.get("method_full"), r.get("fold_id"))
             if key in seen:
+                if seen[key] != r:
+                    raise ValueError(f"Conflicting fold results: {key}")
                 continue
-            seen.add(key)
+            seen[key] = r
             deduped.append(r)
         rows = deduped
     if not rows:
@@ -361,6 +372,8 @@ def summarize_to_csv(
     # Finish verification, aggregation and both CSV writes before replacing
     # either report. A failed rebuild must leave the previous tables intact.
     df = collect_fold_results(base, experiment)
+    if not len(df) and (per_fold_path.exists() or per_method_path.exists()):
+        raise ValueError("No complete folds found. Preserving existing summary tables.")
     with TemporaryDirectory(dir=out_dir, prefix=".summary-") as work:
         folds = Path(work) / per_fold_path.name
         methods = Path(work) / per_method_path.name

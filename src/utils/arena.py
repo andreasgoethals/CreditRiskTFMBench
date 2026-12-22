@@ -296,14 +296,16 @@ def space_history(api, space, version):
     space["release.json"] = encode({**current, "versions": versions})
 
 
+def _same_contents(remote, content):
+    if remote.lfs:
+        return hashlib.sha256(content).hexdigest() == remote.lfs.sha256
+    return git_id(content) == remote.blob_id
+
+
 def matches(info, files):
     remote = {f.rfilename: f for f in info.siblings if f.rfilename != ".gitattributes"}
     return set(files) == set(remote) and all(
-        (
-            hashlib.sha256(content).hexdigest() == remote[name].lfs.sha256
-            if remote[name].lfs
-            else git_id(content) == remote[name].blob_id
-        )
+        _same_contents(remote[name], content)
         for name, content in files.items()
     )
 
@@ -323,7 +325,7 @@ def publish(api, kind, files, version):
         # The card on main can evolve without moving a historical results tag.
         pinned = {f.rfilename: f for f in info.siblings}
         if set(pinned) - {".gitattributes"} != set(files) or any(
-            pinned[k].blob_id != git_id(b) for k, b in files.items() if k != "README.md"
+            not _same_contents(pinned[k], b) for k, b in files.items() if k != "README.md"
         ):
             raise ValueError(f"{version} already exists with different contents")
         return info.sha
@@ -331,7 +333,7 @@ def publish(api, kind, files, version):
         extra = {f.rfilename for f in info.siblings} - set(files) - {".gitattributes"}
         if extra:
             raise ValueError(f"Unexpected files on the Hub: {sorted(extra)}")
-        previous = {f.rfilename: f.blob_id for f in info.siblings}
+        previous = {f.rfilename: f for f in info.siblings}
         commit = api.create_commit(
             repo_id=HUB,
             repo_type=kind,
@@ -339,7 +341,7 @@ def publish(api, kind, files, version):
             operations=[
                 CommitOperationAdd(path_in_repo=name, path_or_fileobj=data)
                 for name, data in files.items()
-                if previous.get(name) != git_id(data)
+                if name not in previous or not _same_contents(previous[name], data)
             ],
             commit_message=f"Publish CreditArena {version} {kind}",
         )

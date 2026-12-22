@@ -10,6 +10,7 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
 import numpy as np
@@ -18,8 +19,8 @@ import pandas as pd
 from src.utils.curve_store import DATABASE, metadata_rows
 from src.utils.file_hash import file_hash
 from src.utils.paths import (
-    PROJECT_ROOT,
     analysis_results_root,
+    cache_root,
     experiment_results_dir,
 )
 
@@ -112,13 +113,13 @@ def _validate_row(path, point, protocol, task, axis, metric):
 
 _POINT_ERRORS = (OSError, EOFError, BadZipFile, ValueError, TypeError, KeyError, AttributeError)
 _CACHE_VERSION = 1
-_READ_THREADS = min(16, (os.cpu_count() or 4) * 2)
+_READ_THREADS = min(16, max(1, int(os.environ.get("CREDITRISK_READ_THREADS", "16"))), (os.cpu_count() or 4) * 2)
 
 
 def _cache_file(folder, protocol, task):
     """Per-source cache of parsed receipts, outside the result tree (``/.cache`` is untracked)."""
     tag = hashlib.sha256(str(Path(folder).resolve()).encode("utf-8")).hexdigest()[:16]
-    return PROJECT_ROOT / ".cache" / "curve_points" / f"{protocol}-{task}-{tag}.pkl"
+    return cache_root() / "curve_points" / f"{protocol}-{task}-{tag}.pkl"
 
 
 def _load_cache(path):
@@ -133,10 +134,11 @@ def _load_cache(path):
 def _save_cache(path, entries):
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        with open(tmp, "wb") as handle:
-            pickle.dump({"version": _CACHE_VERSION, "entries": entries}, handle, protocol=pickle.HIGHEST_PROTOCOL)
-        os.replace(tmp, path)
+        with TemporaryDirectory(dir=path.parent, prefix=".curve-") as work:
+            tmp = Path(work) / path.name
+            with open(tmp, "wb") as handle:
+                pickle.dump({"version": _CACHE_VERSION, "entries": entries}, handle, protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp, path)
     except OSError:
         pass  # the cache is an accelerator only
 
@@ -262,11 +264,10 @@ def curve_fold_scores(protocol, task, *, root=None, plans=None, methods=None):
         if plan is None or group.manifest.iloc[0] != plan["fingerprint"]:
             raise ValueError(f"Missing or different row plan for {dataset}")
         index = np.flatnonzero(plan["settings"] == setting)
-        if (len(index) != 1 or group.folds.iloc[0] != plan["folds"]
-                or group.draws.iloc[0] != plan["repeats"][index[0]]):
+        if (len(index) != 1 or not group.folds.eq(plan["folds"]).all()
+                or not group.draws.eq(plan["repeats"][index[0]]).all()):
             raise ValueError(f"Receipt schedule disagrees with the row plan for {dataset}")
-        if (group.folds.nunique() != 1 or group.draws.nunique() != 1
-                or len(group) != group.folds.iloc[0] * group.draws.iloc[0]
+        if (len(group) != group.folds.iloc[0] * group.draws.iloc[0]
                 or group.duplicated(["fold", "draw"]).any() or group.score.isna().any()):
             continue
         for fold, score in group.groupby("fold").score.mean().items():
@@ -285,6 +286,8 @@ def selected_curve_protocol(base, experiment):
     if exp not in ("experiment2", "experiment3"):
         return None
     protocol, name = ("fixed_context", "context") if exp == "experiment2" else ("fixed_prevalence", "prevalence")
-    if (base / exp / "manifests" / name).is_dir():
+    if (base / exp / "manifests" / name).is_dir() and (
+        experiment_results_dir(base, exp) / protocol
+    ).is_dir():
         return protocol
     return None

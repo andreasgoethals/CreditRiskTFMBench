@@ -43,6 +43,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -72,6 +73,19 @@ def _parse_stem(stem: str):
     ``tabicl_v2__shard_123_0`` -> ("tabicl_v2", False)."""
     parts = stem.split("__")
     return parts[0], ("HPO" in parts[1:])
+
+
+def _replace_trimmed(source: Path, target: Path) -> None:
+    """Allow a short Windows sharing violation to clear, including during rollback."""
+    for delay in (0.03, 0.1, 0.25, 0.5):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33):
+                raise
+            time.sleep(delay)
+    os.replace(source, target)
 
 
 def _drop_folds_in_place(json_path: Path, fold_set: set[int], dry_run: bool) -> bool:
@@ -109,7 +123,7 @@ def _drop_folds_in_place(json_path: Path, fold_set: set[int], dry_run: bool) -> 
         staged = Path(work) / json_path.name
         staged.write_text(json.dumps(payload, indent=2))
         if not npz_path.exists():
-            os.replace(staged, json_path)
+            _replace_trimmed(staged, json_path)
             return True
         import numpy as np
         with np.load(npz_path, allow_pickle=False) as npz:
@@ -122,14 +136,14 @@ def _drop_folds_in_place(json_path: Path, fold_set: set[int], dry_run: bool) -> 
         # extra arrays, but no retained fold will lack its predictions.
         backup = Path(work) / "original.tmp"
         backup.write_bytes(original)
-        os.replace(staged, json_path)
+        _replace_trimmed(staged, json_path)
         try:
             if keep:
-                os.replace(tmpz, npz_path)
+                _replace_trimmed(tmpz, npz_path)
             else:
                 npz_path.unlink(missing_ok=True)
         except OSError:
-            os.replace(backup, json_path)
+            _replace_trimmed(backup, json_path)
             raise
     return True
 
@@ -164,6 +178,13 @@ def remove_results(
     affected_exps: set[str] = set()
 
     if root.exists():
+        # A JSON-only cleanup must never report a successful retry for SQLite fits.
+        for store in root.glob("experiment*/results/fixed_*/*/*/*/points.sqlite3"):
+            exp, _, _, task, dataset, method, _ = store.relative_to(root).parts
+            if all(not wanted or value.lower() in wanted for value, wanted in (
+                (exp, f_exp), (task, f_task), (dataset, f_ds), (method, f_meth)
+            )) and hpo is not True:
+                raise ValueError("SQLite curve results are immutable here. Use a new output root.")
         for json_path in sorted(root.rglob("*.json")):
             parts = json_path.relative_to(root).parts
             if len(parts) == 5 and parts[1] == "results":

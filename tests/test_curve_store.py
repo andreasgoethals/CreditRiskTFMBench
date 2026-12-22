@@ -44,7 +44,7 @@ def _fit(draw, fold=1, protocol="fixed_context", task="pd"):
     "protocol,task", [("fixed_context", "pd"), ("fixed_context", "lgd"), ("fixed_prevalence", "pd")]
 )
 def test_migration_round_trip(tmp_path, protocol, task, monkeypatch):
-    monkeypatch.setattr("src.utils.curve_results.PROJECT_ROOT", tmp_path)
+    monkeypatch.setenv("TABPFN_CACHE_ROOT", str(tmp_path / "cache"))
     context = protocol == "fixed_context"
     folder = (
         tmp_path

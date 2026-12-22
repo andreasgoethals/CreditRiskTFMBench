@@ -643,6 +643,8 @@ def percent_of_max(matrix: pd.DataFrame, *, higher_is_better: bool = True,
     over datasets; plus the share of datasets where the method reaches
     ``p_threshold`` (e.g. 95%) of the best ("P95").
     """
+    if (matrix.max(axis=1) <= 0).any() or (not higher_is_better and (matrix <= 0).any().any()):
+        raise ValueError("A percentage of the best score needs a positive denominator.")
     if higher_is_better:
         frac = matrix.div(matrix.max(axis=1), axis=0)
     else:
@@ -1330,7 +1332,20 @@ def statistical_report(
     datasets: Sequence[str] | None = None,
 ) -> str:
     """Summarize ranks, omnibus tests and pairwise comparisons across datasets."""
-    matrix = metric_matrix(df, metric, datasets=datasets)
+    matrix = metric_matrix(df, metric, datasets=datasets, expected_folds=5)
+    # Means can conceal missing scores. Check the five distinct observations
+    # for the actual metric before running tests on the selected panel.
+    col = next((c for c in (f"metric.{metric}", metric) if c in per_fold_df), None)
+    fold_key = "fold_id" if "fold_id" in per_fold_df else "fold"
+    if col is not None and fold_key in per_fold_df:
+        rows = per_fold_df.loc[per_fold_df["dataset"].isin(matrix.index)
+                               & per_fold_df["method"].isin(matrix.columns)]
+        counts = rows.assign(valid=np.isfinite(rows[col])).groupby(["dataset", "method"])
+        required = pd.MultiIndex.from_product([matrix.index, matrix.columns])
+        if not (counts.size().reindex(required).eq(5).all()
+                and counts[fold_key].nunique().reindex(required).eq(5).all()
+                and counts["valid"].sum().reindex(required).eq(5).all()):
+            raise ValueError(f"{metric} rank tests require five complete folds per dataset and method.")
     k, N = matrix.shape[1], matrix.shape[0]
     pm = _pretty_metric(metric)
     direction = "higher is better" if higher_is_better else "lower is better"

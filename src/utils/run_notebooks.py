@@ -48,12 +48,14 @@ EXEMPT_STEMS = NO_COLLECT
 DEFAULT_VENV = PROJECT_ROOT / "creditrisktfmbenchvenv"
 if not DEFAULT_VENV.is_dir() and (PROJECT_ROOT / "tabpfncreditvenv").is_dir():
     DEFAULT_VENV = PROJECT_ROOT / "tabpfncreditvenv"
+if os.environ.get("UV_PROJECT_ENVIRONMENT") and Path(sys.prefix) == Path(os.environ["UV_PROJECT_ENVIRONMENT"]):
+    DEFAULT_VENV = Path(sys.prefix)
 NOTEBOOKS_DIR = PROJECT_ROOT / "notebooks"
 RESULTS_MD_NAME = "All_Results.md"
 # Wall-clock time of each notebook's last successful run (untracked), used to
 # start the slowest notebooks first under ``-j``. Notebooks without a record
 # use the seed below, which reflects the curve notebooks' large receipt sets.
-DURATIONS_FILE = PROJECT_ROOT / ".cache" / "notebook_durations.json"
+DURATIONS_FILE = Path(os.environ.get("TABPFN_CACHE_ROOT") or PROJECT_ROOT / ".cache") / "notebook_durations.json"
 _SEED_SECONDS = {"Experiment2.1-PD": 900, "Results_Checking": 800, "Experiment3": 700,
                  "Experiment2.2-LGD": 300, "Experiment1.1-PD": 200, "Experiment1.4-LGD": 170}
 
@@ -170,6 +172,8 @@ def _retry_io(action, path: Path, what: str):
     for attempt in range(1, _IO_ATTEMPTS + 1):
         try:
             return action()
+        except FileNotFoundError:
+            raise
         except OSError as exc:
             if attempt == _IO_ATTEMPTS:
                 raise OSError(
@@ -433,6 +437,7 @@ def presummarize_experiments(py: Path, targets: Sequence[Path], *,
     root = analysis_results_root()
     todo = [exp for exp in _experiments_of(targets)
             if published(root, exp)
+            or next(experiment_results_dir(root, exp).rglob("points.sqlite3"), None) is not None
             or next(experiment_results_dir(root, exp).rglob("*.json"), None) is not None]
     if not todo:
         return False

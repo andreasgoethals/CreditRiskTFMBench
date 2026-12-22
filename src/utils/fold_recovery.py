@@ -6,7 +6,7 @@ import json
 import os
 import re
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 
 import numpy as np
 from filelock import FileLock
@@ -14,6 +14,7 @@ from filelock import FileLock
 from src.utils.cli import _fit_point
 from src.utils.config_reader import load_config
 from src.utils.paths import experiment_results_dir, writable_results
+from src.utils.releases import published
 from src.utils.result_io import load_method, save_method
 from src.utils.run_identity import verify_revision_inputs
 
@@ -37,7 +38,13 @@ def _validate(folds, expected, task):
             raise ValueError(f"Invalid held-out predictions or score for fold {number}")
 
 
+def _check_worker_root(base):
+    if published(base):
+        raise ValueError("Released results are immutable. Use a separate worker output root.")
+
+
 def _publish(folds, base, cell, names):
+    _check_worker_root(base)
     directory = experiment_results_dir(base, "experiment1") / cell["task"] / cell["dataset"]
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory, prefix=".fold-publication-") as temp:
@@ -55,6 +62,7 @@ def _publish(folds, base, cell, names):
             scalar.write_text(json.dumps(data, indent=2), encoding="utf-8")
             files.extend((arrays, scalar))
         with FileLock(directory / ".publish.lock"):
+            _check_worker_root(base)
             # Compare every existing alias before publishing even one new file.
             for path in files:
                 dest = directory / path.name
@@ -87,6 +95,7 @@ def recover(plan_file, slot_index, fold, base, source_commit):
                    or (p is not point and p.get("copy_from") != point["name"]) for p in slot)):
         raise ValueError("The frozen slot must describe a single dataset and method")
     base = writable_results(base.resolve())
+    _check_worker_root(base)
     if base.name != "output":
         raise ValueError("Supply the original campaign's output directory")
     config = load_config("Experiment1")
@@ -153,12 +162,13 @@ def main():
     args = parser.parse_args()
     record = recover(args.plan, args.slot, args.fold, Path(os.environ["TABPFN_RESULTS_ROOT"]),
                      args.source_commit)
-    record.update(status="fold_published", workspace=str(Path(os.environ["TMPDIR"]).parent))
+    temporary = os.environ.get("TMPDIR") or gettempdir()
+    record.update(status="fold_published", workspace=str(Path(temporary).parent))
     args.receipt.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=args.receipt.parent) as temp:
-        published = Path(temp) / "receipt.json"
-        published.write_text(json.dumps(record, indent=2), encoding="utf-8")
-        os.replace(published, args.receipt)
+        staged = Path(temp) / "receipt.json"
+        staged.write_text(json.dumps(record, indent=2), encoding="utf-8")
+        os.replace(staged, args.receipt)
     print(f"Published fold {args.fold}. All folds published: {record['complete']}", flush=True)
 
 
