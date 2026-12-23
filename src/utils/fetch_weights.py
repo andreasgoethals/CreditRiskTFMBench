@@ -159,7 +159,11 @@ def _build_specs() -> list[ModelSpec]:
     return [
         # ---- TabPFN family (-> checkpoints/tabpfn, via TABPFN_MODEL_CACHE_DIR) ----
         ModelSpec("tabpfn_v2", ("tabpfn_v2", "tabpfn_real"), "tabpfn",
-                  tuple(tabpfn_files["tabpfn_v2"]),
+                  # TALENT's v2 loader uses the original classifier. The package
+                  # default resolved above can be the finetuned Real-TabPFN one.
+                  tuple(dict.fromkeys((
+                      HFFile("Prior-Labs/TabPFN-v2-clf", "tabpfn-v2-classifier.ckpt"),
+                      *tabpfn_files["tabpfn_v2"]))),
                   note="TabPFN v2 flat model cache"),
         ModelSpec("tabpfn_real", ("tabpfn_real",), "hub",
                   (HFFile("Prior-Labs/TabPFN-v2-clf", "tabpfn-v2-classifier-finetuned-zk73skhh.ckpt"),),
@@ -283,9 +287,10 @@ def _url_download(url: str, out_path: Path, *, attempts: int = 6, backoff: float
                               f"{total >> 20} MiB ({100.0 * read / total:4.1f}%)",
                               end="", flush=True)
             print()
-            if read > 0:
+            if read > 0 and total in (0, read):
                 tmp.replace(out_path)
                 return out_path
+            print(f"  [retry] incomplete download: {read} of {total or 'unknown'} bytes")
         time.sleep(backoff)
     tmp.unlink(missing_ok=True)
     raise RuntimeError(
@@ -319,7 +324,9 @@ def _convert_tabfm_safetensors(checkpoints: Path) -> None:
             print(f"  [skip] {st.parent.name}/pytorch_model.bin already present")
             continue
         print(f"  converting {st.parent.name}/model.safetensors -> pytorch_model.bin ...")
-        torch.save(load_file(str(st)), str(out))
+        tmp = out.with_suffix(".bin.part")
+        torch.save(load_file(str(st)), str(tmp))
+        tmp.replace(out)
         print(f"  [ok] {out.parent.name}/pytorch_model.bin  ({_human(out.stat().st_size)})")
 
 
@@ -375,6 +382,11 @@ def main(argv: list[str] | None = None) -> int:
         # only when explicitly named via --only, so the default download set
         # -- and thus the staged checkpoints/ folder -- never silently grows.
         return not (honor_opt_in and spec.opt_in and not args.only)
+
+    known = {name for spec in _build_specs() for name in (spec.key, *spec.method_names)}
+    unknown = sorted({*(args.only or ()), *(args.skip or ())} - known)
+    if unknown:
+        parser.error(f"unknown model(s): {', '.join(unknown)}. Use --list to see the available names.")
 
     # --list shows opt-in specs too (tagged), so the plan is discoverable.
     specs = [s for s in _build_specs() if _selected(s, honor_opt_in=not args.list)]

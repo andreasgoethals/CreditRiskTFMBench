@@ -109,3 +109,29 @@ def test_consolidation_never_replaces_a_fuller_point(tmp_path):
     consolidate_shards.consolidate_shards(tmp_path)
     merged = json.loads((cell / "model.json").read_bytes())
     assert set(merged["points"]["row50"]["folds"]) == set("12345")
+
+
+def test_truncated_weight_download_is_not_kept(tmp_path, monkeypatch):
+    import io
+
+    from src.utils import fetch_weights
+
+    class Response(io.BytesIO):
+        status, headers = 200, {"Content-Length": "10"}
+
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: Response(b"short"))
+    target = tmp_path / "weights.ckpt"
+    with pytest.raises(RuntimeError, match="could not download"):
+        fetch_weights._url_download("https://example.test/w", target, attempts=2)
+    assert not list(tmp_path.iterdir())
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: Response(b"0123456789"))
+    assert fetch_weights._url_download("https://example.test/w", target).read_bytes() == b"0123456789"
+
+
+def test_unknown_weight_name_is_an_error(capsys):
+    from src.utils import fetch_weights
+
+    with pytest.raises(SystemExit):
+        fetch_weights.main(["--only", "tabpfn_v3x", "--list"])
+    assert "tabpfn_v3x" in capsys.readouterr().err

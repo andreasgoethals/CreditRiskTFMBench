@@ -108,6 +108,7 @@ fi
 # so we can pull that out and pass to --after on the next call.
 # ----------------------------------------------------------------------------
 PREV_JOB=""
+WITHOUT_JOB=()
 for EXP in "${EXPERIMENTS[@]}"; do
     echo "============================================================"
     echo "  Submitting ${EXP}"
@@ -130,11 +131,18 @@ for EXP in "${EXPERIMENTS[@]}"; do
         echo "WARNING: could not extract a chain dependency ID for ${EXP};" \
              "later experiments in the chain will not block on it."
         PREV_JOB=""
+        WITHOUT_JOB+=("${EXP}")
     else
         PREV_JOB="${NEXT_JOB}"
     fi
 done
 
 echo
-echo "All experiments submitted. Final chain dependency id(s): ${PREV_JOB:-<none>}"
+if [ "${#WITHOUT_JOB[@]}" -gt 0 ]; then
+    echo "No job ID was returned for: ${WITHOUT_JOB[*]}."
+    echo "The container profile only freezes the curve campaigns of Experiments 2 and 3." \
+         "Submit those with scripts/submit_curves.py."
+else
+    echo "All experiments submitted. Final chain dependency id(s): ${PREV_JOB:-<none>}"
+fi
 echo "Monitor with: squeue -u \$USER  or  sacct -j <jobid>"

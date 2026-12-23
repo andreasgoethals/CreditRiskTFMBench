@@ -214,11 +214,13 @@ class ChunkedInference:
                     f"(split = {n} rows); retrying in chunks of {nxt}."
                 )
                 chunk = nxt
-                _free_gpu()
-                continue
-            if chunk < n:
-                print(f"[TabFM] scored {n} rows in chunks of {chunk}.")
-            return out
+            else:
+                if chunk < n:
+                    print(f"[TabFM] scored {n} rows in chunks of {chunk}.")
+                return out
+            # Outside the handler: the active traceback would keep the failed
+            # pass's tensors alive and leave the cache nothing to release.
+            _free_gpu()
 
 
 def _base_class():
