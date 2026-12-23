@@ -347,6 +347,36 @@ def test_public_contribution_forms_match_the_documented_routes(kind):
         )
 
 
+def test_issue_chooser_directs_private_resources_to_the_confidential_guide():
+    from urllib.parse import parse_qs, urlparse
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    templates = root / ".github/ISSUE_TEMPLATE"
+    chooser = yaml.safe_load((templates / "config.yml").read_bytes())
+    guide = (root / "documentation/CONTRIBUTING.md").read_text(encoding="utf-8")
+    destination = (
+        "https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/"
+        "documentation/CONTRIBUTING.md#confidential-enquiries"
+    )
+    assert destination in {link["url"] for link in chooser["contact_links"]}
+    assert "## Confidential enquiries" in guide
+    for kind in ("method", "dataset"):
+        form = yaml.safe_load((templates / f"{kind}.yml").read_bytes())
+        assert destination in form["body"][0]["attributes"]["value"]
+        prefix = f"[email-{kind}]: "
+        target = next(
+            line.removeprefix(prefix) for line in guide.splitlines() if line.startswith(prefix)
+        )
+        draft = urlparse(target)
+        assert draft.scheme == "mailto" and draft.path
+        fields = parse_qs(draft.query)
+        assert fields["subject"] == [f"CreditArena · confidential {kind} enquiry"]
+        assert "Access restrictions:" in fields["body"][0]
+        assert "Which fold-level results may be published:" in fields["body"][0]
+
+
 def test_strong_but_imperfect_status_is_not_an_outcome_copy(tmp_path):
     p = tmp_path / "example.csv"
     p.write_text("status,y\na,1\na,1\nb,0\nb,1\n")

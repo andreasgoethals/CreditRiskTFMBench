@@ -1,17 +1,18 @@
-name: Contribute a method
-description: Suggest a public method for CreditArena.
+name: Suggest a public method
+description: Link to a paper, model or implementation for PD, LGD or both.
 title: "[Method] "
 body:
   - type: markdown
     attributes:
       value: |
-        **This issue is public.** For a confidential method, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#propose-a-method) instead. Do not attach borrower records, private code, weights, credentials or private links.
+        **This issue is public.** For a confidential method, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#confidential-enquiries) and [what to include](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#propose-a-method) instead. Do not attach borrower records, private code, weights, credentials or private links.
 
         Add the method name to the title. Give a public link, choose a task and add a short description. One task is fine. [Testing an adapter locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#try-your-adapter-locally) is optional.
   - type: input
     id: source
     attributes:
       label: Public source
+      placeholder: "https://…"
       description: Link to a paper, model or implementation.
     validations:
       required: true
@@ -36,5 +37,5 @@ body:
   - type: textarea
     id: implementation
     attributes:
-      label: Running the method
+      label: Running the method (optional)
       description: If known, mention license, dependencies, CPU or GPU needs, offline support, tuning and possible pretraining overlap. A link to public setup instructions is welcome.

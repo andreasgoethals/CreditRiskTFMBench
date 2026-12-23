@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Discuss a confidential method or dataset
+    url: https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#confidential-enquiries
+    about: Read how to contact the maintainers privately. Keep sensitive information out of public issues.

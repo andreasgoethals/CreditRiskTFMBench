@@ -2,7 +2,7 @@
 
 **[Paper](https://arxiv.org/abs/2605.18147) · [Live leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) · [Contribute](documentation/CONTRIBUTING.md)**
 
-This repository accompanies [*Tabular Foundation Models for Credit Risk Prediction: A Dedicated Review and Empirical Comparison*](https://doi.org/10.48550/arXiv.2605.18147) by Baesens et al. It compares tabular foundation models (TFMs) with gradient boosting, deep tabular networks and classical models on two questions every lender faces. How likely is a borrower to default? If a default occurs, what fraction of the exposure will the lender lose?
+This repository accompanies [*Tabular Foundation Models for Credit Risk Prediction: A Dedicated Review and Empirical Comparison*](https://doi.org/10.48550/arXiv.2605.18147) by Baesens et al. We compare tabular foundation models (TFMs), gradient boosting, deep tabular networks and classical models on two credit risk tasks. The first estimates the probability of default. The second estimates the fraction of the exposure lost if a borrower defaults.
 
 | Task | Datasets | Methods | Primary measure |
 | --- | ---: | ---: | --- |
@@ -13,7 +13,7 @@ These counts describe **CreditArena v1**, the release used throughout this repos
 
 ## Main results
 
-TFMs predict from labeled examples supplied as context, without tuning or updating their weights. The other methods are tuned on each training fold where they have hyperparameters. Every dataset carries equal weight.
+In Experiment 1, TFMs predict from labeled examples supplied as context, with their weights fixed. We tune eligible baselines within each training fold. We average the five fold scores for each dataset, then give each dataset equal weight.
 
 | | Best TFM | Strongest conventional method | Linear baseline |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ Open the notebooks below in GitHub or VS Code to see the figures alongside the a
 
 ### Reading the results
 
-Methods share the same held-out observations within each dataset and fold. We average the five fold scores within each dataset before averaging or ranking across datasets. Experiments 2 and 3 first average any repeated samples within a fold.
+Methods share the same held-out observations within each dataset and fold. For rank comparisons, we rank the five-fold means within each dataset before averaging ranks across datasets. In Experiments 2 and 3, we first average repeated samples within each fold.
 
 Computation time is the median of the dataset means. It covers tuning, fitting or context setup, and prediction. Comparable timings exist for 26 PD and 23 LGD methods. TFMs ran on a GPU and the other timed methods on CPUs, so compare times across the two groups with care.
 
@@ -59,7 +59,7 @@ All 14 PD datasets come from public sources. The LGD panel comprises [Freddie Ma
 
 ### Try the code
 
-To test a method or dataset on synthetic examples, start with the [lightweight checks](documentation/CONTRIBUTING.md#optional-local-checks). The [Experiment 0 notebook](notebooks/general/Experiment0.ipynb) also tests scoring and requires the full installation below. Neither check submits results to the leaderboard.
+To try a method or validate a CSV, start with the [lightweight Experiment 0 checks](documentation/CONTRIBUTING.md#optional-local-checks). They run locally with synthetic examples or your own inputs. The [Experiment 0 notebook](notebooks/general/Experiment0.ipynb) also checks scoring and needs the full installation below. Neither route uploads results.
 
 For the full research environment, install Git, [uv](https://docs.astral.sh/uv/) and Python 3.10–3.12. We tested the locked environment with Python 3.12. Run these commands from the repository root. The launcher creates an isolated environment outside the checkout and runs commands in it without manual activation.
 
@@ -97,6 +97,6 @@ Please cite the paper and report the CreditArena release and code commit used. [
 }
 ```
 
-To suggest a method or dataset, see the [contribution guide](documentation/CONTRIBUTING.md). It covers public proposals and confidential enquiries.
+To suggest a public [method](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=method.yml) or [dataset](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=dataset.yml), send a link and a short description. We handle integration and evaluation. For a private resource, follow the [confidential enquiry instructions](documentation/CONTRIBUTING.md#confidential-enquiries).
 
 The code is available under the [MIT license](LICENSE.txt). Third-party software, data and model weights retain their own licenses. The benchmark draws on [TabArena](https://github.com/autogluon/tabarena) for normalized scores and efficiency plots. We thank the Flemish Supercomputer Center for providing computing resources.

@@ -1,17 +1,18 @@
-name: Contribute a dataset
-description: Suggest a public dataset for CreditArena.
+name: Suggest a public dataset
+description: Link to a data source and describe the prediction task and outcome.
 title: "[Dataset] "
 body:
   - type: markdown
     attributes:
       value: |
-        **This issue is public.** For a confidential dataset, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#propose-a-dataset) instead. Do not attach files, borrower records, screenshots, private links or credentials.
+        **This issue is public.** For a confidential dataset, use the [private contact instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#confidential-enquiries) and [what to include](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#propose-a-dataset) instead. Do not attach files, borrower records, screenshots, private links or credentials.
 
         Add the dataset name to the title. Give a public link, choose a task and add a short description. One task is fine. [Checking a CSV locally](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md#check-a-csv-locally) is optional.
   - type: input
     id: source
     attributes:
       label: Public source
+      placeholder: "https://…"
       description: Link to a public dataset page or provider. Include the version if known.
     validations:
       required: true
@@ -36,5 +37,5 @@ body:
   - type: textarea
     id: splits
     attributes:
-      label: Overlap and split requirements
+      label: Overlap and split requirements (optional)
       description: If known, mention repeated borrowers, post-outcome features, overlap with other datasets or a required time or group split.

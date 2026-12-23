@@ -1,10 +1,29 @@
 # Reproducing the analyses
 
-The [versioned fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) support comparisons of the methods in Experiment 1. To work with those results alone, follow the [local preview instructions](CREDITARENA.md#rebuild-the-space-from-a-public-release). Start with the [full installation](../README.md#try-the-code) and run the commands below from the repository root. The experiments require prepared data or private results. The [CreditArena figure](#reproduce-the-creditarena-figure) uses only public inputs.
+Choose a starting point based on the inputs you have.
+
+| Goal | What you need |
+| --- | --- |
+| [Compare Experiment 1 results](CREDITARENA.md#use-the-fold-results) or [rebuild the leaderboard](CREDITARENA.md#rebuild-the-space-from-a-public-release) | The public [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet). Both examples work without a Hugging Face account. |
+| [Check a method or CSV](CONTRIBUTING.md#optional-local-checks) | The lightweight dependencies and synthetic examples in this repository. |
+| [Run a registered method](#run-one-dataset-and-method) | Prepared data for the selected dataset and any required model weights. |
+| [Rebuild the reports](#rebuild-the-reports) | Prepared datasets, private results and sampling plans. |
+| [Reproduce Figure S35](#reproduce-the-creditarena-figure) | The archived public Space and a browser. |
+
+The commands below use the [full installation](../README.md#try-the-code). Run them from the repository root.
 
 ## Run one dataset and method
 
-For a workstation example, put the prepared German Credit data in `data/processed/pd/0008.german/`. The loader expects `y.npy` and `info.json` plus `N.npy` for numerical features and `C.npy` for categorical features, as applicable. See the [loader](../src/data/preprocessing.py) and [fold construction](../src/data/data_feeder.py).
+For a workstation example, put the prepared German Credit data in `data/processed/pd/0008.german/`. The [loader](../src/data/preprocessing.py) expects the following files, with the same observations in the same order across arrays.
+
+| File | Contents |
+| --- | --- |
+| `y.npy` | One outcome per row. PD uses 0 or 1, with 1 for default. LGD uses loss fractions in [0, 1]. |
+| `N.npy` | A two-dimensional array of numerical predictors, if present. |
+| `C.npy` | A two-dimensional array of integer-coded categorical predictors, if present. |
+| `info.json` | Dataset name, task type (`binclass` or `regression`), sample and feature counts, and column names. See the loader for the exact keys. |
+
+Supply at least one predictor array. The [data feeder](../src/data/data_feeder.py) constructs the folds. A CSV that passes the contribution checks still requires dataset-specific preparation for a benchmark run.
 
 In your checkout, edit [config/experiment1/data.yaml](../config/experiment1/data.yaml). Replace the two dataset selection blocks with `dataset_pd: {0008.german: true}` and `dataset_lgd: {}`. Enable `LogReg` under `methods.pd` in [methods.yaml](../config/experiment1/methods.yaml). The command filters the enabled methods and datasets. Keep these configuration changes local. Use a fresh output directory for a new protocol.
 
@@ -24,7 +43,7 @@ Experiment 0 uses Give Me Some Credit (`data/processed/pd/0001.gmsc/`) for PD an
 python -B -m src.utils.dev run --extra dev -- creditrisktfmbench experiment Experiment0 --method LogReg --task pd
 ```
 
-The [preflight configuration](../config/experiment0/preflight.yaml) limits a check to 256 rows, two folds and two trials for tunable methods. For an example that requires no prepared files, use the [synthetic adapter checks](CONTRIBUTING.md#try-your-adapter-locally).
+The [preflight configuration](../config/experiment0/preflight.yaml) limits each check to 256 rows, two folds and two trials for tunable methods. To check LGD instead, use `--method LinearRegression --task lgd` with the prepared LendingClub inputs. These small runs test the integration. Only a separate five-fold Experiment 1 evaluation can supply leaderboard results.
 
 ## Rebuild the reports
 
