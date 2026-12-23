@@ -1100,7 +1100,7 @@ input {
 }
 #panel {
   --left: #165fc6;
-  --right: #c15415;
+  --right: #b54d12;
 }
 .matchup {
   display: grid;
@@ -2152,6 +2152,11 @@ td.place:has(svg) {
   background: linear-gradient(to right, var(--a) var(--num), #8fa4bf var(--num));
   border-radius: 5px;
 }
+.feature-count b {
+  min-width: 5ch;
+  font-weight: inherit;
+  text-align: right;
+}
 .explore-track {
   background: var(--back);
   border-radius: 5px;
@@ -2383,6 +2388,9 @@ td.place:has(svg) {
   .feature-count i {
     min-width: 25px;
     max-width: 51px;
+  }
+  .feature-count b {
+    min-width: 0;
   }
   .catalog .explore-track {
     min-width: 0;

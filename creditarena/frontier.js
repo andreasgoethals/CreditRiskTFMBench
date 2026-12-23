@@ -117,6 +117,14 @@ function tick(n, range) {
   return Number(n.toFixed(digits)).toString();
 }
 
+// Equal decimals along an axis, as few as its values need.
+function tickLabels(values, range) {
+  const labels = values.map((n) => tick(n, range));
+  if (labels.some((s) => s.includes('e'))) return labels;
+  const digits = Math.max(0, ...labels.map((s) => (s.split('.')[1] || '').length));
+  return values.map((n) => n.toFixed(digits));
+}
+
 // Route short leaders to unoccupied locations. Prefer a nearer label over
 // crossing another label, and leave the marker interactive if space runs out.
 function annotations(points, bounds, selected, mode, compact) {
@@ -162,8 +170,13 @@ function annotations(points, bounds, selected, mode, compact) {
     if (!best) continue;
     const { l, y, end } = best;
     boxes.push([l - 2, y - 9, l + w, y + 9]);
+    // Stop the leader just before the text instead of running into it.
+    const span = Math.hypot(end - p.x, y - p.y) || 1;
+    const stop = Math.max(0, 1 - (Math.abs(end - p.x) > Math.abs(y - p.y) ? 4 : 9) / span);
+    const ex = p.x + (end - p.x) * stop,
+      ey = p.y + (y - p.y) * stop;
     text.push(
-      `<g data-point="${p.id}"><path d="M${p.x} ${p.y}L${end} ${y}" stroke="#72869a" stroke-width="1"/><text x="${l}" y="${y + 4}" font-size="${size}" font-weight="${priority(p) ? 700 : 500}" fill="${priority(p) ? '#152942' : '#53647a'}" stroke="white" stroke-width="3" paint-order="stroke">${p.name}</text></g>`,
+      `<g data-point="${p.id}"><path d="M${p.x} ${p.y}L${ex} ${ey}" stroke="#72869a" stroke-width="1"/><text x="${l}" y="${y + 4}" font-size="${size}" font-weight="${priority(p) ? 700 : 500}" fill="${priority(p) ? '#152942' : '#53647a'}" stroke="white" stroke-width="3" paint-order="stroke">${p.name}</text></g>`,
     );
   }
   return text.join('');
@@ -284,9 +297,10 @@ export function plot(root, rows, opts) {
       previous = at + half;
       grid += `<path d="M${at} ${top}V${bottom}" stroke="#e1e9f1"/><text x="${at}" y="${bottom + 19}" text-anchor="middle">${label}</text>`;
     }
-    for (const t of yt) {
+    const yLabels = tickLabels(yt, y1 - y0);
+    for (const [i, t] of yt.entries()) {
       const at = y(1 - dy.project(t));
-      grid += `<path d="M${left} ${at}H${right}" stroke="#e1e9f1"/><text x="${left - 9}" y="${at + 4}" text-anchor="end">${tick(t, y1 - y0)}</text>`;
+      grid += `<path d="M${left} ${at}H${right}" stroke="#e1e9f1"/><text x="${left - 9}" y="${at + 4}" text-anchor="end">${yLabels[i]}</text>`;
     }
     const shown = points.filter((p) => within(p, view)).map((p) => ({ ...p, x: x(p.u), y: y(p.v) }));
     const priority = (p) => (p.id === focus ? 2 : p.efficient ? 1 : 0);
@@ -319,7 +333,7 @@ export function plot(root, rows, opts) {
       compact,
     );
     const arrow = `<g transform="translate(${collision ? left - 23 : left + 6},${collision ? height - 6 : bottom - 6}) rotate(-45) scale(${collision ? 0.57 : cueSize})" pointer-events="none">
-       <path d="M0 0L16 -14V-9H78V9H16V14Z" fill="#228b22"/><text x="44" y="4" font-size="12" font-weight="700" fill="white" text-anchor="middle">Optimal</text></g>`;
+       <path d="M0 0L16 -14V-9H78V9H16V14Z" fill="#1f801f"/><text x="44" y="4" font-size="12" font-weight="700" fill="white" text-anchor="middle">Optimal</text></g>`;
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.innerHTML = `<g font-family="Segoe UI, sans-serif" fill="#53647a" font-size="${compact ? 10 : 12}">
    <defs><clipPath id="window-${uid}"><rect x="${left}" y="${top}" width="${w}" height="${h}"/></clipPath></defs>

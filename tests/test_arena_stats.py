@@ -122,6 +122,10 @@ def test_public_rank_normalization_coverage_and_frontier():
         assert.equal(rows[0].value,4);
         assert.equal(rows[0].wins,.75);
         assert.equal(rows[1].wins,.25);
+        // A perfect score stored one float below 1 shares the win; a lower one does not.
+        const near = {keys:['AUC'], methods:{a:{name:'A'},b:{name:'B'},c:{name:'C'}},
+         folds:{one:{a:Array(5).fill([1]),b:Array(5).fill([1-2**-53]),c:Array(5).fill([1-2**-52])}}};
+        assert.deepEqual(mod.analyze(near,['one'],'AUC','mean',false).map(r=>r.wins),[.5,.5,0]);
         assert.deepEqual(analyze('meanRank').map(r=>r.value),[1.25,2,2.75]);
         assert.deepEqual(analyze('median',true).map(r=>r.value),[1,.5,0]);
         assert.equal(mod.times(data,['one','two'],'a','fit_time','median'),null);

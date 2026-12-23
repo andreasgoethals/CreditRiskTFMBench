@@ -24,6 +24,16 @@ export const quality = (key, x) => (key === 'CalibrationBias' ? -Math.abs(x) : l
 export function ranks(a) {
   return a.map((x) => 1 + a.filter((t) => t > x).length + (a.filter((t) => t === x).length - 1) / 2);
 }
+// The adjacent smaller float. A perfect AUC can be stored one step below 1, so
+// fold wins allow this single step, as in src/utils/statistical_testing.py.
+const cell = new DataView(new ArrayBuffer(8));
+export function nextDown(x) {
+  if (!Number.isFinite(x)) return x;
+  if (x === 0) return -Number.MIN_VALUE;
+  cell.setFloat64(0, x);
+  cell.setBigInt64(0, cell.getBigInt64(0) + (x > 0 ? -1n : 1n));
+  return cell.getFloat64(0);
+}
 export function analyze(data, sets, key, agg, norm) {
   const ids = Object.keys(data.methods),
     j = data.keys.indexOf(key),
@@ -41,8 +51,8 @@ export function analyze(data, sets, key, agg, norm) {
       span = Math.max(...q) - worst;
     for (let f = 0; f < 5; f++) {
       const scores = valid.map((i) => quality(key, row[i][f])),
-        best = Math.max(...scores);
-      const winners = valid.filter((i, k) => scores[k] === best);
+        limit = nextDown(Math.max(...scores));
+      const winners = valid.filter((i, k) => scores[k] >= limit);
       winners.forEach((i) => (wins[i] += 1 / winners.length));
     }
     return { values, q, r, scaled: q.map((x) => (span ? (x - worst) / span : null)) };

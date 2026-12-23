@@ -53,7 +53,11 @@ const options = (items, selected) =>
     .map(([v, name]) => `<option value="${v}" ${v === selected ? 'selected' : ''}>${name}</option>`)
     .join('');
 const fmt = (x, n = 3) =>
-  !Number.isFinite(x) ? '—' : Math.abs(x) > 0 && Math.abs(x) < 0.001 ? x.toPrecision(3) : x.toFixed(n);
+  !Number.isFinite(x)
+    ? '—'
+    : (Math.abs(x) > 0 && Math.abs(x) < 0.001 ? x.toPrecision(3) : x.toFixed(n)).replace(/^-/, '−');
+// Fixed decimals keep a column of small gaps comparable.
+const gap = (x, n = 4) => (x > 0 && x < 0.5 / 10 ** n ? '&lt; ' + (1 / 10 ** n).toFixed(n) : x.toFixed(n));
 const pct = (x) => (100 * x).toFixed(1) + '%';
 const secs = (x) =>
   x == null ? '—' : x === 0 ? '0 s' : x < 0.1 ? fmt(x * 1000, 2) + ' ms' : fmt(x, 2) + ' s';
@@ -281,6 +285,17 @@ function reset(t, clear = false) {
   render();
   draw();
 }
+// Replacing the panel removes the control in use. Return focus to its successor.
+function keepFocus(update) {
+  const used = document.activeElement;
+  const attribute = ['sort', 'chart', 'test'].find((k) => used?.dataset?.[k]);
+  const selector =
+    panel.contains(used) &&
+    (used.id ? '#' + used.id : attribute && `[data-${attribute}="${used.dataset[attribute]}"]`);
+  update();
+  if (selector && !panel.contains(document.activeElement))
+    panel.querySelector(selector)?.focus({ preventScroll: true });
+}
 function render() {
   if (!data) return;
   activePlot?.destroy();
@@ -459,7 +474,7 @@ function board() {
   for (const b of $$('[data-chart]'))
     b.onclick = () => {
       chart = b.dataset.chart;
-      render();
+      keepFocus(render);
     };
   $('search').value = query;
   $('search').oninput = (e) => {
@@ -514,12 +529,12 @@ function bars(shown) {
   if (canRange)
     $('whiskers').onchange = (e) => {
       whiskers = e.target.checked;
-      bars(shown);
+      keepFocus(() => bars(shown));
     };
   $('order').onclick = () => {
     ascending = sort === 'score' ? !ascending : false;
     sort = 'score';
-    rankTable();
+    keepFocus(rankTable);
   };
 }
 function rankTable() {
@@ -698,7 +713,7 @@ function heatmap() {
   panel.innerHTML =
     head(
       'Performance by dataset',
-      `Sorted by ${summary()}. Colour shows rank within each dataset. Select a dataset for its leaderboard or a cell for the five folds.`,
+      `Sorted by ${summary()}. Color shows rank within each dataset. Select a dataset for its leaderboard or a cell for the five folds.`,
     ) +
     `<div class="matrix-key"><span>Weaker</span><i></i><span>Stronger</span><b>Best in column</b></div>` +
     table(
@@ -841,7 +856,7 @@ function datasets() {
       return `<button class="plain" data-dataset="${d.id}" title="Open leaderboard for ${d.name}">${d.paper !== d.name ? `<small>${d.paper}</small>` : ''}${d.name} ↗</button>`;
     if (k === 'rows') return bar(x, maxRows, number(x));
     if (k === 'total')
-      return `<span class="feature-count" data-tip="${number(d.numeric)} numerical · ${number(d.categorical)} categorical"><i style="--num:${(100 * d.numeric) / x}%"></i>${number(x)}</span>`;
+      return `<span class="feature-count" data-tip="${number(d.numeric)} numerical · ${number(d.categorical)} categorical"><i style="--num:${(100 * d.numeric) / x}%"></i><b>${number(x)}</b></span>`;
     if (k === 'rate' || k === 'missingPct') return x > 0 && x < 0.01 ? '&lt;0.01%' : x.toFixed(2) + '%';
     if (k === 'spread') return bar(x, maxSpread, fmt(x));
     if (k === 'best' || k === 'worst' || k === 'leader') {
@@ -976,7 +991,7 @@ function winMatrix(title) {
     note(
       'Methods are ordered by mean ' +
         label(key) +
-        ' across datasets. Colour shows the balance of wins and losses. Equal counts are neutral.',
+        ' across datasets. Color shows the balance of wins and losses. Equal counts are neutral.',
     );
   $('rowGroup').onclick = () =>
     chooseFamilies(
@@ -996,11 +1011,11 @@ function winMatrix(title) {
     );
   $('cellMode').onchange = (e) => {
     cellMode = e.target.value;
-    render();
+    keepFocus(render);
   };
   $('swapAxes').onclick = () => {
     [rowGroup, columnGroup] = [columnGroup, rowGroup];
-    render();
+    keepFocus(render);
   };
   const grid = panel.querySelector('.win-grid');
   highlightHeaders(grid);
@@ -1054,7 +1069,7 @@ function duel(title) {
       datasetOrder().map(
         ({ id: d, i }) =>
           `<tr><td class="left"><button class="plain" data-dataset="${d}">${data.datasets[d]}</button></td><td class="${diff[i] > 0 ? 'winner first' : ''}">${fmt(a.raw[i], 4)}</td>
- <td class="plot optional" data-tip="${diff[i] === 0 ? 'Tie' : (diff[i] > 0 ? a : b).name + ' leads by ' + fmt(Math.abs(diff[i]), 5)}"><div class="range" style="--c:${diff[i] > 0 ? 'var(--left)' : 'var(--right)'}"><b style="left:${50 - (50 * Math.max(0, diff[i])) / max}%;width:${(50 * Math.abs(diff[i])) / max}%"></b><i style="left:50%;height:16px;width:1px;background:#627792"></i></div></td><td class="${diff[i] < 0 ? 'winner second' : ''}">${fmt(b.raw[i], 4)}</td><td class="val">${fmt(Math.abs(diff[i]), 4)}</td></tr>`,
+ <td class="plot optional" data-tip="${diff[i] === 0 ? 'Tie' : (diff[i] > 0 ? a : b).name + ' leads by ' + fmt(Math.abs(diff[i]), 5)}"><div class="range" style="--c:${diff[i] > 0 ? 'var(--left)' : 'var(--right)'}"><b style="left:${50 - (50 * Math.max(0, diff[i])) / max}%;width:${(50 * Math.abs(diff[i])) / max}%"></b><i style="left:50%;height:16px;width:1px;background:#627792"></i></div></td><td class="${diff[i] < 0 ? 'winner second' : ''}">${fmt(b.raw[i], 4)}</td><td class="val">${gap(Math.abs(diff[i]))}</td></tr>`,
       ),
       'duel',
     ) +
@@ -1063,13 +1078,13 @@ function duel(title) {
     );
   $('swapPair').onclick = () => {
     pair.reverse();
-    render();
+    keepFocus(render);
   };
   for (const n of [1, 2])
     $('side' + n).onchange = (e) => {
       if (pair.includes(e.target.value)) pair.reverse();
       else pair[n - 1] = e.target.value;
-      render();
+      keepFocus(render);
     };
 }
 function familyGuide(group) {
@@ -1223,7 +1238,7 @@ function efficiency() {
   ]) {
     $(id).onchange = (e) => {
       set(e.target.value);
-      render();
+      keepFocus(render);
     };
   }
   if (!timed.length) {
@@ -1559,10 +1574,10 @@ panel.onclick = (e) => {
           (d.sort === 'value' && (rank || (!norm && loss(key)))) ||
           (d.sort === 'rawValue' && loss(key));
     sort = d.sort;
-    rankTable();
+    keepFocus(rankTable);
   } else if (d.test) {
     familyTest = d.test === 'family';
-    render();
+    keepFocus(render);
   } else if (d.dataset) {
     if (view === 'datasets') useCatalogScope();
     if (view === 'pair') {
