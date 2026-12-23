@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import io
 import json
@@ -12,7 +11,19 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from src.utils.arena_snapshot import ALIAS, HUB, VERSION, public_snapshot
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from src.utils.arena_snapshot import (
+    ALIAS,
+    HUB,
+    PARTITION,
+    PUBLIC_ASSETS,
+    VERSION,
+    dataset_tag,
+    public_snapshot,
+    same_contents,
+)
 from src.utils.releases import release, verify_release
 
 ROOT = Path(__file__).resolve().parents[2] / "creditarena"
@@ -127,7 +138,7 @@ def valid_label(value):
 
 def check_panel(coverage, version):
     for task in SCORES:
-        groups = [methods for (t, _), methods in coverage.items() if t == task]
+        groups = [set(methods) for (t, _), methods in coverage.items() if t == task]
         if not groups or any(methods != groups[0] for methods in groups):
             raise ValueError(f"Incomplete {task} panel")
         if (
@@ -137,11 +148,37 @@ def check_panel(coverage, version):
             raise ValueError("Incomplete v1 release")
 
 
+def fold_schema(task):
+    """The two Hub configurations share identifiers, fold numbers and timing fields."""
+    return pa.schema(
+        [
+            ("task", pa.string()),
+            ("dataset", pa.string()),
+            ("method", pa.string()),
+            ("fold", pa.int64()),
+            *((key, pa.float64()) for key in (*SCORES[task], *TIMES)),
+        ]
+    )
+
+
+def _partition(task, dataset, methods):
+    """Write a deterministic, typed table without a pandas index or private metadata."""
+    schema = fold_schema(task)
+    rows = [
+        dict(zip(schema.names, (task, dataset, method, fold, *fields), strict=True))
+        for method in sorted(methods)
+        for fold, fields in enumerate(methods[method], 1)
+    ]
+    buf = io.BytesIO()
+    pq.write_table(pa.Table.from_pylist(rows, schema=schema), buf, compression="zstd")
+    return buf.getvalue()
+
+
 def export(base, version):
     """Build the exact upload in memory. Never traverse a user-supplied upload folder."""
     verify_release(base, version)
     catalog = reviewed_catalog()
-    files, coverage = {}, defaultdict(set)
+    groups = defaultdict(dict)
     for (task, _, _), result in release(base, version).items():
         dataset, method = result.metrics.parts[-4:-2]
         if dataset not in catalog["datasets"][task] or method not in catalog["methods"]:
@@ -150,72 +187,95 @@ def export(base, version):
         if hashlib.sha256(payload).hexdigest() != result.metrics_sha256:
             raise ValueError("Metrics changed during release")
         folds = json.loads(payload)["folds"]
-        buf = io.StringIO()
-        writer = csv.writer(buf, lineterminator="\n")
-        writer.writerow(("task", "dataset", "method", "fold", *SCORES[task], *TIMES))
-        for i in range(1, 6):
-            writer.writerow(
-                (task, dataset, method, i, *measures(task, folds[str(i)], result.timed))
-            )
-        path = f"{task}/{dataset}/{method}/folds.csv"
-        if path in files:
+        methods = groups[task, dataset]
+        if method in methods:
             raise ValueError("Duplicate public cell")
-        files[path] = buf.getvalue().encode()
-        coverage[task, dataset].add(method)
-    check_panel(coverage, version)
+        methods[method] = [measures(task, folds[str(i)], result.timed) for i in range(1, 6)]
+    check_panel(groups, version)
+    files = {
+        f"{task}/{dataset}.parquet": _partition(task, dataset, methods)
+        for (task, dataset), methods in sorted(groups.items())
+    }
     files["catalog.json"] = encode(catalog)
     files["README.md"] = (ROOT / "dataset.md").read_bytes()
     files["cover.svg"] = (ROOT / "cover.svg").read_bytes()
     return files
 
 
+def _validate_measures(fields, path):
+    if (
+        fields[0] is None
+        or fields[-5] is None
+        or any(x is not None and not math.isfinite(x) for x in fields)
+    ):
+        raise ValueError(f"Missing primary score, bias or nonfinite value in {path}")
+    fit, predict, search, total = fields[-4:]
+    if any(x is not None and x < 0 for x in fields[-4:]):
+        raise ValueError(f"Negative timing in {path}")
+    if (fit is None) != (predict is None) or (fit is None and search is not None):
+        raise ValueError(f"Incomplete timing in {path}")
+    if fit is None or search is None:
+        if total is not None:
+            raise ValueError(f"Unmeasured total time in {path}")
+    elif total is None or not math.isclose(fit + predict + search, total):
+        raise ValueError(f"Inconsistent total time in {path}")
+
+
+def _read_partition(path, content, task, dataset, catalog):
+    """Group by explicit method and fold keys, independent of physical row order."""
+    schema = fold_schema(task)
+    try:
+        table = pq.read_table(pa.BufferReader(content), use_threads=False)
+    except (pa.ArrowInvalid, OSError) as exc:
+        raise ValueError(f"Invalid Parquet file: {path}") from exc
+    if not table.schema.equals(schema, check_metadata=True):
+        raise ValueError(f"Unrecognized schema in {path}")
+    methods = {}
+    keys = schema.names[4:]
+    for row in table.to_pylist():
+        method, fold = row["method"], row["fold"]
+        if (
+            row["task"] != task
+            or row["dataset"] != dataset
+            or method not in catalog["methods"]
+            or fold not in range(1, 6)
+        ):
+            raise ValueError(f"Invalid record in {path}")
+        values = methods.setdefault(method, [None] * 5)
+        if values[fold - 1] is not None:
+            raise ValueError(f"Duplicate fold in {path}")
+        fields = [row[key] for key in keys]
+        _validate_measures(fields, path)
+        values[fold - 1] = fields
+    if not methods or any(None in values for values in methods.values()):
+        raise ValueError(f"Expected five folds per method in {path}")
+    return methods
+
+
 def bundle(files, version):
-    """Read the same CSV bytes exposed through the Dataset viewer."""
+    """Build both browser payloads from the public Parquet files alone."""
     catalog = reviewed_catalog()
     if files["catalog.json"] != encode(catalog):
         raise ValueError("Dataset catalog differs from the reviewed public catalog")
-    coverage = defaultdict(set)
-    data = {}
-    for task, keys in SCORES.items():
-        data[task] = {"keys": [*keys, *TIMES], "methods": {}, "datasets": {}, "folds": {}}
-    for path, content in sorted(files.items()):
-        if not path.endswith("/folds.csv"):
-            continue
-        task, dataset, method, _ = path.split("/")
-        if dataset not in catalog["datasets"].get(task, {}) or method not in catalog["methods"]:
-            raise ValueError("Unregistered public alias")
-        coverage[task, dataset].add(method)
+    data = {
+        task: {"keys": [*keys, *TIMES], "methods": {}, "datasets": {}, "folds": {}}
+        for task, keys in SCORES.items()
+    }
+    coverage = {}
+    for path in sorted(files.keys() - PUBLIC_ASSETS):
+        match = PARTITION.fullmatch(path)
+        if not match:
+            raise ValueError(f"Unexpected Dataset file: {path}")
+        task, dataset = match.groups()
+        if dataset not in catalog["datasets"][task]:
+            raise ValueError("Unregistered public dataset")
+        methods = _read_partition(path, files[path], task, dataset, catalog)
+        coverage[task, dataset] = methods
         part = data[task]
-        rows = csv.reader(io.StringIO(content.decode()))
-        if next(rows, None) != ["task", "dataset", "method", "fold", *part["keys"]]:
-            raise ValueError(f"Unrecognized schema in {path}")
-        values = []
-        for i, row in enumerate(rows, 1):
-            if row[:4] != [task, dataset, method, str(i)] or len(row) != 4 + len(part["keys"]):
-                raise ValueError(f"Invalid record in {path}")
-            fields = [float(v) if v else None for v in row[4:]]
-            if (
-                fields[0] is None
-                or fields[-5] is None
-                or any(x is not None and not math.isfinite(x) for x in fields)
-            ):
-                raise ValueError(f"Missing primary score, bias or nonfinite value in {path}")
-            fit, predict, search, total = fields[-4:]
-            if any(x is not None and x < 0 for x in fields[-4:]):
-                raise ValueError(f"Negative timing in {path}")
-            if (fit is None) != (predict is None) or (fit is None and search is not None):
-                raise ValueError(f"Incomplete timing in {path}")
-            if fit is None or search is None:
-                if total is not None:
-                    raise ValueError(f"Unmeasured total time in {path}")
-            elif total is None or not math.isclose(fit + predict + search, total):
-                raise ValueError(f"Inconsistent total time in {path}")
-            values.append(fields)
-        if len(values) != 5:
-            raise ValueError(f"Expected five folds in {path}")
-        part["folds"].setdefault(dataset, {})[method] = values
+        part["folds"][dataset] = methods
         part["datasets"][dataset] = catalog["datasets"][task][dataset]
-        part["methods"][method] = catalog["methods"][method]
+        for method in methods:
+            part["methods"][method] = catalog["methods"][method]
     check_panel(coverage, version)
     return {f"{version}/{task}.json": encode(part) for task, part in data.items()}
 
@@ -251,15 +311,17 @@ def build(files, version, revision):
     space.update(bundle(files, version))
     validate_assets(space)
     space["README.md"] = (ROOT / "space.md").read_bytes()
-    space["release.json"] = encode({"version": version, "revision": revision, "dataset": HUB})
+    space["release.json"] = encode(
+        {
+            "version": version,
+            "revision": revision,
+            "dataset": HUB,
+            "tag": dataset_tag(version),
+            "format": "parquet",
+            "versions": {version: revision},
+        }
+    )
     return space
-
-
-def git_id(content):
-    """Compare local bytes to Hub metadata without downloading hundreds of CSVs again."""
-    return hashlib.sha1(
-        f"blob {len(content)}\0".encode() + content, usedforsecurity=False
-    ).hexdigest()
 
 
 def space_history(api, space, version):
@@ -296,17 +358,10 @@ def space_history(api, space, version):
     space["release.json"] = encode({**current, "versions": versions})
 
 
-def _same_contents(remote, content):
-    if remote.lfs:
-        return hashlib.sha256(content).hexdigest() == remote.lfs.sha256
-    return git_id(content) == remote.blob_id
-
-
 def matches(info, files):
     remote = {f.rfilename: f for f in info.siblings if f.rfilename != ".gitattributes"}
     return set(files) == set(remote) and all(
-        _same_contents(remote[name], content)
-        for name, content in files.items()
+        same_contents(remote[name], content) for name, content in files.items()
     )
 
 
@@ -317,15 +372,18 @@ def publish(api, kind, files, version):
     def inspect(revision):
         return api.repo_info(HUB, repo_type=kind, revision=revision, files_metadata=True)
 
-    tagged = kind == "dataset" and version in {
+    tag_name = dataset_tag(version)
+    tagged = kind == "dataset" and tag_name in {
         tag.name for tag in api.list_repo_refs(HUB, repo_type=kind).tags
     }
-    info = inspect(version if tagged else "main")
+    if kind == "dataset" and version == "v1" and not tagged:
+        raise ValueError("Missing immutable v1-parquet tag")
+    info = inspect(tag_name if tagged else "main")
     if tagged:
         # The card on main can evolve without moving a historical results tag.
         pinned = {f.rfilename: f for f in info.siblings}
         if set(pinned) - {".gitattributes"} != set(files) or any(
-            not _same_contents(pinned[k], b) for k, b in files.items() if k != "README.md"
+            not same_contents(pinned[k], b) for k, b in files.items() if k != "README.md"
         ):
             raise ValueError(f"{version} already exists with different contents")
         return info.sha
@@ -341,7 +399,7 @@ def publish(api, kind, files, version):
             operations=[
                 CommitOperationAdd(path_in_repo=name, path_or_fileobj=data)
                 for name, data in files.items()
-                if name not in previous or not _same_contents(previous[name], data)
+                if name not in previous or not same_contents(previous[name], data)
             ],
             commit_message=f"Publish CreditArena {version} {kind}",
         )
@@ -349,7 +407,7 @@ def publish(api, kind, files, version):
         if not matches(info, files):
             raise ValueError("Remote file verification failed")
     if kind == "dataset" and not tagged:
-        api.create_tag(HUB, repo_type=kind, tag=version, revision=info.sha)
+        api.create_tag(HUB, repo_type=kind, tag=tag_name, revision=info.sha)
     return info.sha
 
 
@@ -358,7 +416,9 @@ def main():
     parser.add_argument(
         "--output", type=Path, default=Path("output"), help="Private benchmark output"
     )
-    parser.add_argument("--version", required=True, help="Explicit immutable release, e.g. v1")
+    parser.add_argument(
+        "--version", required=True, help="Benchmark version, e.g. v1 for the v1-parquet Dataset tag"
+    )
     parser.add_argument("--preview", type=Path, help="New directory for an offline review")
     parser.add_argument(
         "--publish", action="store_true", help="Update the named Hub Dataset and Space"
@@ -370,7 +430,7 @@ def main():
     )
     args = parser.parse_args()
     if not VERSION.fullmatch(args.version):
-        parser.error("Use an explicit release tag")
+        parser.error("Use an explicit benchmark version")
     if args.preview and args.preview.exists():
         parser.error("Choose a new preview directory")
     if args.publish:
@@ -399,7 +459,8 @@ def main():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
     print(
-        f"{args.version}: {sum(path.endswith('.csv') for path in files)} cells, dataset {revision}"
+        f"{args.version}: {sum(path.endswith('.parquet') for path in files)} Parquet files, "
+        f"dataset {dataset_tag(args.version)} at {revision}"
     )
     if args.publish:
         print("Space", publish(api, "space", space, args.version))

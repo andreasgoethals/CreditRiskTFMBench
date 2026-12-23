@@ -1,13 +1,17 @@
 """Exercise the public boundary without borrower data or a Hub account."""
 
 import hashlib
+import io
 import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from src.utils import arena
+from src.utils import arena_snapshot as snapshot
 
 
 def test_summary_whitelist_and_missing_times():
@@ -76,35 +80,241 @@ def test_private_release_roundtrip(tmp_path, monkeypatch):
     assert len(json.loads(space["v2/lgd.json"])["folds"]["proplgd1"]["catboost"]) == 5
     with pytest.raises(ValueError, match="Incomplete v1"):
         arena.export(tmp_path, "v1")
-    path = "pd/german/catboost/folds.csv"
-    for index, value in [(4, "nan"), (4, ""), (-5, ""), (-4, "-1"), (-1, "7")]:
-        rows = files[path].decode().splitlines()
-        fields = rows[1].split(",")
-        fields[index] = value
-        rows[1] = ",".join(fields)
-        with pytest.raises(ValueError):
-            arena.bundle({**files, path: "\n".join(rows).encode()}, "v2")
+    assert set(files) == {
+        "pd/german.parquet",
+        "lgd/proplgd1.parquet",
+        "catalog.json",
+        "README.md",
+        "cover.svg",
+    }
+    for task, ds in (("pd", "german"), ("lgd", "proplgd1")):
+        table = pq.read_table(pa.BufferReader(files[f"{task}/{ds}.parquet"]))
+        assert table.schema.equals(arena.fold_schema(task), check_metadata=True)
+        assert table.num_rows == 5
+        assert table["fold"].to_pylist() == [1, 2, 3, 4, 5]
+        assert table["CalibrationBias"].to_pylist() == [-0.02] * 5
+        assert table[arena.SCORES[task][0]].to_pylist() == [0.6] * 5
+        assert all(table[key].null_count == 5 for key in arena.TIMES)
+        assert not {"ObservedMean", "PredictedMean", "predictions", "private"} & set(
+            table.column_names
+        )
+    assert json.loads(space["release.json"])["format"] == "parquet"
+
+
+@pytest.fixture
+def partitions():
+    def records(task):
+        return [
+            [0.5 + i / 100, *([None] * (len(arena.SCORES[task]) - 2)), 0.0, 1.0, 2.0, 0.0, 3.0]
+            for i in range(5)
+        ]
+
+    return {
+        "catalog.json": arena.encode(arena.reviewed_catalog()),
+        "pd/german.parquet": arena._partition("pd", "german", {"catboost": records("pd")}),
+        "lgd/proplgd1.parquet": arena._partition("lgd", "proplgd1", {"catboost": records("lgd")}),
+    }
+
+
+def _pack(table):
+    buf = io.BytesIO()
+    pq.write_table(table, buf)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("AUC", float("nan")),
+        ("AUC", None),
+        ("CalibrationBias", None),
+        ("AP", float("inf")),
+        ("fit_time", -1.0),
+        ("predict_time", None),
+        ("hpo_time", None),
+        ("total_time", 7.0),
+        ("fold", 0),
+        ("fold", 2),
+        ("fold", None),
+        ("task", "lgd"),
+        ("method", "private"),
+        ("dataset", "wrong"),
+    ],
+)
+def test_reject_invalid_public_rows(partitions, key, value):
+    path = "pd/german.parquet"
+    table = pq.read_table(pa.BufferReader(partitions[path]))
+    rows = table.to_pylist()
+    rows[0][key] = value
+    partitions[path] = _pack(pa.Table.from_pylist(rows, schema=table.schema))
+    with pytest.raises(ValueError):
+        arena.bundle(partitions, "v2")
+
+
+def test_parquet_identity_and_coverage(partitions):
+    path = "pd/german.parquet"
+    table = pq.read_table(pa.BufferReader(partitions[path]))
+    other = table.set_column(2, "method", pa.array(["causilo"] * 5))
+    both = pa.concat_tables([table, other])
+    expected = arena.bundle({**partitions, path: _pack(both)}, "v2")
+    shuffled = both.take([9, 0, 8, 1, 7, 2, 6, 3, 5, 4])
+    assert arena.bundle({**partitions, path: _pack(shuffled)}, "v2") == expected
+    methods = json.loads(expected["v2/pd.json"])["folds"]["german"]
+    assert set(methods) == {"catboost", "causilo"}
+    assert [row[0] for row in methods["causilo"]] == table["AUC"].to_pylist()
     with pytest.raises(ValueError, match="five folds"):
-        arena.bundle({**files, path: b"\n".join(files[path].splitlines()[:-1])}, "v2")
-    files["pd/german/catboost/folds.csv"] += b"bad record"
-    with pytest.raises(ValueError, match="Invalid record"):
-        arena.bundle(files, "v2")
+        arena.bundle({**partitions, path: _pack(both.slice(1))}, "v2")
+    with pytest.raises(ValueError, match="Duplicate fold"):
+        arena.bundle({**partitions, path: _pack(pa.concat_tables([table, table]))}, "v2")
+    hmeq = other.set_column(1, "dataset", pa.array(["hmeq"] * 5))
+    with pytest.raises(ValueError, match="Incomplete pd panel"):
+        arena.bundle({**partitions, "pd/hmeq.parquet": _pack(hmeq)}, "v2")
+
+
+def test_reject_extra_columns_metadata_and_unexpected_files(partitions):
+    path = "pd/german.parquet"
+    table = pq.read_table(pa.BufferReader(partitions[path]))
+    for invalid in (
+        table.append_column("private", pa.array(range(5))),
+        table.replace_schema_metadata({"source": "confidential"}),
+        table.set_column(4, "AUC", pa.array([0.6] * 5, type=pa.float32())),
+    ):
+        with pytest.raises(ValueError, match="schema"):
+            arena.bundle({**partitions, path: _pack(invalid)}, "v2")
+    with pytest.raises(ValueError, match="Invalid Parquet"):
+        arena.bundle({**partitions, path: b"bad record"}, "v2")
+    with pytest.raises(ValueError, match="Unexpected Dataset"):
+        arena.bundle({**partitions, "pd/german/catboost/folds.csv": b"stale"}, "v2")
+
+
+def test_card_matches_parquet_schema():
+    import yaml
+
+    card = yaml.safe_load((arena.ROOT / "dataset.md").read_text(encoding="utf-8").split("---")[1])
+    configs = {item["config_name"]: item["data_files"] for item in card["configs"]}
+    types = {pa.string(): "string", pa.int64(): "int64", pa.float64(): "float64"}
+    assert set(configs) == set(arena.SCORES)
+    for info in card["dataset_info"]:
+        task = info["config_name"]
+        assert configs[task] == [{"split": "test", "path": f"{task}/*.parquet"}]
+        assert info["features"] == [
+            {"name": field.name, "dtype": types[field.type]} for field in arena.fold_schema(task)
+        ]
+
+
+def _remote(name, content):
+    return SimpleNamespace(
+        rfilename=name, lfs=SimpleNamespace(sha256=hashlib.sha256(content).hexdigest())
+    )
+
+
+def test_public_snapshot_downloads_pinned_binaries_anonymously(tmp_path, monkeypatch):
+    import huggingface_hub as hub
+
+    assert snapshot.dataset_tag("v1") == "v1-parquet"
+    assert snapshot.dataset_tag("v2") == "v2"
+    assert snapshot.dataset_tag("v2.1") == "v2.1"
+    with pytest.raises(ValueError):
+        snapshot.dataset_tag("main")
+    paths = snapshot.PUBLIC_ASSETS | {"pd/german.parquet", "lgd/proplgd1.parquet"}
+    info = SimpleNamespace(sha="a" * 40, siblings=[_remote(p, p.encode()) for p in paths])
+
+    def inspect(name, repo_type, revision, files_metadata):
+        assert (name, repo_type, files_metadata) == (arena.HUB, "dataset", True)
+        assert revision in {"v1-parquet", "v2"}
+        return info
+
+    def download(name, path, *, repo_type, revision, token):
+        assert (name, repo_type, revision, token) == (arena.HUB, "dataset", info.sha, False)
+        dest = tmp_path / Path(path).name
+        dest.write_bytes(path.encode())
+        return dest
+
+    def client(token):
+        assert token is False
+        return SimpleNamespace(repo_info=inspect)
+
+    monkeypatch.setattr(hub, "HfApi", client)
+    monkeypatch.setattr(hub, "hf_hub_download", download)
+    with pytest.raises(ValueError, match="verified v1 release"):
+        snapshot.public_snapshot("v1")
+    sha, files = snapshot.public_snapshot("v2")
+    assert sha == info.sha and files == {p: p.encode() for p in paths}
+    info.siblings[0].lfs.sha256 = "0" * 64
+    with pytest.raises(ValueError, match="verification failed"):
+        snapshot.public_snapshot("v2")
+    info.siblings.append(_remote("../private.parquet", b"private"))
+    with pytest.raises(ValueError, match="inventory"):
+        snapshot.public_snapshot("v2")
+
+
+def test_publisher_builds_from_downloaded_parquet(monkeypatch, partitions):
+    import sys
+
+    import huggingface_hub as hub
+
+    calls = []
+    sha = "a" * 40
+    remote = dict(partitions)
+    original_build = arena.build
+
+    def publish(api, kind, files, version):
+        calls.append(kind)
+        if kind == "dataset":
+            assert files is partitions
+        else:
+            assert json.loads(files["release.json"])["revision"] == sha
+        return sha
+
+    def download(version):
+        calls.append("download")
+        return sha, remote
+
+    def build(files, version, revision):
+        if revision != "preview":
+            assert files is remote
+        return original_build(files, version, revision)
+
+    monkeypatch.setattr(sys, "argv", ["arena", "--version", "v2", "--publish"])
+    monkeypatch.setattr(hub, "HfApi", object)
+    monkeypatch.setattr(arena, "export", lambda *_: partitions)
+    monkeypatch.setattr(arena, "space_history", lambda *_: None)
+    monkeypatch.setattr(arena, "publish", publish)
+    monkeypatch.setattr(arena, "public_snapshot", download)
+    monkeypatch.setattr(arena, "build", build)
+    arena.main()
+    assert calls == ["dataset", "download", "space"]
+
+    calls.clear()
+    monkeypatch.setattr(sys, "argv", ["arena", "--version", "v2", "--publish", "--from-hub"])
+    monkeypatch.setattr(arena, "export", lambda *_: pytest.fail("private export called"))
+    arena.main()
+    assert calls == ["download", "space"]
 
 
 def test_hub_pin_requires_exact_files():
     files = {"one": b"approved"}
     info = SimpleNamespace(
-        siblings=[SimpleNamespace(rfilename="one", lfs=None, blob_id=arena.git_id(b"approved"))]
+        siblings=[
+            SimpleNamespace(
+                rfilename="one",
+                lfs=None,
+                blob_id=hashlib.sha1(b"blob 8\0approved", usedforsecurity=False).hexdigest(),
+            )
+        ]
     )
     assert arena.matches(info, files)
     assert not arena.matches(info, {"one": b"change"})
     assert not arena.matches(info, {**files, "extra": b"extra"})
     api = SimpleNamespace(
-        list_repo_refs=lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1")]),
+        list_repo_refs=lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1-parquet")]),
         repo_info=lambda *a, **k: info,
     )
     with pytest.raises(ValueError, match="already exists"):
         arena.publish(api, "dataset", {"one": b"change"}, "v1")
+    api.list_repo_refs = lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1")])
+    with pytest.raises(ValueError, match="Missing immutable v1-parquet tag"):
+        arena.publish(api, "dataset", files, "v1")
 
 
 def test_arena_runtime_matches_workstation():

@@ -1,6 +1,6 @@
 # Reproducing the analyses
 
-The [versioned fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) support comparisons of the methods in Experiment 1. To work with those results alone, follow the [local preview instructions](CREDITARENA.md#rebuild-the-space-from-a-public-release). Start with the [full installation](../README.md#try-the-code) and run the commands below from the repository root. The experiments require prepared data or private results. The [CreditArena figure](#reproduce-the-creditarena-figure) uses only public inputs.
+The [versioned fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) support comparisons of the methods in Experiment 1. To work with those results alone, follow the [local preview instructions](CREDITARENA.md#rebuild-the-space-from-a-public-release). Start with the [full installation](../README.md#try-the-code) and run the commands below from the repository root. The experiments require prepared data or private results. The [CreditArena figure](#reproduce-the-creditarena-figure) uses only public inputs.
 
 ## Run one dataset and method
 
@@ -28,7 +28,7 @@ The [preflight configuration](../config/experiment0/preflight.yaml) limits a che
 
 ## Rebuild the reports
 
-The Experiment 1 notebooks use **CreditArena v1**. Its 924 evaluations cover 4,620 folds. The private inventory identifies the metrics and predictions for each dataset and method. The reader accepts either the original files or immutable SQLite partitions. Both use the same inventory and verify the same checksums.
+The Experiment 1 notebooks use **CreditArena v1**. Its 924 evaluations cover 4,620 folds. The private inventory identifies the metrics and predictions for each dataset and method. The reader accepts either the original files or immutable SQLite partitions. Both use the same inventory and verify the same checksums. The [public Parquet files](CREDITARENA.md#use-the-fold-results) contain the approved fold summaries. Analyses of individual predictions still require the private results.
 
 ```text
 output/experiment1/

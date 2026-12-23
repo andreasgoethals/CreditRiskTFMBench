@@ -1,88 +1,56 @@
-"""Read the public results from a pinned, anonymous Hub snapshot using one Git transfer."""
+"""Download an immutable public CreditArena release, including Hub-managed binary files."""
 
 from __future__ import annotations
 
-import io
-import os
+import hashlib
 import re
-import subprocess
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 HUB = "AndreasG2001/CreditArena"
+# Figure S35 uses the original CSV release and its archived Space.
 PAPER_REVISION = "1da1d2a2550cdb447d53fbb2fd119821481b681e"
+PARQUET_REVISION = "0312b04e9d630c58d9eb968b3cb9c3b779174867"
 VERSION = re.compile(r"v[1-9][0-9]*(?:\.[0-9]+)*")
 ALIAS = re.compile(r"[a-z0-9][a-z0-9._-]*")
+PARTITION = re.compile(rf"(pd|lgd)/({ALIAS.pattern})\.parquet")
+PUBLIC_ASSETS = {"catalog.json", "README.md", "cover.svg"}
 
 
-def read_tree(repo: Path, revision: str) -> dict[str, bytes]:
-    """Read regular Git blobs directly. Avoid checkout filters and newline conversion."""
+def dataset_tag(version: str) -> str:
+    """The paper's v1 tag stays immutable. Both encodings represent one benchmark."""
+    if not VERSION.fullmatch(version):
+        raise ValueError("Use an explicit release version")
+    return "v1-parquet" if version == "v1" else version
 
-    def git(*args, stdin=None):
-        return subprocess.check_output(["git", "-C", str(repo), *args], input=stdin, timeout=90)
 
-    records = git("ls-tree", "-r", "-z", revision).split(b"\0")
-    paths = {}
-    for record in filter(None, records):
-        meta, raw = record.split(b"\t", 1)
-        mode, kind, oid = meta.split()
-        name = raw.decode("utf-8")
-        if (mode, kind) != (b"100644", b"blob"):
-            raise ValueError("Unsupported object in Dataset")
-        if name == ".gitattributes":
-            continue
-        if name not in {"catalog.json", "README.md", "cover.svg"}:
-            fields = name.split("/")
-            if (
-                len(fields) != 4
-                or fields[0] not in {"pd", "lgd"}
-                or not all(ALIAS.fullmatch(s) for s in fields[1:3])
-                or fields[3] != "folds.csv"
-            ):
-                raise ValueError("Unexpected file in Dataset")
-        paths[name] = oid
-    batch = b"".join(oid + b"\n" for oid in paths.values())
-    stream = io.BytesIO(git("cat-file", "--batch", stdin=batch))
-    files = {}
-    for path, oid in paths.items():
-        current, kind, length = stream.readline().split()
-        content = stream.read(int(length))
-        if current != oid or kind != b"blob" or stream.read(1) != b"\n":
-            raise ValueError("Invalid Dataset object stream")
-        files[path] = content
-    return files
+def same_contents(remote, content: bytes) -> bool:
+    """Check Hub files against their LFS SHA-256 or regular Git blob ID."""
+    if remote.lfs:
+        return hashlib.sha256(content).hexdigest() == remote.lfs.sha256
+    blob = f"blob {len(content)}\0".encode() + content
+    return hashlib.sha1(blob, usedforsecurity=False).hexdigest() == remote.blob_id
 
 
 def public_snapshot(version: str) -> tuple[str, dict[str, bytes]]:
-    """Fetch one public tag without requiring any private inputs or Hub credentials."""
-    if not VERSION.fullmatch(version):
-        raise ValueError("Use an explicit release tag")
-    with TemporaryDirectory(prefix="creditarena-") as directory:
-        repo = Path(directory) / "dataset.git"
-        subprocess.run(
-            [
-                "git",
-                "-c",
-                "credential.helper=",
-                "clone",
-                "--bare",
-                "--quiet",
-                "--depth=1",
-                "--single-branch",
-                "--branch",
-                version,
-                f"https://huggingface.co/datasets/{HUB}",
-                str(repo),
-            ],
-            check=True,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-            timeout=120,
-        )
-        revision = subprocess.check_output(
-            ["git", "-C", str(repo), "rev-parse", f"refs/tags/{version}^{{commit}}"],
-            text=True,
-            timeout=20,
-        ).strip()
-        if version == "v1" and revision != PAPER_REVISION:
-            raise ValueError("The v1 tag no longer matches the paper release")
-        return revision, read_tree(repo, revision)
+    """Resolve the tag once and read only public files at that exact commit."""
+    from huggingface_hub import HfApi, hf_hub_download
+
+    tag = dataset_tag(version)
+    info = HfApi(token=False).repo_info(HUB, repo_type="dataset", revision=tag, files_metadata=True)
+    if not info.sha or not re.fullmatch(r"[a-f0-9]{40}", info.sha):
+        raise ValueError("Invalid Dataset commit")
+    if version == "v1" and info.sha != PARQUET_REVISION:
+        raise ValueError("The Parquet tag no longer matches the verified v1 release")
+    paths = {f.rfilename: f for f in info.siblings if f.rfilename != ".gitattributes"}
+    if not PUBLIC_ASSETS.issubset(paths) or any(
+        not PARTITION.fullmatch(name) for name in paths.keys() - PUBLIC_ASSETS
+    ):
+        raise ValueError("Unexpected Dataset inventory")
+    files = {}
+    for name, metadata in paths.items():
+        path = hf_hub_download(HUB, name, repo_type="dataset", revision=info.sha, token=False)
+        content = Path(path).read_bytes()
+        if not same_contents(metadata, content):
+            raise ValueError(f"Dataset file verification failed: {name}")
+        files[name] = content
+    return info.sha, files

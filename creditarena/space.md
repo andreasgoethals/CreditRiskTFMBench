@@ -16,4 +16,6 @@ Choose probability of default (PD) or loss given default (LGD). Start with **Lea
 
 Under **Statistical tests**, the family comparison selects the best-ranked TFM, gradient boosting method and deep tabular model, then ranks them again alongside logistic or linear regression. This comparison is exploratory because it selects and evaluates the methods on the same datasets.
 
-[Download the fold scores](https://huggingface.co/datasets/AndreasG2001/CreditArena) · [Rebuild the Space from a public tag](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CREDITARENA.md) · [Contribute a method or dataset](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md)
+The leaderboard uses the [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet). The build validates all five folds for each method and dataset before generating the two task views. Use **CSV** on the leaderboard to download the current comparison.
+
+[Browse the fold scores](https://huggingface.co/datasets/AndreasG2001/CreditArena) · [Rebuild the Space from a public tag](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CREDITARENA.md) · [Contribute a method or dataset](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md)

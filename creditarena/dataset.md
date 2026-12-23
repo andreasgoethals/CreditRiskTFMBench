@@ -108,11 +108,11 @@ configs:
   default: true
   data_files:
   - split: test
-    path: "pd/*/*/folds.csv"
+    path: "pd/*.parquet"
 - config_name: lgd
   data_files:
   - split: test
-    path: "lgd/*/*/folds.csv"
+    path: "lgd/*.parquet"
 ---
 ![CreditArena](cover.svg)
 
@@ -120,25 +120,25 @@ configs:
 
 [Explore the leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Methods and reproducibility](https://github.com/andreasgoethals/CreditRiskTFMBench) · [Research paper](https://arxiv.org/abs/2605.18147)
 
-Each row describes **one held-out fold** for one method on one dataset in Experiment 1. The PD configuration covers probability of default and the LGD configuration covers loss given default. The `v1` release contains 3,220 PD fold scores (14 datasets × 46 methods × 5 folds) and 1,400 LGD fold scores (7 datasets × 40 methods × 5 folds). Pin a tag when citing results. Later tags can reuse unchanged files.
+Each row describes **one held-out fold** for one method on one dataset in Experiment 1. The PD configuration covers probability of default and the LGD configuration covers loss given default. The `v1` release contains 3,220 PD fold scores (14 datasets × 46 methods × 5 folds) and 1,400 LGD fold scores (7 datasets × 40 methods × 5 folds). The [v1-parquet tag](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) contains one file per dataset. The [original v1 tag](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) preserves the same results in CSV format.
 
 ```python
 from datasets import load_dataset
 
-folds = load_dataset("AndreasG2001/CreditArena", "pd", revision="v1", split="test")
+folds = load_dataset("AndreasG2001/CreditArena", "pd", revision="v1-parquet", split="test")
 print(folds.to_pandas().groupby(["dataset", "method"]).AUC.mean())
 ```
 
 ## Interpretation
 
-- Use `catalog.json` for dataset aliases, method names and families. Each `task/dataset/method/folds.csv` contains folds 1 to 5. All methods share the split within each dataset. Average all five folds before summarizing across datasets. Each dataset carries equal weight.
+- Use `catalog.json` for dataset aliases, method names and families. Each `pd/<dataset>.parquet` or `lgd/<dataset>.parquet` contains folds 1 to 5 for every method. Identify a row by `task`, `dataset`, `method` and `fold`. All methods share the split within each dataset. Average all five folds before summarizing across datasets. Each dataset carries equal weight.
 - AUC and R² are the primary scores. Larger values are better. Signed calibration bias equals the average observed outcome minus the average forecast. A positive value means underprediction. The ideal bias is zero.
 - For PD, classification rates use the recorded decisions. AP is average precision. AP_minus_baseline subtracts the event rate. AP_adjusted accounts for the event rate. Brier, log loss, expected calibration error (ECE) and normalized expected loss are minimized. Profit and loss depend on the benchmark cost assumptions.
 - For LGD, minimize error measures and maximize R², explained variance and correlations. MAPE omits zero outcomes. See the [metric definitions](https://github.com/andreasgoethals/CreditRiskTFMBench/tree/main/src) for implementation details.
-- Times are seconds per fold. Total time adds hyperparameter search, final fit and test inference. A skipped search contributes zero. Blank entries mean unavailable or undefined. Many older evaluations lack comparable timing. Inference is for the entire test fold, so workloads differ between datasets.
+- Times are seconds per fold. Total time adds hyperparameter search, final fit and test inference. A skipped search contributes zero. Null values indicate unavailable or undefined measurements. Many older evaluations lack comparable timing. Inference is for the entire test fold, so workloads differ between datasets.
 
 ## Scope and reproducibility
 
 The current benchmark expands the method roster in the [preprint](https://arxiv.org/abs/2605.18147v3). Use the [v1 results report](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/output/All_Results.md) for the corresponding tables. You can [rebuild the Space](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CREDITARENA.md#rebuild-the-space-from-a-public-release) directly from a public tag.
 
-The CSVs contain numerical summaries only. Access to the original portfolios and individual predictions remains restricted. The results describe these benchmark splits and compute settings. They do not establish suitability for a lending decision.
+The Parquet files contain fold summaries only. Access to the original portfolios and individual predictions remains restricted. The results describe these benchmark splits and compute settings. They do not establish suitability for a lending decision.

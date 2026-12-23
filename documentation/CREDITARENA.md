@@ -33,13 +33,29 @@ Choose hyperparameter optimization (HPO), training or fitting, inference, or tot
 
 Zoom with the wheel, pinch or +/−. Drag or use the arrow keys to pan. **Fit all** resets the view. **Locate** highlights a method and **SVG** downloads the chart.
 
+## Use the fold results
+
+The [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) has one file per dataset. Each of the 14 PD files contains 230 rows (46 methods × 5 folds). Each of the seven LGD files contains 200 rows (40 methods × 5 folds). Use the columns `task`, `dataset`, `method` and `fold` to identify a result. A null means that a measure is unavailable or undefined.
+
+For example, with the Python `datasets` package installed, load the PD results and compute the five-fold AUC for each method on each dataset.
+
+```python
+from datasets import load_dataset
+
+pd = load_dataset("AndreasG2001/CreditArena", "pd", revision="v1-parquet", split="test")
+auc = pd.to_pandas().groupby(["dataset", "method"])["AUC"].mean()
+```
+
+Use `"lgd"` and `"R2"` for loss prediction. The [original CSV archive](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) and the Parquet release contain identical results. The **CSV** button in the Space exports the comparison on screen.
+
 ## Rebuild the Space from a public release
 
-From a repository checkout with Git and Python 3.10–3.12, choose a new preview directory and run the following commands.
+From the repository root, use Python 3.10–3.12 and choose a new preview directory. If you already installed the research environment, skip the first command.
 
 ```bash
+python -m pip install "pyarrow>=14,<26" "huggingface-hub>=0.33.2,<2"
 python -m src.utils.arena --from-hub --version v1 --preview ../creditarena-preview
 python -m http.server 8000 --bind 127.0.0.1 --directory ../creditarena-preview/space
 ```
 
-Open [the local preview](http://127.0.0.1:8000). The first command downloads the public v1 tag anonymously, validates the fold records and builds the site. Only the generated `space` directory needs to be served. Its `release.json` identifies the exact Dataset revision. The site combines the public fold summaries with [dataset profiles](../creditarena/datasets-v1.json) drawn from the [benchmark report](../output/All_Results.md#the-credit-datasets).
+Open [the local preview](http://127.0.0.1:8000). The builder resolves benchmark version `v1` to the immutable `v1-parquet` tag, downloads the public files anonymously and verifies their hashes, schemas and fold coverage. It builds `v1/pd.json` and `v1/lgd.json` for the browser and records the Dataset tag and commit in `release.json`. Serve only the generated `space` directory. The site combines the public fold summaries with [dataset profiles](../creditarena/datasets-v1.json) drawn from the [benchmark report](../output/All_Results.md#the-credit-datasets).

@@ -65,10 +65,16 @@ def test_immutable_tag_checks_lfs_contents():
     data = b"example"
     digest = hashlib.sha256(data).hexdigest()
     item = SimpleNamespace(rfilename="test", lfs=SimpleNamespace(sha256=digest), blob_id="pointer")
-    info = SimpleNamespace(siblings=[item], sha="original")
+
+    def inspect(*args, revision, **kwargs):
+        assert revision == "v1-parquet"
+        return SimpleNamespace(siblings=[item], sha="original")
+
     api = SimpleNamespace(
-        list_repo_refs=lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1")]),
-        repo_info=lambda *a, **k: info,
+        list_repo_refs=lambda *a, **k: SimpleNamespace(
+            tags=[SimpleNamespace(name="v1"), SimpleNamespace(name="v1-parquet")]
+        ),
+        repo_info=inspect,
     )
     assert arena.publish(api, "dataset", {"test": data}, "v1") == "original"
     with pytest.raises(ValueError, match="different contents"):

@@ -1,6 +1,6 @@
 # CreditRiskTFMBench
 
-**[Paper](https://arxiv.org/abs/2605.18147) · [Live leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) · [Contribute](documentation/CONTRIBUTING.md)**
+**[Paper](https://arxiv.org/abs/2605.18147) · [Live leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) · [Contribute](documentation/CONTRIBUTING.md)**
 
 This repository accompanies [*Tabular Foundation Models for Credit Risk Prediction: A Dedicated Review and Empirical Comparison*](https://doi.org/10.48550/arXiv.2605.18147) by Baesens et al. It compares tabular foundation models (TFMs) with gradient boosting, deep tabular networks and classical models on two questions every lender faces. How likely is a borrower to default? If a default occurs, what fraction of the exposure will the lender lose?
 
@@ -53,7 +53,7 @@ Computation time is the median of the dataset means. It covers tuning, fitting o
 
 ## Data and reproducibility
 
-The [public Dataset](https://huggingface.co/datasets/AndreasG2001/CreditArena) contains 4,620 fold summaries across 924 method–dataset pairs. You can [rebuild the leaderboard locally](documentation/CREDITARENA.md#rebuild-the-space-from-a-public-release) from this release using Git and Python. No borrower data or Hugging Face account is required.
+The [public Dataset](https://huggingface.co/datasets/AndreasG2001/CreditArena) contains 4,620 fold summaries across 924 method–dataset pairs. Each of the 21 Parquet files covers one dataset and all its methods. You can [rebuild the leaderboard locally](documentation/CREDITARENA.md#rebuild-the-space-from-a-public-release) without borrower data or a Hugging Face account.
 
 All 14 PD datasets come from public sources. The LGD panel comprises [Freddie Mac](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset), [LendingClub](https://www.kaggle.com/datasets/wordsforthewise/lending-club) and five proprietary portfolios. Access terms vary by source. The repository excludes borrower records, individual predictions, private dataset mappings and source-specific cleaning routines. The full analysis requires the prepared datasets, private results and sampling plans. Some models also require separately licensed checkpoints or GPU access.
 
