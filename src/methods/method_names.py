@@ -105,7 +105,7 @@ _METHOD_CLASSES: dict[str, str] = {
         "mlp", "resnet", "snn", "realmlp", "mlp_plr", "danets", "switchtab",
         "tabnet", "dcn2", "tabm", "node", "grownet", "grande",
         "tangos", "modernNCA", "tabcaps", "bishop", "protogate", "tabr",
-        "dnnr", "tabautopnpnet",
+        "dnnr", "tabautopnpnet", "trc",
     )},
     # ---- Classical ML ------------------------------------------------------
     **{m: CLASSICAL for m in (

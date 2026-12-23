@@ -10,8 +10,8 @@ Three views:
 
 * :func:`expected_loss` -- the optimal expected loss attainable by the
   model's score, given a fixed cost ratio. The denominator is the
-  no-skill baseline (random predictions), so values <1 mean the model
-  beats the baseline; >1 means it underperforms it.
+  cheaper of accepting or rejecting every applicant, so values <1 mean
+  the model beats the best constant decision and >1 that it does not.
 
 * :func:`profit_curve` -- profit as a function of decision threshold,
   parametrised by per-prediction cost / benefit. Returns the optimal
@@ -68,28 +68,22 @@ def expected_loss(
     y_proba: np.ndarray,
     cost_ratio: float = 5.0,
 ) -> float:
-    """Expected total cost under the optimal decision rule for ``y_proba``.
+    """Misclassification cost at the cost-optimal threshold for ``y_proba``.
 
-    Implements (Hand 2009) cost-weighted misclassification:
+    With ``r = cost_ratio`` (false negative over false positive cost), an
+    applicant is rejected when the predicted probability is at least
+    ``1 / (1 + r)`` (Elkan 2001). The normalised cost is
 
     .. math::
-        L = \\frac{
-            c \\cdot P(D=1) \\cdot \\sum I[\\hat y = 0, y = 1]
-            + (1-c) \\cdot P(D=0) \\cdot \\sum I[\\hat y = 1, y = 0]
-        }{
-            c \\cdot P(D=1) + (1-c) \\cdot P(D=0)
-        }
+        L = \\frac{(r \\cdot FN + FP) / n}{\\min(r \\cdot P(D=1), P(D=0))}
 
-    where ``c = cost_ratio / (1 + cost_ratio)`` is the FN weight.
-
-    Returns a value normalised to the random-prediction baseline; lower
-    is better, < 1 means the model beats random.
+    The denominator is the cost of the better constant decision: accepting or
+    rejecting everyone. Lower is better, and < 1 means the model beats it.
     """
     y_true = np.asarray(y_true).astype(int).ravel()
     proba = np.asarray(y_proba).ravel()
 
-    # Optimal threshold = c / (1 + c) where c is the cost ratio (Elkan 2001).
-    # Here cost_ratio = cost_fn / cost_fp, so threshold = 1 / (1 + cost_ratio).
+    # cost_ratio = cost_fn / cost_fp, so the threshold is 1 / (1 + cost_ratio).
     threshold = 1.0 / (1.0 + cost_ratio)
     y_pred = (proba >= threshold).astype(int)
 
@@ -99,8 +93,7 @@ def expected_loss(
 
     weighted_cost = (cost_ratio * fn + 1.0 * fp) / total
 
-    # Random-baseline: a Bernoulli classifier with rate p picks the
-    # cost-minimising rate analytically; this is `min(prior, 1 - prior) * effective_cost`.
+    # Accepting everyone costs prior * cost_ratio; rejecting everyone costs 1 - prior.
     prior = float((y_true == 1).mean())
     baseline = min(prior * cost_ratio, (1.0 - prior) * 1.0)
     if baseline == 0.0:

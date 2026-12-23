@@ -45,7 +45,7 @@ from TALENT.model.method_registry import (
     OutputType,
 )
 
-# Canonical figure labels (TALENT-free module). Re-exported here so the standard
+# Canonical figure labels. Re-exported here so the standard
 # display name for a registry key is discoverable next to the registry itself.
 from src.methods.method_names import (
     FOUNDATION,
@@ -64,12 +64,11 @@ MethodSet = set[str]
 
 @dataclass(frozen=True)
 class PreprocessingConfig:
-    """CreditRiskTFMBench defaults that differ from TALENT's stock defaults.
+    """Fallback policies for arguments that TALENT leaves unset.
 
-    Rationale: credit-risk categoricals are never ordinal, so the wrapper
-    opts for one-hot encoding by default whenever a method does **not**
-    require ``indices``. NaN policies favour deterministic behaviour over
-    training-set statistics.
+    ``TALENT.build_args`` fills the encoding and imputation policies first, so
+    its method-specific defaults take precedence. The values below only apply
+    to an argument namespace in which a policy is still missing.
     """
 
     cat_policy_for_ohe_methods: str = "ohe"
@@ -251,7 +250,7 @@ def _is_missing(value: Any) -> bool:
 
 
 def apply_preprocessing_policies(args: Any, method: str, user_specified: dict | None = None) -> None:
-    """Fill in CreditRiskTFMBench's preferred defaults on ``args`` before calling TALENT.
+    """Fill in the policies still missing on ``args`` before calling TALENT.
 
     TALENT validates and enforces method preprocessing constraints itself
     (via :meth:`MethodSpec.validate_args`); this helper is reduced to
