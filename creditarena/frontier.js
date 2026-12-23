@@ -232,9 +232,10 @@ export function plot(root, rows, opts) {
    </div></div>
    <div class="plot-frame"><svg class="frontier-chart" role="group" tabindex="0" aria-label="${yTitle} against ${xTitle}. Use plus and minus to zoom, arrow keys to pan and Home to reset."></svg>
    <div class="plot-tip" hidden></div></div>
-   <div class="plot-meta"><span class="view-count"></span><span>Drag to pan · Wheel or pinch to zoom</span></div>`;
+   <div class="plot-meta"><span class="view-count"></span><span>Select a point for folds · Wheel or pinch to zoom · Drag to pan</span></div>`;
   const svg = root.querySelector('svg'),
     tip = root.querySelector('.plot-tip');
+  const frameBox = root.querySelector('.plot-frame');
   const btn = (cmd) => root.querySelector('[data-command="' + cmd + '"]');
   const hide = () => {
     tip.hidden = true;
@@ -342,7 +343,10 @@ export function plot(root, rows, opts) {
    <path data-staircase="" clip-path="url(#window-${uid})" d="${stair}" fill="none" stroke="#334359" stroke-width="1.6" stroke-dasharray="6 3"/>${arrow}${labels}${dots}</g>`;
     root.querySelector('.view-count').textContent =
       `${shown.length} of ${points.length} visible · ${efficient.length} on frontier · ${Number((1 / Math.min(view.w, view.h)).toFixed(1))}×`;
-    btn('out').disabled = view.w === 1 && view.h === 1;
+    const full = view.w === 1 && view.h === 1;
+    btn('out').disabled = full;
+    // The full view has nothing to pan, so a vertical swipe scrolls the page.
+    frameBox.classList.toggle('zoomed', !full);
     btn('in').disabled = view.w <= 1 / 64 && view.h <= 1 / 64;
   }
   function redraw() {

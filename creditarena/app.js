@@ -68,7 +68,9 @@ const method = (row) => `<button class="plain model" data-id="${row.id}">${row.n
 const note = (text) => `<p class="note">${text}</p>`;
 const table = (header, rows, cls = '') =>
   `<div class="scroll"><table class="${cls}"><thead><tr>${header}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
-const dialog = (title, html) => {
+// Clicking outside closes a dialog, except where it would discard unapplied choices.
+const dialog = (title, html, closedby = 'any') => {
+  $('modal').setAttribute('closedby', closedby);
   $('modalTitle').textContent = title;
   $('body').innerHTML = html;
   if (!$('modal').open) $('modal').showModal();
@@ -295,6 +297,16 @@ function keepFocus(update) {
   update();
   if (selector && !panel.contains(document.activeElement))
     panel.querySelector(selector)?.focus({ preventScroll: true });
+}
+// A link inside the panel replaces the whole view. Continue from its heading.
+function openView(next) {
+  view = next;
+  render();
+  const title = panel.querySelector('h2');
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+  if (panel.getBoundingClientRect().top < 0 || title.getBoundingClientRect().bottom > innerHeight)
+    panel.scrollIntoView({ block: 'start' });
 }
 function render() {
   if (!data) return;
@@ -661,8 +673,7 @@ function details(id, only) {
     metricBeforeFrontier = null;
     pair = [id];
     $('modal').close();
-    view = 'pair';
-    render();
+    openView('pair');
   };
 }
 // Keep analysis arrays in release order and reorder only the displayed datasets.
@@ -756,17 +767,18 @@ function catalogColumns(fields) {
       .join('')}</div></fieldset>`;
   dialog(
     'Choose dataset columns',
-    `<div class="column-menu">
+    `<div class="column-menu"><div class="selection-list">
     ${block('Dataset structure', ['rows', 'total', 'numeric', 'categorical', 'cells', 'missing', 'missingPct', 'rate'])}
     ${block('Method performance', ['worst', 'mean', 'median', 'best', 'spread', 'leader'])}
-    <div class="tools selection-tools"><button id="defaults">Defaults</button><button id="all">Select all</button><button id="clearColumns">Clear</button><button class="primary" id="apply">Apply</button></div></div>`,
+    </div><div class="tools selection-tools"><button id="defaults">Defaults</button><button id="all">Select all</button><button id="clearColumns">Clear</button><button class="primary" id="apply">Apply</button></div></div>`,
+    'closerequest',
   );
   const boxes = $$('.column-menu input');
   const chosen = () => boxes.filter((box) => box.checked).map((box) => box.value);
   const validate = () => {
     const n = chosen().length;
     $('apply').disabled = n === 0;
-    $('apply').textContent = n ? `Apply (${n})` : 'Choose a column';
+    $('apply').textContent = n ? `Apply (${n})` : 'Pick columns';
   };
   for (const box of boxes) box.onchange = validate;
   for (const id of ['defaults', 'all', 'clearColumns'])
@@ -1023,9 +1035,7 @@ function winMatrix(title) {
     const cell = e.target.closest('[data-a]');
     if (!cell) return;
     pair = [cell.dataset.a, cell.dataset.b];
-    view = 'pair';
-    render();
-    panel.scrollIntoView({ block: 'start' });
+    openView('pair');
   };
 }
 
@@ -1383,15 +1393,16 @@ function burst(e) {
 function chooseMany(title, entries, selected, apply, description = '') {
   dialog(
     title,
-    (description ? note(description) : '') +
-      `<div class="checks">${entries.map(([id, text]) => `<label><input type="checkbox" value="${id}" ${selected.includes(id) ? 'checked' : ''}> ${text}</label>`).join('')}</div>
- <div class="tools selection-tools"><button id="all">Select all</button><button id="none">Clear</button><button id="apply" class="primary">Apply</button></div>`,
+    `<div class="selection-list">${description ? note(description) : ''}
+ <div class="checks">${entries.map(([id, text]) => `<label><input type="checkbox" value="${id}" ${selected.includes(id) ? 'checked' : ''}> ${text}</label>`).join('')}</div>
+ </div><div class="tools selection-tools"><button id="all">Select all</button><button id="none">Clear</button><button id="apply" class="primary">Apply</button></div>`,
+    'closerequest',
   );
   const boxes = $$('.checks input');
   const validate = () => {
     const n = boxes.filter((b) => b.checked).length;
     $('apply').disabled = !n;
-    $('apply').textContent = n ? 'Apply (' + n + ')' : 'Apply';
+    $('apply').textContent = n ? 'Apply (' + n + ')' : 'Choose at least one';
   };
   boxes.forEach((b) => (b.onchange = validate));
   for (const id of ['all', 'none'])
@@ -1403,7 +1414,7 @@ function chooseMany(title, entries, selected, apply, description = '') {
   $('apply').onclick = () => {
     apply(boxes.filter((b) => b.checked).map((b) => b.value));
     $('modal').close();
-    render();
+    keepFocus(render);
   };
 }
 function chooseFamilies(title, pool, current, apply, methods) {
@@ -1452,14 +1463,14 @@ $('docs').onclick = () =>
   dialog(
     'Documentation',
     `<div class="doc-list">${[
-      [repo + '#readme', 'Benchmark overview', 'Installation, experiments and citation'],
-      [docs + 'REPRODUCING.md', 'Reproduce the analyses', 'Input formats, evaluation and reports'],
-      [guide, 'Contribute', 'Suggest a method or dataset and run the local checks'],
       [
         docs + 'CREDITARENA.md',
         'CreditArena user guide',
         'Interpret comparisons and rebuild the public leaderboard',
       ],
+      [repo + '#readme', 'Benchmark overview', 'Installation, experiments and citation'],
+      [docs + 'REPRODUCING.md', 'Reproduce the analyses', 'Input formats, evaluation and reports'],
+      [guide, 'Contribute', 'Suggest a method or dataset and run the local checks'],
       [
         repo + '/blob/main/output/All_Results.md',
         'Benchmark results',
@@ -1529,8 +1540,11 @@ $('guide').onclick = () =>
     `<h3>1 · Choose a prediction task</h3><p>PD predicts whether a borrower defaults. LGD estimates the share lost following default. AUC and R² are the primary scores. Arrows mark which direction is better.</p>
 <h3>2 · Choose how to compare</h3><p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
 <p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. Change families or versions to recompute ranks, normalized scores, wins and tests for those methods. Search only hides rows. Latest only keeps the newest generation tested for each model, including its variants.</p>
-<h3>3 · Explore datasets and methods</h3><p>The Datasets tab summarizes the full release, independent of filters. Choose Columns to compare dataset structure, missing values and the range of scores.</p><p>Performance by dataset compares methods within each dataset. The win/loss matrix compares each pair across datasets. Select a cell there to open Head to head. A method wins only when its five-fold mean is strictly better.</p><h3>4 · Inspect the evidence</h3><p>Select a method for its fold scores. Compare individual datasets, inspect timing or use the statistical tests. The frontier plots prediction error or rank against time. For AUC and R² it uses one minus the score, so lower and farther left is better. The default uses mean performance and median time across datasets. Select Per 1,000 rows to spread the chosen cost across the test predictions in each fold. Select Frontier detail to zoom in, or Locate to highlight any method. Only methods with complete measurements are compared. Empty timings are unavailable. Total compute time includes hyperparameter optimization (HPO), final fitting or context preparation, and test inference. A fold without tuning has zero HPO time.</p>
-<p>Statistical tests compare mean ranks across datasets. The family comparison selects one method from each of three families, adds a fixed regression baseline and reranks the four. Selection on the same datasets makes this comparison exploratory.</p><p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
+<h3>3 · Explore datasets and methods</h3><p>The Datasets tab summarizes the full release, independent of filters. Choose Columns to compare dataset structure, missing values and the range of scores.</p><p>Performance by dataset compares methods within each dataset. The win/loss matrix compares each pair across datasets. Select a cell there to open Head to head. A method wins only when its five-fold mean is strictly better.</p>
+<h3>4 · Read the efficiency frontier</h3><p>Each point represents a method. Farther left means less time, and lower means better performance. With raw AUC or R² scores, the vertical axis shows one minus the score. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method.</p>
+<p>Total compute time includes hyperparameter optimization (HPO), final fitting or context preparation, and test inference. A fold without tuning has zero HPO time. Select Per 1,000 rows to spread the chosen cost across the test predictions in each fold.</p>
+<h3>5 · Inspect the evidence</h3><p>Select a method to see its five fold scores per dataset. Comparisons require complete results for the selected metric. A dash in the timing summary means the time is unavailable.</p>
+<p>Statistical tests compare mean ranks across datasets. The family comparison selects one method from each of three families, adds a fixed regression baseline and reranks the four. Selection on the same datasets makes this comparison exploratory.</p><p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(docs + 'CREDITARENA.md', 'User guide')} · ${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
   );
 $('close').onclick = () => $('modal').close();
 $('reset').onclick = () => reset(task, true);
@@ -1586,9 +1600,8 @@ panel.onclick = (e) => {
     sort = 'score';
     ascending = false;
     sets = [d.dataset];
-    view = 'board';
     query = '';
-    render();
+    openView('board');
   } else if (d.id) {
     $('tip').hidden = true;
     details(d.id, d.cell);

@@ -17,11 +17,19 @@ The **Leaderboard** averages the five folds of each dataset before comparing dat
 - **Raw** keeps the metric’s original units. **Normalized** maps each dataset’s worst score to 0 and its best to 1. A dataset with no score variation cannot be normalized. Signed bias is evaluated by distance from zero. Its sign is observed minus predicted, so a positive value indicates underprediction.
 - A fold win goes to the best method on that fold. If *k* methods tie, each gets 1/*k* of the win. Search narrows the visible list. Changing the comparison group recomputes ranks, normalized scores, wins and tests.
 
+The **Table** shows how results vary across datasets. The dot marks the selected mean or median, the thick band spans the middle 50% and the thin line shows the full range. With one dataset, the range shows the five original fold scores and the dot marks their mean.
+
+**Bars** compares methods from a common zero. You can show the minimum and maximum across datasets, or across folds for a single dataset in Raw Score mode. **CSV** follows the current search and sort order and includes each dataset’s value. For a single dataset it includes all five original fold scores.
+
+A method needs all five scores for the chosen metric on every selected dataset. If any methods lack scores, the leaderboard reports how many qualify.
+
 ## Inspect the evidence
 
 **Performance by dataset** shows where a method performs well or poorly. Select a cell to inspect the folds. In the **Win/loss matrix**, each row method wins a dataset if its five-fold mean is strictly better than its opponent’s. Ties remain in the denominator. The color reflects wins minus losses. Open a cell for a **Head to head** comparison of the score differences.
 
 **Statistical tests** compare ranks across datasets. The family comparison selects the lowest mean rank among TFMs, gradient boosting methods and deep tabular networks separately. Median rank breaks a tie. Logistic regression for PD or linear regression for LGD completes the comparison. The four methods are ranked again within each dataset. This analysis is exploratory because the same datasets determine the representatives and the test.
+
+The Friedman test uses the Iman–Davenport F approximation. A p-value below 0.05 gives evidence against equal performance across methods. To see which methods differ from the leader, compare each gap in mean rank with the Nemenyi critical difference (CD). A gap above the CD crosses the 5% threshold. A smaller gap leaves the difference unresolved. For the family comparison, these thresholds are exploratory.
 
 ## Compare computational cost
 
@@ -31,7 +39,7 @@ Choose hyperparameter optimization (HPO), training or fitting, inference, or tot
 
 **Per 1,000 rows** divides each fold’s measured seconds by its number of test rows and multiplies by 1,000 before averaging folds. For training and tuning, this spreads the cost across the predictions made in that fold. It does not estimate runtime for 1,000 training examples.
 
-Zoom with the wheel, pinch or +/−. Drag or use the arrow keys to pan. **Fit all** resets the view. **Locate** highlights a method and **SVG** downloads the chart.
+Select a point to see its folds. Zoom with the wheel, pinch or +/−. After zooming in, drag or use the arrow keys to pan. **Frontier detail** zooms to the leading methods and **Fit all** resets the view. **Locate** highlights a method and **SVG** downloads the chart. With the keyboard, use Tab to reach the chart and its points, Enter to open a point and Home to reset the view.
 
 ## Use the fold results
 

@@ -73,7 +73,7 @@ input[type='search'] {
     border 0.16s,
     box-shadow 0.16s;
 }
-button:hover,
+button:where(:not(:disabled)):hover,
 .button:hover {
   background: var(--pale);
   border-color: var(--a);
@@ -94,7 +94,7 @@ select:disabled {
   background: var(--a);
   border-color: var(--a);
 }
-.primary:hover {
+.primary:enabled:hover {
   box-shadow: 0 3px 12px #11264130;
 }
 .plain,
@@ -245,10 +245,9 @@ canvas {
 }
 nav {
   justify-content: space-between;
-  gap: 14px;
-  overflow-x: auto;
+  gap: 0 14px;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
-  scrollbar-width: thin;
 }
 nav button {
   display: inline-flex;
@@ -726,6 +725,11 @@ h3 {
 h2 {
   font-size: 22px;
 }
+.panel h2:focus-visible {
+  width: fit-content;
+  outline-color: var(--a);
+  border-radius: 3px;
+}
 h3 {
   font-size: 17px;
   margin: 22px 0 9px;
@@ -773,6 +777,9 @@ td {
 }
 tbody tr:last-child td {
   border-bottom: none;
+}
+th[aria-sort] .sort {
+  color: var(--a);
 }
 td:first-child,
 th:first-child {
@@ -878,6 +885,7 @@ dialog {
   padding: 24px;
   color: var(--text);
   overflow: auto;
+  overscroll-behavior: contain;
   width: 690px;
 }
 dialog::backdrop {
@@ -933,6 +941,29 @@ dialog .head {
 .checks small {
   margin-left: auto;
   color: var(--soft);
+}
+/* Scroll the choices between the title and actions so neither can cover a focused option. */
+dialog[open]:has(.selection-list) {
+  display: flex;
+  flex-direction: column;
+}
+#body:has(.selection-list),
+.column-menu {
+  display: contents;
+}
+.selection-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 20px;
+}
+.selection-list > .checks,
+.column-menu fieldset:last-child .checks {
+  margin-bottom: 0;
+}
+.selection-tools {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
 }
 .selection-tools #apply {
   margin-left: auto;
@@ -1613,13 +1644,19 @@ td.place:has(svg) {
   display: block;
   width: 100%;
   height: clamp(380px, 52vh, 560px);
-  touch-action: none;
-  cursor: grab;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
-.frontier-chart:active {
+.zoomed .frontier-chart {
+  touch-action: none;
+  cursor: grab;
+}
+.zoomed .frontier-chart:active {
   cursor: grabbing;
+}
+.frontier-chart:focus-visible {
+  outline-offset: -3px;
 }
 .frontier-chart [data-point] {
   cursor: pointer;
@@ -1861,6 +1898,9 @@ td.place:has(svg) {
 .resources button {
   font-weight: 600;
 }
+.resources .plain {
+  padding-block: 5px;
+}
 .contributions {
   gap: 8px;
 }
@@ -2068,12 +2108,6 @@ td.place:has(svg) {
 }
 .column-menu .checks label {
   padding: 7px 10px;
-}
-.column-menu .selection-tools {
-  position: sticky;
-  bottom: 0;
-  background: #fff;
-  padding: 8px 0;
 }
 .catalog {
   font-variant-numeric: tabular-nums;
