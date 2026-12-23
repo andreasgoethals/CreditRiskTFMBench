@@ -14,6 +14,16 @@ import pytest
 from src.utils import slurm_generator as sg
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Native Windows path semantics")
+def test_shell_drive_is_never_created_as_a_local_directory(monkeypatch):
+    def forbid(*args, **kwargs):
+        pytest.fail("A shell path reached mkdir")
+
+    monkeypatch.setattr(Path, "mkdir", forbid)
+    with pytest.raises(ValueError, match="drive-qualified"):
+        sg._host_directory(Path("/c/work/output"))
+
+
 @pytest.fixture(autouse=True)
 def clean_profile(monkeypatch):
     for key in tuple(os.environ):

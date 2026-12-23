@@ -45,11 +45,31 @@ RUN_SKIP = {"Individual_Method_Runner", "Benchmark_diagnostics", "Supplement_Cre
 NO_COLLECT = RUN_SKIP | {"Results_Checking"}
 # Back-compat alias (older callers / tests referenced this name).
 EXEMPT_STEMS = NO_COLLECT
-DEFAULT_VENV = PROJECT_ROOT / "creditrisktfmbenchvenv"
-if not DEFAULT_VENV.is_dir() and (PROJECT_ROOT / "tabpfncreditvenv").is_dir():
-    DEFAULT_VENV = PROJECT_ROOT / "tabpfncreditvenv"
-if os.environ.get("UV_PROJECT_ENVIRONMENT") and Path(sys.prefix) == Path(os.environ["UV_PROJECT_ENVIRONMENT"]):
-    DEFAULT_VENV = Path(sys.prefix)
+
+
+def _default_venv() -> Path:
+    """Prefer the environment owned by this checkout, keeping historical launchers usable."""
+    from src.utils.dev_paths import checked_child, work_dir
+
+    active = os.environ.get("UV_PROJECT_ENVIRONMENT")
+    if active and Path(sys.prefix) == Path(active):
+        return Path(sys.prefix)
+    if not os.environ.get("VSC_DATA"):
+        try:
+            work = work_dir()
+            candidate = checked_child(work, ".venv")
+            if (work / ".project-root").is_file() and venv_python(candidate):
+                return candidate
+        except (ValueError, OSError):
+            # Another checkout may own the default work folder.
+            pass
+    for name in ("creditrisktfmbenchvenv", "tabpfncreditvenv"):
+        legacy = PROJECT_ROOT / name
+        if venv_python(legacy):
+            return legacy
+    return Path(sys.prefix)
+
+
 NOTEBOOKS_DIR = PROJECT_ROOT / "notebooks"
 RESULTS_MD_NAME = "All_Results.md"
 # Wall-clock time of each notebook's last successful run (untracked), used to
@@ -341,6 +361,9 @@ def venv_python(venv_dir: Path) -> Path | None:
         if cand.exists():
             return cand
     return None
+
+
+DEFAULT_VENV = _default_venv()
 
 
 def _check_nbconvert(py: Path) -> None:

@@ -20,6 +20,13 @@ from src.methods.runtime_profile import recommended_partition
 _REPO_ROOT = str(Path(__file__).resolve().parents[2])
 
 
+def _host_directory(path: Path) -> None:
+    """Keep shell paths such as /c/... out of native Windows filesystem writes."""
+    if os.name == "nt" and path.root and not path.drive:
+        raise ValueError(f"Use a native drive-qualified path for Windows output: {path}")
+    path.mkdir(parents=True, exist_ok=True)
+
+
 def _cache_root_bash() -> str:
     """Quoted bash expr for the regenerable-cache root on ``$VSC_SCRATCH``.
 
@@ -699,7 +706,7 @@ def generate_scripts_for_experiment(
 
     container_settings = _container_settings()
     out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    _host_directory(out_dir)
 
     revision = os.environ.get("TABPFN_REVISION") == "1"
     if max_slots is None:
@@ -813,7 +820,7 @@ def generate_scripts_for_experiment(
             # storage. ABSOLUTE literal path (SLURM does not env-expand
             # --output/--error).
             log_dir = _log_dir(experiment)
-            Path(log_dir).mkdir(parents=True, exist_ok=True)
+            _host_directory(Path(log_dir))
             header = _sbatch_header(
                 job_name=job_name,
                 spec=spec,

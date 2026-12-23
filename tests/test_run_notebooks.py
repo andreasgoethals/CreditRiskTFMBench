@@ -9,6 +9,27 @@ import pytest
 from src.utils import run_notebooks as rn
 
 
+def test_default_notebook_env_uses_the_owned_workspace(tmp_path, monkeypatch):
+    from src.utils import dev_paths
+
+    # The test scratch directory may itself be inside this project's managed workspace.
+    legacy_root = tmp_path / "checkout"
+    work = tmp_path / "work"
+    monkeypatch.setattr(rn, "PROJECT_ROOT", legacy_root)
+    monkeypatch.setenv("PROJECT_WORK_DIR", str(work))
+    monkeypatch.delenv("UV_PROJECT_ENVIRONMENT", raising=False)
+    monkeypatch.delenv("VSC_DATA", raising=False)
+    old = legacy_root / "creditrisktfmbenchvenv"
+    for env in (old, work / ".venv"):
+        (env / "Scripts").mkdir(parents=True)
+        (env / "Scripts/python.exe").touch()
+    marker = work / ".project-root"
+    marker.write_text(str(tmp_path / "other"), encoding="utf-8")
+    assert rn._default_venv() == old
+    marker.write_text(str(dev_paths.REPO_ROOT), encoding="utf-8")
+    assert rn._default_venv() == work / ".venv"
+
+
 # --------------------------------------------------------------------------- #
 #  helpers
 # --------------------------------------------------------------------------- #

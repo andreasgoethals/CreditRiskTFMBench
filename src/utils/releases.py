@@ -45,12 +45,17 @@ def _resolve_version(base: Path, version: str) -> str:
 def release(base: Path, version: str = PAPER_RELEASE):
     """Select a complete snapshot. A newer evaluation never silently replaces a paper result."""
     version = _resolve_version(base, version)
-    manifest = Path(base) / "experiment1" / "releases" / f"{version}.json"
-    return _read(manifest, manifest.stat().st_mtime_ns)
+    # A cluster allocation may expose its output root through a project alias.
+    # Resolve only the base. Links within the sealed store remain disallowed.
+    root = Path(base).resolve() / "experiment1"
+    manifest = root / "releases" / f"{version}.json"
+    # Offline conversion replaces the results directory and keeps the selector intact.
+    store = root / "results"
+    return _read(manifest, manifest.stat().st_mtime_ns, store.stat().st_ino if store.is_dir() else None)
 
 
 @lru_cache(maxsize=8)
-def _read(manifest: Path, modified_ns: int):
+def _read(manifest: Path, modified_ns: int, store_id: int | None):
     return _index(manifest, json.loads(manifest.read_bytes()))
 
 
@@ -178,8 +183,9 @@ def _verify(index, *, version=None):
 def build_release(base: Path, plan_path: Path, *, compact: bool | None = None):
     """Import reviewed worker pairs and carry forward explicitly selected prior results.
 
-    The private plan lists the complete roster. Existing cells use their original
-    path. New cells additionally name a source JSON relative to the plan file.
+    New stores use SQLite. Existing stores keep their layout unless explicitly
+    overridden. The plan lists the complete roster. Existing cells keep their
+    original path. New cells also name a source JSON relative to the plan file.
     """
     import contextlib
 
@@ -188,6 +194,7 @@ def build_release(base: Path, plan_path: Path, *, compact: bool | None = None):
     plan = json.loads(plan_path.read_bytes())
     version = plan["version"]
     _version_key(version)
+    base = Path(base).resolve()
     root = base / "experiment1"
     folder = root / "releases"
     # Keep a stable lock outside the directory whose presence seals the worker tree.
@@ -195,7 +202,10 @@ def build_release(base: Path, plan_path: Path, *, compact: bool | None = None):
     root.mkdir(parents=True, exist_ok=True)
     with FileLock(str(root / ".build.lock")):
         if compact is None:
-            compact = any((root / "results").glob("*/*/v*.sqlite3"))
+            results = root / "results"
+            compact = any(results.glob("*/*/v*.sqlite3")) or not any(
+                results.glob("*/*/*/v*/metrics.json")
+            )
         created = not folder.exists()
         folder.mkdir(exist_ok=True)
         try:
@@ -310,7 +320,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Verify a private CreditArena release.")
     parser.add_argument("base", type=Path, help="Output directory containing experiment1/")
     parser.add_argument("--version", default=PAPER_RELEASE)
-    parser.add_argument("--partitions", action="store_true", help="Build one immutable file per dataset with --build")
+    parser.add_argument("--partitions", action="store_true", help="Use SQLite for new entries even in a legacy loose store")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--build", type=Path, help="Reviewed private plan for a new release")
     action.add_argument("--compact", type=Path, help="Copy into a separate private output tree, one database per dataset and origin version")
