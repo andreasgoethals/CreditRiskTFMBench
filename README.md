@@ -34,7 +34,7 @@ The [benchmark tables](output/All_Results.md) report every method, dataset and m
 
 [CreditArena](https://huggingface.co/spaces/AndreasG2001/CreditArena) lets you explore Experiment 1 without installing anything. Choose PD or LGD, then compare methods across datasets or inspect the five folds of a particular result. The [leaderboard guide](documentation/CREDITARENA.md) explains the filters, statistical tests and compute measures.
 
-The notebooks below contain the analysis code. Follow the [reproduction guide](documentation/REPRODUCING.md#rebuild-the-reports) to generate the figures and save executed copies locally.
+Open the notebooks below in GitHub or VS Code to see the figures alongside the analysis. The [reproduction guide](documentation/REPRODUCING.md#rebuild-the-reports) explains how to rerun them.
 
 | Research question | PD | LGD |
 | --- | --- | --- |

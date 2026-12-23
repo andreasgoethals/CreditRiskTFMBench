@@ -24,10 +24,17 @@ def test_all_is_explicit_and_runs_in_the_selected_environment(monkeypatch):
     assert runner.run_all_notebooks(jobs=2) == 0
     assert collected["py"] == Path(sys.executable)
     assert collected["jobs"] == 2
-    assert not collected["update_notebooks"]
+    assert collected["update_notebooks"]
     assert collected["targets"] == runner.discover_notebooks(include_exempt=True)
     opt_in = set(collected["targets"]) - set(runner.discover_notebooks())
     assert {p.stem for p in opt_in} == runner.RUN_SKIP
+    assert runner.main(["--all", "--md-only", "--output-only"]) == 0
+    assert not collected["update_notebooks"]
+    for flag in ("--clear-only", "--allow-errors"):
+        assert runner.main(["--all", flag, "--python", sys.executable]) == 0
+        assert not collected["update_notebooks"]
+    with pytest.raises(SystemExit):
+        runner.main(["--all", "--update-notebooks", "--output-only"])
     with pytest.raises(SystemExit):
         runner.main(["--all", "Experiment0"])
     with pytest.raises(SystemExit):
@@ -125,7 +132,8 @@ def test_two_simulated_workers_overlap_and_collect_in_source_order(tmp_path, mon
     assert calls == ["summary", *(p.stem for p in targets)]
 
 
-def test_full_report_and_copy_share_one_read(tmp_path, monkeypatch):
+@pytest.mark.parametrize("in_place", [True, False])
+def test_full_report_and_copy_share_one_read(tmp_path, monkeypatch, in_place):
     folder = tmp_path / "notebooks/general"
     folder.mkdir(parents=True)
     src = folder / "Example.ipynb"
@@ -169,9 +177,46 @@ def test_full_report_and_copy_share_one_read(tmp_path, monkeypatch):
         include_results=False,
         stamp="today",
         extra_env={},
+        update_notebooks=in_place,
     )
     assert len(reads) == 1
     assert "OK" in block
-    assert src.read_text() == "unchanged"
-    assert (output / "notebooks/general/Example.ipynb").read_text() == content
+    copy = output / "notebooks/general/Example.ipynb"
+    if in_place:
+        assert src.read_text() == content
+        assert not copy.exists()
+    else:
+        assert src.read_text() == "unchanged"
+        assert copy.read_text() == content
     assert (output / "figures/general/Example/_stdout.txt").read_text().strip() == "OK"
+
+
+def test_edits_during_execution_survive(tmp_path, monkeypatch):
+    src = tmp_path / "Example.ipynb"
+    src.write_text("original", encoding="utf-8")
+
+    def execute(path, py, *, out_dir, **kwargs):
+        path.write_text("concurrent edit", encoding="utf-8")
+        os.utime(path, (1, 1))
+        result = out_dir / path.name
+        result.write_text('{"cells": []}', encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(runner, "execute_notebook", execute)
+    with pytest.raises(RuntimeError, match="changed during execution"):
+        runner._process_notebook(
+            src,
+            py=Path("python"),
+            do_clear=True,
+            do_execute=True,
+            do_md=False,
+            is_collected=False,
+            timeout=1,
+            allow_errors=False,
+            kernel_name="synthetic",
+            verbose=False,
+            include_results=False,
+            stamp="today",
+            extra_env={},
+        )
+    assert src.read_text() == "concurrent edit"

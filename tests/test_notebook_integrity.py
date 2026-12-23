@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import subprocess
@@ -13,6 +14,23 @@ import pytest
 from src.utils.run_notebooks import discover_notebooks
 
 NOTEBOOKS = discover_notebooks(include_exempt=True)
+
+
+@pytest.mark.parametrize("nb_path", NOTEBOOKS, ids=lambda p: f"{p.parent.name}/{p.stem}")
+def test_published_notebooks_include_executed_outputs(nb_path: Path):
+    notebook = json.loads(nb_path.read_text(encoding="utf-8"))
+    cells = [c for c in notebook["cells"] if c["cell_type"] == "code" and "".join(c["source"]).strip()]
+    assert all(c.get("execution_count") is not None for c in cells)
+    outputs = [out for cell in cells for out in cell["outputs"]]
+    assert outputs and all(out["output_type"] != "error" for out in outputs)
+    # The preflight and training examples report scores in tables.
+    if nb_path.stem in {"Experiment0", "Individual_Method_Runner"}:
+        assert any("text/html" in out.get("data", {}) for out in outputs)
+        return
+    images = [out["data"]["image/png"] for out in outputs if "image/png" in out.get("data", {})]
+    assert images
+    for image in images:
+        assert base64.b64decode("".join(image)).startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_notebook_groups_are_covered():

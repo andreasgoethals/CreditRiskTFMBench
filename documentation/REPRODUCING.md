@@ -53,7 +53,7 @@ python -B -m src.utils.dev run --extra dev -- python -m src.utils.releases outpu
 python -B -m src.utils.dev run --extra dev -- python -m src.utils.run_notebooks -j 1
 ```
 
-The runner writes executed copies under `output/notebooks/`, figures under `output/figures/`, and the two reports to [All_Results.md](../output/All_Results.md) and [CAPTIONS.md](../output/CAPTIONS.md). To compare a new run without overwriting existing reports, point `TABPFN_OUTPUT_ROOT` at an empty directory and `TABPFN_ANALYSIS_ROOT` at the complete result tree.
+The runner saves each completed notebook with its figures and tables in `notebooks/`. It writes publication figures to `output/figures/` and the two reports to [All_Results.md](../output/All_Results.md) and [CAPTIONS.md](../output/CAPTIONS.md). To compare a new run without overwriting existing reports, pass `--output-only` to save separate copies under `<output>/notebooks/`, point `TABPFN_OUTPUT_ROOT` at an empty directory and `TABPFN_ANALYSIS_ROOT` at the complete result tree.
 
 Experiments 2 and 3 use separate row plans and [curve databases](../src/utils/curve_store.py). Each `points.sqlite3` holds all settings, folds and draws for one dataset and method. The analysis reads the scores without loading the held-out predictions.
 
@@ -63,7 +63,7 @@ The standard run covers 16 notebooks. To run **all 19**, including the [XGBoost 
 python -B -m src.utils.dev run --extra dev -- python -m src.utils.run_notebooks --all
 ```
 
-In Python, call `run_all_notebooks()` from `src.utils.run_notebooks` in the project environment. Both entry points choose the number of kernels from available memory and CPUs. They build shared tables once, start the longest notebooks first and assemble reports in notebook order. Set `--jobs 1` or `jobs=1` for sequential execution. Use `--list --all` to inspect the selection. The `--update-notebooks` flag overwrites source notebooks with executed copies. Keep executed copies out of Git.
+In Python, call `run_all_notebooks()` from `src.utils.run_notebooks` in the project environment. Both entry points choose the number of kernels from available memory and CPUs. They build shared tables once, start the longest notebooks first and assemble reports in notebook order. Set `--jobs 1` or `jobs=1` for sequential execution. Use `--list --all` to inspect the selection. The diagnostic options `--clear-only` and `--allow-errors` use separate copies unless you pass `--update-notebooks`. Before committing, review the embedded outputs for errors, local paths and confidential information.
 
 ## Reproduce the CreditArena figure
 
