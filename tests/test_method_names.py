@@ -13,7 +13,7 @@ EXPECTED = {
     "catboost": "CatBoost", "lightgbm": "LightGBM", "xgboost": "XGBoost",
     # Transformers
     "ftt": "FT-Transformer", "autoint": "AutoInt", "excelformer": "ExcelFormer",
-    "amformer": "AMFormer", "t2gformer": "T2G-Former", "ptarl": "PTARL",
+    "amformer": "AMFormer", "t2gformer": "T2G-Former", "ptarl": "PTaRL",
     # MLP & specialized
     "mlp": "MLP", "resnet": "ResNet", "snn": "SNN", "realmlp": "RealMLP",
     "mlp_plr": "MLP-PLR", "danets": "DANets", "switchtab": "SwitchTab",
@@ -21,7 +21,7 @@ EXPECTED = {
     "modernNCA": "ModernNCA",
     # Classical (regression baselines abbreviated for dense method axes)
     "LogReg": "log. reg", "LinearRegression": "lin. reg",
-    "knn": "KNN", "RandomForest": "Random Forest", "svm": "SVM",
+    "knn": "KNN", "RandomForest": "Random Forest", "svm": "SVM", "svr": "SVR",
     "NaiveBayes": "Naive Bayes", "NCM": "NCM",
 }
 

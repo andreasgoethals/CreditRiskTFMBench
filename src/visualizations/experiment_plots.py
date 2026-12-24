@@ -176,7 +176,7 @@ DEFAULT_RC = {
 NOTABLE_METHODS = {
     "LogReg", "logreg", "LinearRegression", "xgboost", "XGBoost",
     "catboost", "CatBoost", "lightgbm", "LightGBM", "randomforest",
-    "RandomForest", "mlp", "MLP", "knn", "KNN", "svm", "SVM",
+    "RandomForest", "mlp", "MLP", "knn", "KNN", "svm", "SVM", "svr",
     "NaiveBayes", "ftt", "FTTransformer", "resnet", "tabnet", "node",
 }
 
@@ -925,6 +925,9 @@ def load_summary(
             print(f"[CONFIG_NOTEBOOKS.yaml] excluded from this analysis: {', '.join(dropped)}")
     if df.empty:
         raise FileNotFoundError(f"No {task}/{hpo_mode} rows in {path}")
+    if task == "lgd" and "method" in df:
+        # The support vector machine is a regressor (SVR) on this task.
+        df = df.assign(method=df["method"].replace("svm", "svr"))
     return df.reset_index(drop=True)
 
 
@@ -942,6 +945,7 @@ def _result_npz_path(
     hpo_mode: str,
 ) -> Path:
     suffix = "__HPO" if str(hpo_mode).upper() == "HPO" else ""
+    method = "svm" if method == "svr" else method      # results keep the TALENT name
     return result_paths(Path(results_root), experiment, task, dataset, method + suffix)[1]
 
 

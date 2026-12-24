@@ -47,6 +47,9 @@ METHOD_DISPLAY_NAMES = {
     "causilo": "Causilo 1.5",
     "causilo_v1_5": "Causilo 1.5 (TALENT default)",
     "limix_v2": "LimiX-2 (original checkpoint)",
+    "ptarl": "PTaRL",
+    # LGD label key for TALENT's ``svm``, which fits support vector regression there.
+    "svr": "SVR",
     "limix_v2_1016": "LimiX-2",
 }
 
@@ -109,7 +112,7 @@ _METHOD_CLASSES: dict[str, str] = {
     )},
     # ---- Classical ML ------------------------------------------------------
     **{m: CLASSICAL for m in (
-        "LogReg", "LinearRegression", "knn", "RandomForest", "svm",
+        "LogReg", "LinearRegression", "knn", "RandomForest", "svm", "svr",
         "NaiveBayes", "NCM", "dummy", "rfm", "xrfm",
     )},
 }
