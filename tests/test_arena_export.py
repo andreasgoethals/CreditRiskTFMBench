@@ -211,7 +211,7 @@ def _remote(name, content):
 def test_public_snapshot_downloads_pinned_binaries_anonymously(tmp_path, monkeypatch):
     import huggingface_hub as hub
 
-    assert snapshot.dataset_tag("v1") == "v1-parquet"
+    assert snapshot.dataset_tag("v1") == "v1"
     assert snapshot.dataset_tag("v2") == "v2"
     assert snapshot.dataset_tag("v2.1") == "v2.1"
     with pytest.raises(ValueError):
@@ -221,7 +221,7 @@ def test_public_snapshot_downloads_pinned_binaries_anonymously(tmp_path, monkeyp
 
     def inspect(name, repo_type, revision, files_metadata):
         assert (name, repo_type, files_metadata) == (arena.HUB, "dataset", True)
-        assert revision in {"v1-parquet", "v2"}
+        assert revision in {"v1", "v2"}
         return info
 
     def download(name, path, *, repo_type, revision, token):
@@ -307,14 +307,47 @@ def test_hub_pin_requires_exact_files():
     assert not arena.matches(info, {"one": b"change"})
     assert not arena.matches(info, {**files, "extra": b"extra"})
     api = SimpleNamespace(
-        list_repo_refs=lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1-parquet")]),
+        list_repo_refs=lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1")]),
         repo_info=lambda *a, **k: info,
     )
     with pytest.raises(ValueError, match="already exists"):
         arena.publish(api, "dataset", {"one": b"change"}, "v1")
-    api.list_repo_refs = lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1")])
-    with pytest.raises(ValueError, match="Missing immutable v1-parquet tag"):
+    api.list_repo_refs = lambda *a, **k: SimpleNamespace(tags=[])
+    with pytest.raises(ValueError, match="Missing immutable v1 tag"):
         arena.publish(api, "dataset", files, "v1")
+
+
+def test_card_update_only_changes_main_when_results_match():
+    files = {"pd/example.parquet": b"results", "README.md": b"new"}
+    published = {**files, "README.md": b"old"}
+    revisions = {"v1": published, "main": dict(published)}
+    uploads = []
+
+    def inspect(*args, revision, **kwargs):
+        return SimpleNamespace(
+            sha=revision, siblings=[_remote(k, v) for k, v in revisions[revision].items()]
+        )
+
+    def commit(*, operations, parent_commit, **kwargs):
+        assert parent_commit == "main"
+        assert len(operations) == 1
+        uploads.append(operations[0].path_in_repo)
+        revisions["main"]["README.md"] = operations[0].path_or_fileobj
+        return SimpleNamespace(oid="main")
+
+    api = SimpleNamespace(
+        list_repo_refs=lambda *a, **k: SimpleNamespace(tags=[SimpleNamespace(name="v1")]),
+        repo_info=inspect,
+        create_commit=commit,
+    )
+    for _ in range(2):
+        assert arena.publish(api, "dataset", files, "v1") == "v1"
+    assert revisions["v1"]["README.md"] == b"old"
+    assert revisions["main"] == files
+    revisions["main"]["pd/example.parquet"] = b"newer release"
+    with pytest.raises(ValueError, match="main differs"):
+        arena.publish(api, "dataset", files, "v1")
+    assert uploads == ["README.md"]
 
 
 def test_arena_runtime_matches_workstation():

@@ -4,11 +4,11 @@ Choose a starting point based on the inputs you have.
 
 | Goal | What you need |
 | --- | --- |
-| [Compare Experiment 1 results](CREDITARENA.md#use-the-fold-results) or [rebuild the leaderboard](CREDITARENA.md#rebuild-the-space-from-a-public-release) | The public [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet). Both examples work without a Hugging Face account. |
+| [Compare Experiment 1 results](CREDITARENA.md#use-the-fold-results) or [rebuild the leaderboard](CREDITARENA.md#rebuild-the-space-from-a-public-release) | The public [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1). Both examples work without a Hugging Face account. |
 | [Check a method or CSV](CONTRIBUTING.md#optional-local-checks) | The lightweight dependencies and synthetic examples in this repository. |
 | [Run a registered method](#run-one-dataset-and-method) | Prepared data for the selected dataset and any required model weights. |
 | [Rebuild the reports](#rebuild-the-reports) | Prepared datasets, private results and sampling plans. |
-| [Reproduce Figure S35](#reproduce-the-creditarena-figure) | The archived public Space and a browser. |
+| [Reproduce Figure S35](#reproduce-the-creditarena-figure) | The archived interface, the public v1 Dataset and a browser. |
 
 The commands below use the [full installation](../README.md#try-the-code). Run them from the repository root.
 
@@ -47,7 +47,7 @@ The [preflight configuration](../config/experiment0/preflight.yaml) limits each 
 
 ## Rebuild the reports
 
-The Experiment 1 notebooks use **CreditArena v1**. Its 924 evaluations cover 4,620 folds. The private inventory identifies the metrics and predictions for each dataset and method. The reader accepts either the original files or immutable SQLite partitions. Both use the same inventory and verify the same checksums. The [public Parquet files](CREDITARENA.md#use-the-fold-results) contain the approved fold summaries. Analyses of individual predictions still require the private results.
+The Experiment 1 notebooks use **CreditArena v1**. Its 924 evaluations cover 4,620 folds. The private inventory identifies the metrics and predictions for each dataset and method. The reader verifies the private release against that inventory and reads one immutable SQLite database per dataset. The [public Parquet files](CREDITARENA.md#use-the-fold-results) contain the approved fold summaries. Analyses of individual predictions still require the private results.
 
 ```text
 output/experiment1/
@@ -56,14 +56,7 @@ output/experiment1/
 └── summaries/v1/
 ```
 
-In the original tree, each method has a directory such as `results/pd/german/catboost/v1/` containing `metrics.json` and `predictions.npz`. Each partition stores both files byte for byte for all methods added to a dataset in that version. Later versions reference unchanged results without copying them. The 399 evaluations without comparable timing have empty time fields. [`load_method`](../src/utils/result_io.py) returns `None` for missing optional fields. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
-
-To convert a private release, use a separate output directory. These commands create and verify a compact copy and then restore the original layout to another directory. They leave the source intact. Keep the existing row plans and curve databases for Experiments 2 and 3.
-
-```bash
-python -B -m src.utils.dev run --extra dev -- python -m src.utils.releases output --compact /private/compact/output
-python -B -m src.utils.dev run --extra dev -- python -m src.utils.releases /private/compact/output --restore /private/restored/output
-```
+Each partition stores the original metrics and prediction bytes for all methods added to a dataset in that version. Later versions reference unchanged results without copying them. The 399 evaluations without comparable timing have empty time fields. [`load_method`](../src/utils/result_io.py) returns `None` for missing optional fields. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
 
 With the private results and prepared datasets in place, verify the release and run the analyses from the checkout root.
 
@@ -86,7 +79,7 @@ In Python, call `run_all_notebooks()` from `src.utils.run_notebooks` in the proj
 
 ## Reproduce the CreditArena figure
 
-[Figure S35](../notebooks/paper/Supplement_CreditArena.ipynb) uses the archived public Space and requires no private data. The first run downloads the public assets and verifies their checksums. Later runs reuse the verified cache. To run just this notebook, install Chromium once or use the Chrome option below.
+[Figure S35](../notebooks/paper/Supplement_CreditArena.ipynb) uses the interface shown in the paper. The first run retrieves its display assets, rebuilds both task views from the public v1 Parquet files and verifies the result against the paper snapshot. Later runs reuse the verified cache. To run just this notebook, install Chromium once or use the Chrome option below.
 
 ```bash
 python -B -m src.utils.dev run --extra dev -- python -m playwright install chromium

@@ -7,9 +7,7 @@ import re
 from pathlib import Path
 
 HUB = "AndreasG2001/CreditArena"
-# Figure S35 uses the original CSV release and its archived Space.
-PAPER_REVISION = "1da1d2a2550cdb447d53fbb2fd119821481b681e"
-PARQUET_REVISION = "0312b04e9d630c58d9eb968b3cb9c3b779174867"
+V1_REVISION = "baf7c6dfad22c54c54b91a7a64821a49eb4ca29d"
 VERSION = re.compile(r"v[1-9][0-9]*(?:\.[0-9]+)*")
 ALIAS = re.compile(r"[a-z0-9][a-z0-9._-]*")
 PARTITION = re.compile(rf"(pd|lgd)/({ALIAS.pattern})\.parquet")
@@ -17,10 +15,10 @@ PUBLIC_ASSETS = {"catalog.json", "README.md", "cover.svg"}
 
 
 def dataset_tag(version: str) -> str:
-    """The paper's v1 tag stays immutable. Both encodings represent one benchmark."""
+    """Use the benchmark version as the public Dataset tag."""
     if not VERSION.fullmatch(version):
         raise ValueError("Use an explicit release version")
-    return "v1-parquet" if version == "v1" else version
+    return version
 
 
 def same_contents(remote, content: bytes) -> bool:
@@ -39,7 +37,7 @@ def public_snapshot(version: str) -> tuple[str, dict[str, bytes]]:
     info = HfApi(token=False).repo_info(HUB, repo_type="dataset", revision=tag, files_metadata=True)
     if not info.sha or not re.fullmatch(r"[a-f0-9]{40}", info.sha):
         raise ValueError("Invalid Dataset commit")
-    if version == "v1" and info.sha != PARQUET_REVISION:
+    if version == "v1" and info.sha != V1_REVISION:
         raise ValueError("The Parquet tag no longer matches the verified v1 release")
     paths = {f.rfilename: f for f in info.siblings if f.rfilename != ".gitattributes"}
     if not PUBLIC_ASSETS.issubset(paths) or any(

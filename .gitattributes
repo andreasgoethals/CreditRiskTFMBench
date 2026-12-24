@@ -2,3 +2,11 @@
 *.sh text eol=lf
 *.slurm text eol=lf
 config/vsc/tfm-requirements.txt text eol=lf
+
+# These text assets are published byte for byte from Windows or Linux.
+creditarena/*.md text eol=lf
+creditarena/*.js text eol=lf
+creditarena/*.css text eol=lf
+creditarena/*.html text eol=lf
+creditarena/*.svg text eol=lf
+creditarena/datasets-*.json text eol=lf

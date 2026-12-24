@@ -81,10 +81,10 @@ def test_creditarena_checks_release_and_assets_before_launching_browser(monkeypa
     with pytest.raises(ValueError, match="dataset release"):
         creditarena._snapshot()
 
-    manifest["revision"] = creditarena.PAPER_REVISION
-    files["release.json"] = json.dumps(manifest).encode()
+    files["release.json"] = creditarena.release_manifest("v1", creditarena.V1_REVISION)
     with pytest.raises(ValueError, match="Space contents"):
         creditarena._snapshot()
+
 
 def test_creditarena_reuses_only_verified_snapshots(tmp_path, monkeypatch):
     import hashlib
@@ -92,7 +92,7 @@ def test_creditarena_reuses_only_verified_snapshots(tmp_path, monkeypatch):
     from src.visualizations import creditarena as ca
 
     files = {name: name.encode() for name in ca.FILES}
-    files["release.json"] = json.dumps(dict(version="v1", revision=ca.PAPER_REVISION)).encode()
+    files["release.json"] = ca.release_manifest("v1", ca.V1_REVISION)
     calls = []
 
     def download():
@@ -100,7 +100,8 @@ def test_creditarena_reuses_only_verified_snapshots(tmp_path, monkeypatch):
         return files
 
     monkeypatch.setattr(ca, "_download", download)
-    monkeypatch.setattr(ca, "DIGEST", hashlib.sha256(b"".join(files.values())).hexdigest())
+    digest = hashlib.sha256(b"".join(files[k] for k in ca.DISPLAY_FILES)).hexdigest()
+    monkeypatch.setattr(ca, "DIGEST", digest)
     assert ca._snapshot(tmp_path) == ca._snapshot(tmp_path) == files
     assert len(calls) == 1
     cache = tmp_path / (ca.SPACE_REVISION + ".json")
@@ -109,3 +110,29 @@ def test_creditarena_reuses_only_verified_snapshots(tmp_path, monkeypatch):
     cache.write_text(json.dumps(payload))
     assert ca._snapshot(tmp_path) == files
     assert len(calls) == 2
+
+
+def test_creditarena_figure_uses_only_display_assets_from_archived_space(monkeypatch):
+    from src.visualizations import creditarena as ca
+
+    requested = []
+
+    def get(self, url, **kwargs):
+        from types import SimpleNamespace
+
+        requested.append(url.rsplit("/", 1)[1])
+        return SimpleNamespace(content=b"interface", raise_for_status=lambda: None)
+
+    dataset = {"pd/example.parquet": b"scores"}
+    monkeypatch.setattr(ca.requests.Session, "get", get)
+    monkeypatch.setattr(ca, "public_snapshot", lambda version: (ca.V1_REVISION, dataset))
+
+    def build(files, version):
+        assert files == dataset and version == "v1"
+        return {"v1/pd.json": b"pd", "v1/lgd.json": b"lgd"}
+
+    monkeypatch.setattr(ca, "bundle", build)
+    files = ca._download()
+    assert tuple(requested) == ca.INTERFACE
+    assert files["v1/lgd.json"] == b"lgd" and files["v1/pd.json"] == b"pd"
+    assert files["release.json"] == ca.release_manifest("v1", ca.V1_REVISION)

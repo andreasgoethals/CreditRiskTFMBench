@@ -52,18 +52,18 @@ Select a point to see its folds. Zoom with the wheel, pinch or +/−. After zoom
 
 ## Use the fold results
 
-The [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) has one file per dataset. Each of the 14 PD files contains 230 rows (46 methods × 5 folds). Each of the seven LGD files contains 200 rows (40 methods × 5 folds). Use the columns `task`, `dataset`, `method` and `fold` to identify a result. A null means that a measure is unavailable or undefined.
+The [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) has one file per dataset. Each of the 14 PD files contains 230 rows (46 methods × 5 folds). Each of the seven LGD files contains 200 rows (40 methods × 5 folds). Use the columns `task`, `dataset`, `method` and `fold` to identify a result. A null means that a measure is unavailable or undefined.
 
-For example, with the Python `datasets` package installed, load the PD results and compute the five-fold AUC for each method on each dataset.
+For example, with the Python `datasets` and `pandas` packages installed, load the PD results and compute the five-fold AUC for each method on each dataset.
 
 ```python
 from datasets import load_dataset
 
-pd = load_dataset("AndreasG2001/CreditArena", "pd", revision="v1-parquet", split="test")
+pd = load_dataset("AndreasG2001/CreditArena", "pd", revision="v1", split="test")
 auc = pd.to_pandas().groupby(["dataset", "method"])["AUC"].mean()
 ```
 
-Use `"lgd"` and `"R2"` for loss prediction. The [original CSV archive](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) and the Parquet release contain identical results. The **CSV** button in the Space exports the comparison on screen.
+Use `"lgd"` and `"R2"` for loss prediction. The **CSV** button in the Space exports the comparison on screen.
 
 ## Rebuild the Space from a public release
 
@@ -75,4 +75,4 @@ python -m src.utils.arena --from-hub --version v1 --preview ../creditarena-previ
 python -m http.server 8000 --bind 127.0.0.1 --directory ../creditarena-preview/space
 ```
 
-Open [the local preview](http://127.0.0.1:8000). The builder resolves benchmark version `v1` to the immutable `v1-parquet` tag, downloads the public files anonymously and verifies their hashes, schemas and fold coverage. It builds `v1/pd.json` and `v1/lgd.json` for the browser and records the Dataset tag and commit in `release.json`. Serve only the generated `space` directory. The site combines the public fold summaries with [dataset profiles](../creditarena/datasets-v1.json) drawn from the [benchmark report](../output/All_Results.md#the-credit-datasets).
+Open [the local preview](http://127.0.0.1:8000). The builder resolves the `v1` tag to the verified Dataset commit, downloads the public files anonymously and verifies their hashes, schemas and fold coverage. It builds `v1/pd.json` and `v1/lgd.json` for the browser and records the Dataset tag and commit in `release.json`. Serve only the generated `space` directory. The site combines the public fold summaries with [dataset profiles](../creditarena/datasets-v1.json) drawn from the [benchmark report](../output/All_Results.md#the-credit-datasets).

@@ -3,6 +3,7 @@ title: CreditArena
 emoji: 🏟️
 colorFrom: blue
 colorTo: yellow
+license: mit
 sdk: static
 app_file: index.html
 fullWidth: true
@@ -12,10 +13,15 @@ short_description: Compare default and loss prediction across credit datasets
 ---
 ![CreditArena](cover.svg)
 
-Choose probability of default (PD) or loss given default (LGD). Start with **Leaderboard** to compare methods, then select a result to inspect individual folds. **Datasets** describes the full release. **Efficiency frontier** shows the trade-off between performance and time.
+# CreditArena
 
-Under **Statistical tests**, the family comparison selects the best-ranked TFM, gradient boosting method and deep tabular model, then ranks them again alongside logistic or linear regression. This comparison is exploratory because it selects and evaluates the methods on the same datasets.
+Compare methods for **probability of default (PD)** and **loss given default (LGD)**. The [v1 release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) covers 46 methods on 14 PD datasets and 40 methods on seven LGD datasets.
 
-The leaderboard uses the [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet). The build validates all five folds for each method and dataset before generating the two task views. Use **CSV** on the leaderboard to download the current comparison.
+- **Leaderboard** lets you compare ROC AUC for PD, R² for LGD and other measures. Each dataset contributes its five-fold mean and has equal weight. Choose a method to inspect its results.
+- **Datasets** shows the size, feature counts and target summary of each dataset. Select a dataset to compare methods on that portfolio.
+- **Efficiency frontier** compares performance with computation time. Points toward the lower left combine better performance with shorter runtimes.
+- **Statistical tests** lets you compare all selected methods or one representative per family. The family comparison takes the best-ranked tabular foundation model, gradient boosting method and deep tabular model, then ranks them again alongside logistic regression for PD or linear regression for LGD. This comparison is exploratory because the same datasets determine the representatives and their relative performance.
 
-[Browse the fold scores](https://huggingface.co/datasets/AndreasG2001/CreditArena) · [Rebuild the Space from a public tag](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CREDITARENA.md) · [Contribute a method or dataset](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md)
+The Space is built from [21 public Parquet files](https://huggingface.co/datasets/AndreasG2001/CreditArena) containing 4,620 held-out fold summaries. The build verifies the release and all five folds for each method and dataset. Use **CSV** to save the comparison currently on screen.
+
+[User guide and rebuild instructions](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CREDITARENA.md) · [Suggest a method or dataset](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md) · [Code](https://github.com/andreasgoethals/CreditRiskTFMBench) · [Paper](https://arxiv.org/abs/2605.18147)

@@ -1,6 +1,8 @@
 ---
 pretty_name: CreditArena
 language: en
+size_categories:
+- 1K<n<10K
 tags:
 - finance
 - credit-risk
@@ -116,29 +118,54 @@ configs:
 ---
 ![CreditArena](cover.svg)
 
-# CreditArena results
+# CreditArena fold results
 
-[Explore the leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Methods and reproducibility](https://github.com/andreasgoethals/CreditRiskTFMBench) · [Research paper](https://arxiv.org/abs/2605.18147)
+[Explore the leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Read the paper](https://arxiv.org/abs/2605.18147) · [View the code](https://github.com/andreasgoethals/CreditRiskTFMBench) · [Suggest a method or dataset](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md)
 
-Each row describes **one held-out fold** for one method on one dataset in Experiment 1. The PD configuration covers probability of default and the LGD configuration covers loss given default. The `v1` release contains 3,220 PD fold scores (14 datasets × 46 methods × 5 folds) and 1,400 LGD fold scores (7 datasets × 40 methods × 5 folds). The [v1-parquet tag](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) contains one file per dataset. The [original v1 tag](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) preserves the same results in CSV format.
+CreditArena compares methods for two credit risk prediction tasks. This Dataset contains the **held-out fold results from Experiment 1**. Each row describes one method on one test fold of one dataset. The release includes summary measures only. Borrower records and individual predictions stay private.
+
+| Configuration | Primary measure | Datasets | Methods per dataset | Folds | Rows |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `pd` · Probability of default | ROC AUC | 14 | 46 | 5 | 3,220 |
+| `lgd` · Loss given default | R² | 7 | 40 | 5 | 1,400 |
+
+The [v1 release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) contains **21 Parquet files**, one per dataset, under `pd/` and `lgd/`. All methods use the same test folds within a dataset. The columns `task`, `dataset`, `method` and `fold` (1–5) uniquely identify a row. The [catalog](https://huggingface.co/datasets/AndreasG2001/CreditArena/blob/v1/catalog.json) maps dataset and method identifiers to display names and method families.
+
+## Reproduce the headline scores
+
+Install `datasets` and `pandas`. The two configurations each have one split, `test`. Average the five folds within each dataset first. Then average the dataset scores, giving each dataset equal weight.
 
 ```python
 from datasets import load_dataset
 
-folds = load_dataset("AndreasG2001/CreditArena", "pd", revision="v1-parquet", split="test")
-print(folds.to_pandas().groupby(["dataset", "method"]).AUC.mean())
+for task, metric in [("pd", "AUC"), ("lgd", "R2")]:
+    folds = load_dataset("AndreasG2001/CreditArena", task, revision="v1", split="test")
+    by_dataset = folds.to_pandas().groupby(["dataset", "method"])[metric].mean()
+    by_method = by_dataset.groupby("method").mean()
+    print(task, by_method.nlargest(5))
 ```
 
-## Interpretation
+Compare these results with the [v1 tables](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/output/All_Results.md). The [leaderboard guide](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CREDITARENA.md) explains ranks, normalization, statistical tests and how to rebuild the Space from this release.
 
-- Use `catalog.json` for dataset aliases, method names and families. Each `pd/<dataset>.parquet` or `lgd/<dataset>.parquet` contains folds 1 to 5 for every method. Identify a row by `task`, `dataset`, `method` and `fold`. All methods share the split within each dataset. Average all five folds before summarizing across datasets. Each dataset carries equal weight.
-- AUC and R² are the primary scores. Larger values are better. Signed calibration bias equals the average observed outcome minus the average forecast. A positive value means underprediction. The ideal bias is zero.
-- For PD, classification rates use the recorded decisions. AP is average precision. AP_minus_baseline subtracts the event rate. AP_adjusted accounts for the event rate. Brier, log loss, expected calibration error (ECE) and normalized expected loss are minimized. Profit and loss depend on the benchmark cost assumptions.
-- For LGD, minimize error measures and maximize R², explained variance and correlations. MAPE omits zero outcomes. See the [metric definitions](https://github.com/andreasgoethals/CreditRiskTFMBench/tree/main/src) for implementation details.
-- Times are seconds per fold. Total time adds hyperparameter search, final fit and test inference. A skipped search contributes zero. Null values indicate unavailable or undefined measurements. Many older evaluations lack comparable timing. Inference is for the entire test fold, so workloads differ between datasets.
+## Read the measures
 
-## Scope and reproducibility
+| Task | Columns | Interpretation |
+| --- | --- | --- |
+| Both | `CalibrationBias` | Mean observed outcome minus mean prediction. Zero is ideal. A positive value indicates underprediction. |
+| PD | `AUC`, `Gini`, `KS`, `H_Measure` | Higher values indicate better discrimination. |
+| PD | `AP`, `AP_minus_baseline`, `AP_adjusted` | Average precision, its improvement over the fold default rate, and that improvement divided by one minus the default rate. Higher is better. |
+| PD | `Accuracy`, `Balanced_Accuracy`, `F1`, `Precision`, `Recall`, `MCC` | Higher is better for these measures of the recorded class decisions. |
+| PD | `LogLoss`, `Brier`, `ECE` | Lower is better for these probability and calibration measures. |
+| PD | `Expected_Loss_Normalized`, `Optimal_Profit` | Minimize loss relative to the better constant decision. Maximize profit under the [benchmark costs](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/src/methods/cost_metrics.py). The calculations use illustrative costs. |
+| LGD | `R2`, `Explained_Variance`, `Pearson_Corr`, `Spearman_Corr` | Higher is better. |
+| LGD | `RMSE`, `MAE`, `MedAE`, `MSE`, `MaxError`, `MAPE` | Lower is better. MAPE is a percentage and excludes zero realized losses. |
 
-The current benchmark expands the method roster in the [preprint](https://arxiv.org/abs/2605.18147v3). Use the [v1 results report](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/output/All_Results.md) for the corresponding tables. You can [rebuild the Space](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CREDITARENA.md#rebuild-the-space-from-a-public-release) directly from a public tag.
+See the [metric implementation](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/src/methods/method_metrics.py) for details. Null means unavailable or undefined. For example, 1,190 PD folds have no recorded H-measure.
 
-The Parquet files contain fold summaries only. Access to the original portfolios and individual predictions remains restricted. The results describe these benchmark splits and compute settings. They do not establish suitability for a lending decision.
+## Compare computation times
+
+All times are in seconds per fold. `total_time` adds hyperparameter optimization (`hpo_time`), final training (`fit_time`) and inference on the entire test fold (`predict_time`). A skipped search takes zero seconds. Timing is unavailable for 399 of the 924 method–dataset pairs. Exclude missing times from timing comparisons and report the resulting coverage. Hardware and fold sizes vary, so these measurements describe the benchmark setup.
+
+## Cite this release
+
+Cite [Baesens et al. (2026)](https://doi.org/10.48550/arXiv.2605.18147) and identify **CreditArena v1** in your analysis. The [preprint](https://arxiv.org/abs/2605.18147v3) evaluates a smaller set of methods. The [repository citation](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/CITATION.cff) lists the authors. The [MIT license](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/LICENSE.txt) covers the benchmark code. Access to the underlying data and model weights remains subject to their respective terms.

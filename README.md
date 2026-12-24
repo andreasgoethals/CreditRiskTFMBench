@@ -1,6 +1,6 @@
 # CreditRiskTFMBench
 
-**[Paper](https://arxiv.org/abs/2605.18147) · [Live leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1-parquet) · [Contribute](documentation/CONTRIBUTING.md)**
+**[Paper](https://arxiv.org/abs/2605.18147) · [Live leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Fold results](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) · [Contribute](documentation/CONTRIBUTING.md)**
 
 This repository accompanies [*Tabular Foundation Models for Credit Risk Prediction: A Dedicated Review and Empirical Comparison*](https://doi.org/10.48550/arXiv.2605.18147) by Baesens et al. We compare tabular foundation models (TFMs), gradient boosting, deep tabular networks and classical models on two credit risk tasks. The first estimates the probability of default. The second estimates the fraction of the exposure lost if a borrower defaults.
 

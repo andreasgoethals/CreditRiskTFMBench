@@ -311,7 +311,13 @@ def build(files, version, revision):
     space.update(bundle(files, version))
     validate_assets(space)
     space["README.md"] = (ROOT / "space.md").read_bytes()
-    space["release.json"] = encode(
+    space["release.json"] = release_manifest(version, revision)
+    return space
+
+
+def release_manifest(version, revision):
+    """Identify the exact Dataset commit behind a browser bundle."""
+    return encode(
         {
             "version": version,
             "revision": revision,
@@ -321,7 +327,6 @@ def build(files, version, revision):
             "versions": {version: revision},
         }
     )
-    return space
 
 
 def space_history(api, space, version):
@@ -358,10 +363,11 @@ def space_history(api, space, version):
     space["release.json"] = encode({**current, "versions": versions})
 
 
-def matches(info, files):
+def matches(info, files, *, ignore_card=False):
     remote = {f.rfilename: f for f in info.siblings if f.rfilename != ".gitattributes"}
     return set(files) == set(remote) and all(
-        same_contents(remote[name], content) for name, content in files.items()
+        same_contents(remote[name], content)
+        for name, content in files.items() if not (ignore_card and name == "README.md")
     )
 
 
@@ -377,16 +383,15 @@ def publish(api, kind, files, version):
         tag.name for tag in api.list_repo_refs(HUB, repo_type=kind).tags
     }
     if kind == "dataset" and version == "v1" and not tagged:
-        raise ValueError("Missing immutable v1-parquet tag")
-    info = inspect(tag_name if tagged else "main")
+        raise ValueError("Missing immutable v1 tag")
     if tagged:
-        # The card on main can evolve without moving a historical results tag.
-        pinned = {f.rfilename: f for f in info.siblings}
-        if set(pinned) - {".gitattributes"} != set(files) or any(
-            not same_contents(pinned[k], b) for k, b in files.items() if k != "README.md"
-        ):
+        pinned = inspect(tag_name)
+        if not matches(pinned, files, ignore_card=True):
             raise ValueError(f"{version} already exists with different contents")
-        return info.sha
+    info = inspect("main")
+    if tagged and not matches(info, files, ignore_card=True):
+        # A rebuild of an older tag must never roll back a newer Dataset.
+        raise ValueError("Dataset main differs from this release. Refusing a card update.")
     if not matches(info, files):
         extra = {f.rfilename for f in info.siblings} - set(files) - {".gitattributes"}
         if extra:
@@ -408,7 +413,7 @@ def publish(api, kind, files, version):
             raise ValueError("Remote file verification failed")
     if kind == "dataset" and not tagged:
         api.create_tag(HUB, repo_type=kind, tag=tag_name, revision=info.sha)
-    return info.sha
+    return pinned.sha if tagged else info.sha
 
 
 def main():
@@ -417,7 +422,7 @@ def main():
         "--output", type=Path, default=Path("output"), help="Private benchmark output"
     )
     parser.add_argument(
-        "--version", required=True, help="Benchmark version, e.g. v1 for the v1-parquet Dataset tag"
+        "--version", required=True, help="Dataset release tag, e.g. v1"
     )
     parser.add_argument("--preview", type=Path, help="New directory for an offline review")
     parser.add_argument(

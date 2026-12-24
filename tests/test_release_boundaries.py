@@ -67,12 +67,12 @@ def test_immutable_tag_checks_lfs_contents():
     item = SimpleNamespace(rfilename="test", lfs=SimpleNamespace(sha256=digest), blob_id="pointer")
 
     def inspect(*args, revision, **kwargs):
-        assert revision == "v1-parquet"
+        assert revision in {"v1", "main"}
         return SimpleNamespace(siblings=[item], sha="original")
 
     api = SimpleNamespace(
         list_repo_refs=lambda *a, **k: SimpleNamespace(
-            tags=[SimpleNamespace(name="v1"), SimpleNamespace(name="v1-parquet")]
+            tags=[SimpleNamespace(name="v1")]
         ),
         repo_info=inspect,
     )

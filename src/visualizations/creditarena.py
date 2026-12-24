@@ -11,42 +11,46 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import requests
-
 from matplotlib.figure import Figure
 from PIL import Image
 
-from src.utils.arena_snapshot import HUB, PAPER_REVISION
+from src.utils.arena import bundle, release_manifest
+from src.utils.arena_snapshot import HUB, V1_REVISION, public_snapshot
 from src.utils.paper_figures import BY_PANEL
 from src.utils.paths import cache_root, figure_root, writable_results
 
 SPACE_REVISION = "4271fcd0a47eda2e4a8854a2cd6282f5bbe0b3cb"
-FILES = (
+INTERFACE = (
     "analysis.js", "app.js", "brand.svg", "datasets-v1.json", "frontier.js",
-    "index.html", "release.json", "stats.js", "style.css", "v1/lgd.json", "v1/pd.json",
+    "index.html", "stats.js", "style.css",
 )
-DIGEST = "afe7d37101ab3af0317588a8df010088ecab39207e33eae63ff728248c3c7dcc"
+DISPLAY_FILES = (*INTERFACE, "v1/lgd.json", "v1/pd.json")
+FILES = (*DISPLAY_FILES, "release.json")
+DIGEST = "113740e1aac0cf7f7aed42013269f6c98f9b60fef734c34d2d9c9a53211c30d1"
 ORIGIN = "https://creditarena.invalid/"
 WIDTH = 980
 PANELS = BY_PANEL["creditarena_leaderboard"].panels
 
 
 def _download() -> dict[str, bytes]:
-    """Reuse the HTTPS connection across this single pinned revision."""
+    """Combine the paper interface with the same Parquet release as the live Space."""
     files = {}
     with requests.Session() as session:
-        for name in FILES:
+        for name in INTERFACE:
             url = f"https://huggingface.co/spaces/{HUB}/resolve/{SPACE_REVISION}/{name}"
             response = session.get(url, timeout=(5, 30))
             response.raise_for_status()
             files[name] = response.content
+    revision, dataset = public_snapshot("v1")
+    files.update(bundle(dataset, "v1"))
+    files["release.json"] = release_manifest("v1", revision)
     return files
 
 
 def _validate(files: dict[str, bytes]) -> None:
-    release = json.loads(files["release.json"])
-    if release["version"] != "v1" or release["revision"] != PAPER_REVISION:
+    if files["release.json"] != release_manifest("v1", V1_REVISION):
         raise ValueError("Unexpected CreditArena dataset release")
-    if hashlib.sha256(b"".join(files[name] for name in FILES)).hexdigest() != DIGEST:
+    if hashlib.sha256(b"".join(files[name] for name in DISPLAY_FILES)).hexdigest() != DIGEST:
         raise ValueError("Unexpected CreditArena Space contents")
 
 
