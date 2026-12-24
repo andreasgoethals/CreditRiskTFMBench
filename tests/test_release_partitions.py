@@ -48,7 +48,8 @@ KEY = ("pd", "sample", "a")
 def test_round_trip_and_concurrent_reads(tmp_path):
     source, dest = tmp_path / "source", tmp_path / "private"
     path = plan(tmp_path, "v1", [("pd", "a"), ("pd", "b"), ("lgd", "a")])
-    original = build_release(source, path, compact=False)
+    build_release(tmp_path / "seed", path)
+    original = copy_release(tmp_path / "seed", source, "v1", unpack=True)
     assert not list(source.rglob("*.sqlite3"))
     packed = copy_release(source, dest, "v1")
     assert original.read_bytes() == packed.read_bytes()
@@ -84,28 +85,40 @@ def test_fresh_build_and_carry_forward(tmp_path):
     assert verify_release(tmp_path / "copy", "v2") == 2
 
 
-def test_legacy_release_keeps_its_layout(tmp_path):
-    base = tmp_path / "legacy"
+def test_recovery_archives_are_never_used_as_production_results(tmp_path):
+    seed, archive, packed = tmp_path / "seed", tmp_path / "archive", tmp_path / "packed"
     first = plan(tmp_path, "v1", [("pd", "a")])
-    v1 = build_release(base, first, compact=False)
+    build_release(seed, first)
+    v1 = copy_release(seed, archive, "v1", unpack=True)
+    with pytest.raises(ValueError, match="offline conversion"):
+        verify_release(archive)
     second = plan(tmp_path, "v2", [("pd", "b")], json.loads(v1.read_bytes())["records"])
-    build_release(base, second)
-    assert verify_release(base, "v2") == 2
-    assert not list(base.rglob("*.sqlite3"))
+    with pytest.raises(ValueError, match="offline conversion"):
+        build_release(archive, second)
+    assert not list(archive.rglob("*.sqlite3"))
+    copy_release(archive, packed, "v1")
+    build_release(packed, second)
+    assert verify_release(packed, "v2") == 2
 
 
-def test_reader_reopens_a_replaced_store_with_the_same_manifest(tmp_path):
-    base, packed = tmp_path / "output", tmp_path / "packed"
-    first = plan(tmp_path, "v1", [("pd", "a")])
-    manifest = build_release(base, first, compact=False)
-    assert isinstance(release(base)[KEY].metrics, type(base))
-    stamp = manifest.stat().st_mtime_ns
-    copy_release(base, packed, "v1")
-    (base / "experiment1/results").rename(tmp_path / "loose")
-    (packed / "experiment1/results").rename(base / "experiment1/results")
-    assert manifest.stat().st_mtime_ns == stamp
-    assert isinstance(release(base)[KEY].metrics, Member)
-    assert verify_release(base) == 1
+@pytest.mark.parametrize("damage", ["metrics", "predictions", "wal", "database"])
+def test_audit_reports_damage_and_continues(tmp_path, damage):
+    from src.utils.results_checking import audit_experiment
+
+    base = tmp_path / "private"
+    build_release(base, plan(tmp_path, "v1", [("pd", "a"), ("lgd", "b")]))
+    db = release(base)[KEY].metrics.database
+    if damage == "wal":
+        db.with_name(db.name + "-wal").touch()
+    elif damage == "database":
+        db.write_bytes(b"invalid")
+    else:
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute(f"UPDATE results SET {damage} = x'00'")
+    audit = audit_experiment("Experiment1", base)
+    assert audit.malformed == [("pd", "sample", "a__HPO")]
+    assert audit.present == {("lgd", "sample", "b__HPO")}
+    assert set(audit.malformed) == audit.missing
 
 
 def test_project_alias_is_supported_but_nested_links_are_rejected(tmp_path):

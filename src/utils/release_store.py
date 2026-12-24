@@ -83,6 +83,8 @@ class Member:
 
     def read_bytes(self):
         if os.path.lexists(self.logical):
+            if not self.database.exists():
+                raise ValueError("Archived results require offline conversion with --compact")
             raise ValueError(f"Ambiguous loose and compact result: {self.logical}")
         field = {"metrics.json": "metrics", "predictions.npz": "predictions"}[self.name]
         with _reader(self.database) as db:
@@ -198,7 +200,7 @@ def copy_release(base: Path, dest: Path, version: str, *, unpack=False):
         manifest = base / rel
         original = manifest.read_bytes()
         plan = json.loads(original)
-        pairs = _index(manifest, plan)
+        pairs = _index(manifest, plan, compact=None)
         _verify(pairs, version=v)
         target = dest / rel
         if target.resolve() != target or (target.exists() and target.read_bytes() != original):
@@ -213,7 +215,7 @@ def copy_release(base: Path, dest: Path, version: str, *, unpack=False):
             if row["path"].endswith("/" + v)
         ]
         write_partitions(dest / "experiment1/results", fresh, unpack=unpack)
-        _verify(_index(target, plan), version=v)
+        _verify(_index(target, plan, compact=not unpack), version=v)
         if manifest.read_bytes() != original:
             raise ValueError(f"Source manifest changed: {manifest}")
         if not target.exists():

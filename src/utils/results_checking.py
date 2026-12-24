@@ -73,8 +73,8 @@ def _files(base, experiment, suffix):
     if published(base, experiment):
         for (task, dataset, method), pair in release(base).items():
             path = pair.metrics if suffix == "json" else pair.predictions
-            if path.is_file():
-                yield task, dataset, method + "__HPO", path
+            # Validate members inside the audit so a bad partition cannot abort the scan.
+            yield task, dataset, method + "__HPO", path
         return
     for path in sorted(experiment_results_dir(base, experiment).glob(f"*/*/*.{suffix}")):
         task, dataset = path.parts[-3:-1]
@@ -312,22 +312,20 @@ def audit_experiment(experiment: str, results_root: Path | str | None = None) ->
     malformed: list[Combo] = []
     index = release(base) if published(base, exp) else None
     for task, dataset, name, jp in _files(base, exp, "json"):
-        if index is not None:
-            from src.utils.file_hash import file_hash
-
-            pair = index[task, dataset, base_method(name)]
-            if (not pair.predictions.is_file() or file_hash(jp) != pair.metrics_sha256
-                    or file_hash(pair.predictions) != pair.predictions_sha256):
-                malformed.append((task, dataset, name))
-                continue
         try:
+            if index is not None:
+                # Both Member reads verify the original digest. Avoid rereading
+                # metrics or hashing potentially large predictions a second time.
+                index[task, dataset, base_method(name)].predictions.read_bytes()
             payload = json.loads(jp.read_text())
-        except Exception:
+            if not isinstance(payload, dict):
+                raise ValueError("Expected a result object")
+        except (OSError, ValueError):
             malformed.append((task, dataset, name))
             continue
         # Packed file (Exp 2/3): one <method>.json holds many sweep points
         # under "points"; expand each into its own logical result.
-        if isinstance(payload, dict) and "points" in payload:
+        if "points" in payload:
             for point_name, entry in (payload.get("points") or {}).items():
                 existing[(task, dataset, point_name)] = entry
         else:

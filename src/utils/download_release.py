@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from src.utils.file_hash import file_hash
-from src.utils.release_store import Member, partition
+from src.utils.release_store import Member
 from src.utils.releases import PAPER_RELEASE, _index, _verify, _version_key
 
 _OPTIONS = [
@@ -105,9 +105,11 @@ def download_release(
     output: Path = Path("output"),
     *,
     manifest_sha256: str | None = None,
-    compact: bool = False,
+    compact: bool = True,
 ) -> int:
     """Return the number of missing result files fetched, preserving all local files."""
+    if not compact:
+        raise ValueError("Only sealed SQLite releases can be downloaded")
     _version_key(version)
     if not re.fullmatch(r"(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9.-]*", host):
         raise ValueError("Use an explicit SSH hostname, optionally prefixed with user@")
@@ -139,30 +141,20 @@ def download_release(
             raise ValueError(f"Manifest checksum mismatch: {manifest}")
 
         data = json.loads(manifest.read_bytes())
-        index = _index(target, data, compact=compact)
+        index = _index(target, data)
         missing = []
 
-        def locate(path: Path | Member, sha: str) -> Path | Member:
+        def locate(path: Member, sha: str) -> Member:
             if not isinstance(sha, str) or not _DIGEST.fullmatch(sha):
                 raise ValueError(f"Invalid checksum for {path}")
-            if isinstance(path, Member):
-                if _checked_path(path.logical).exists():
-                    raise ValueError("Loose files already exist. Use a separate compact tree.")
-                if _checked_path(path.database).exists():
-                    return path
-                relative_db = path.database.relative_to(output)
-                if relative_db not in missing:
-                    missing.append(relative_db)
-                return Member(stage / path.logical.relative_to(output), path.digest)
-            if partition(path).exists():
-                raise ValueError("Compact results already exist. Use --compact or a separate tree.")
-            if _checked_path(path).exists():
-                if file_hash(path) != sha:
-                    raise ValueError(f"Existing file checksum mismatch: {path}")
+            if _checked_path(path.logical).exists():
+                raise ValueError("Loose files already exist. Use a separate output directory.")
+            if _checked_path(path.database).exists():
                 return path
-            relative_path = path.relative_to(output)
-            missing.append(relative_path)
-            return stage / relative_path
+            relative_db = path.database.relative_to(output)
+            if relative_db not in missing:
+                missing.append(relative_db)
+            return Member(stage / path.logical.relative_to(output), path.digest)
 
         incoming = {
             key: replace(
@@ -195,7 +187,7 @@ def main() -> None:
         "--root", required=True, help="Absolute VSC output path containing experiment1/"
     )
     parser.add_argument("--version", default=PAPER_RELEASE, help="Explicit release, e.g. v1")
-    parser.add_argument("--compact", action="store_true", help="Fetch sealed dataset partitions from a compact source")
+    parser.add_argument("--compact", action="store_true", default=True, help=argparse.SUPPRESS)
     parser.add_argument("--output", type=Path, default=Path("output"))
     parser.add_argument("--manifest-sha256", help="Optional independently recorded manifest digest")
     args = parser.parse_args()

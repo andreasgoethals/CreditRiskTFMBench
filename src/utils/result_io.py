@@ -1,11 +1,9 @@
-"""Result storage: one JSON + one .npz per (experiment, task, dataset, method[, sweep_point]).
+"""Store worker outputs separately from immutable benchmark releases.
 
-Layout
-------
-The paper release uses output/experiment1/results/<task>/<dataset>/<method>/v1/
-with metrics.json and predictions.npz. Its inventory selects the exact result
-for each method and dataset. Worker outputs use flat pairs in a separate,
-unpublished directory so that retries cannot change an accepted release.
+The Experiment 1 manifest selects one metrics and predictions pair per method
+and dataset. Sealed pairs reside in results/<task>/<dataset>/<version>.sqlite3.
+Workers write JSON and NPZ to a separate directory so retries cannot change
+an accepted release.
 
 Current train-only curves use one SQLite database per dataset and method
 (see src.utils.curve_store).

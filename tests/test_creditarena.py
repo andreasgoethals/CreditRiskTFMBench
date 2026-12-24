@@ -22,7 +22,7 @@ def write_manifest(root, records, version="v1"):
 
 @pytest.fixture
 def result(tmp_path):
-    pair = tmp_path / "experiment1/results/pd/german/catboost/v1"
+    pair = tmp_path / "worker"
     pair.mkdir(parents=True)
     metrics = pair / "metrics.json"
     predictions_file = pair / "predictions.npz"
@@ -34,6 +34,11 @@ def result(tmp_path):
     record = dict(task="pd", dataset="0008.german", method="catboost", path="pd/german/catboost/v1",
                   metrics_sha256=file_hash(metrics), predictions_sha256=file_hash(predictions_file),
                   native_fit_predict_timing=False)
+    from src.utils.release_store import write_partitions
+    from src.utils.releases import Result
+
+    result_pair = Result(metrics, predictions_file, file_hash(metrics), file_hash(predictions_file), False)
+    write_partitions(tmp_path / "experiment1/results", [(record, result_pair)])
     write_manifest(tmp_path, [record])
     return record
 
@@ -53,7 +58,11 @@ def test_private_release_roundtrip(tmp_path, result):
     assert len(collect_fold_results(tmp_path, "Experiment1")) == 5
     with pytest.raises(ValueError, match="immutable"):
         save_method(loaded, **key)
-    result_paths(**key)[1].write_bytes(b"corrupt")
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(result_paths(**key)[1].database)) as db, db:
+        db.execute("UPDATE results SET predictions=x'00'")
     with pytest.raises(ValueError, match="Checksum"):
         verify_release(tmp_path)
     from src.utils.results_checking import audit_experiment
@@ -239,18 +248,24 @@ def test_build_never_replaces_a_concurrently_installed_manifest(tmp_path, result
 
 def test_verify_rejects_mismatched_test_targets(tmp_path, result):
     original = release(tmp_path)[("pd", "0008.german", "catboost")]
-    pair = original.metrics.parents[2] / "other/v1"
+    from src.utils.release_store import write_partitions
+    from src.utils.releases import Result
+
+    pair = tmp_path / "other"
     pair.mkdir(parents=True)
     data = json.loads(original.metrics.read_bytes())
     data["method"] = "other"
     (pair / "metrics.json").write_text(json.dumps(data))
-    with np.load(original.predictions) as archive:
+    with original.predictions.open("rb") as stream, np.load(stream) as archive:
         arrays = dict(archive)
     arrays["fold_4_y_true"] = [1, 0]
     np.savez(pair / "predictions.npz", **arrays)
-    other = dict(result, method="other", path="pd/german/other/v1",
+    other = dict(result, method="other", path="pd/german/other/v2",
                  metrics_sha256=file_hash(pair / "metrics.json"),
                  predictions_sha256=file_hash(pair / "predictions.npz"))
+    record = Result(pair / "metrics.json", pair / "predictions.npz",
+                    other["metrics_sha256"], other["predictions_sha256"], False)
+    write_partitions(tmp_path / "experiment1/results", [(other, record)])
     write_manifest(tmp_path, [result, other], "v2")
     with pytest.raises(ValueError, match="Inconsistent test targets"):
         verify_release(tmp_path, "v2")

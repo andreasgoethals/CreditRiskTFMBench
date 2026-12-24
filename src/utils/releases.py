@@ -12,7 +12,13 @@ from types import MappingProxyType
 from zipfile import BadZipFile
 
 from src.utils.file_hash import file_hash
-from src.utils.release_store import Member, array_input, check_partition, partition
+from src.utils.release_store import (
+    Member,
+    array_input,
+    check_partition,
+    partition,
+    write_partitions,
+)
 
 PAPER_RELEASE = "v1"
 _VERSION = re.compile(r"v[1-9][0-9]*(?:\.[0-9]+)*")
@@ -59,7 +65,7 @@ def _read(manifest: Path, modified_ns: int, store_id: int | None):
     return _index(manifest, json.loads(manifest.read_bytes()))
 
 
-def _index(manifest: Path, data: dict, *, compact: bool | None = None):
+def _index(manifest: Path, data: dict, *, compact: bool | None = True):
     version = manifest.stem
     if data["version"] != version or data["folds"] != 5 or not data["records"]:
         raise ValueError(f"Invalid release: {manifest}")
@@ -89,6 +95,7 @@ def _index(manifest: Path, data: dict, *, compact: bool | None = None):
                 raise ValueError(f"Inconsistent public alias in {manifest}: {relative}")
         folder = root / relative
         metrics, predictions = folder / "metrics.json", folder / "predictions.npz"
+        # Only the offline recovery importer detects a pre-migration archive.
         use_partition = partition(metrics).exists() if compact is None else compact
         if use_partition:
             metrics = Member(metrics, row["metrics_sha256"])
@@ -180,12 +187,11 @@ def _verify(index, *, version=None):
     return len(index)
 
 
-def build_release(base: Path, plan_path: Path, *, compact: bool | None = None):
-    """Import reviewed worker pairs and carry forward explicitly selected prior results.
+def build_release(base: Path, plan_path: Path):
+    """Seal reviewed worker data in one SQLite partition per dataset and version.
 
-    New stores use SQLite. Existing stores keep their layout unless explicitly
-    overridden. The plan lists the complete roster. Existing cells keep their
-    original path. New cells also name a source JSON relative to the plan file.
+    The plan lists the complete roster. Existing cells refer to their original
+    partition. New cells name a worker JSON relative to the plan file.
     """
     import contextlib
 
@@ -201,15 +207,10 @@ def build_release(base: Path, plan_path: Path, *, compact: bool | None = None):
     # Unlinking the lock after a rejected plan can strand a second builder on an old inode.
     root.mkdir(parents=True, exist_ok=True)
     with FileLock(str(root / ".build.lock")):
-        if compact is None:
-            results = root / "results"
-            compact = any(results.glob("*/*/v*.sqlite3")) or not any(
-                results.glob("*/*/*/v*/metrics.json")
-            )
         created = not folder.exists()
         folder.mkdir(exist_ok=True)
         try:
-            return _build_release(base, plan_path, plan, version, folder, compact=compact)
+            return _build_release(base, plan_path, plan, version, folder)
         finally:
             if created:
                 # Only an empty directory from a failed first publication may disappear.
@@ -217,10 +218,9 @@ def build_release(base: Path, plan_path: Path, *, compact: bool | None = None):
                     folder.rmdir()
 
 
-def _build_release(base: Path, plan_path: Path, plan: dict, version: str, folder: Path, *, compact=False):
+def _build_release(base: Path, plan_path: Path, plan: dict, version: str, folder: Path):
     """Validate, stage and seal one release inside the existing ``folder``."""
     import os
-    import shutil
     import tempfile
 
     root = folder.parent
@@ -236,7 +236,6 @@ def _build_release(base: Path, plan_path: Path, plan: dict, version: str, folder
             row.setdefault("predictions_sha256", "")
             row.setdefault("native_fit_predict_timing", False)
         _index(staged, plan)
-        pending_pairs = []
         workers = {}
         previous = {}
         for row in plan["records"]:
@@ -253,29 +252,11 @@ def _build_release(base: Path, plan_path: Path, plan: dict, version: str, folder
                 payload = json.loads(metrics.read_bytes())
                 row["native_fit_predict_timing"] = all(
                     f.get("fit_time") is not None for f in payload["folds"].values())
-                if compact:
-                    row["metrics_sha256"] = file_hash(metrics)
-                    row["predictions_sha256"] = file_hash(predictions)
-                    workers[row["task"], row["dataset"], row["method"]] = Result(
-                        metrics, predictions, row["metrics_sha256"], row["predictions_sha256"],
-                        row["native_fit_predict_timing"])
-                    continue
-                if partition(destination / "metrics.json").exists():
-                    raise ValueError(f"Existing compact release: {relative}")
-                incoming = staging / "incoming" / relative
-                incoming.mkdir(parents=True)
-                for name, path in (("metrics", metrics), ("predictions", predictions)):
-                    digest = file_hash(path)
-                    out = incoming / (name + path.suffix)
-                    shutil.copyfile(path, out)
-                    if file_hash(out) != digest:
-                        raise ValueError(f"Conflicting result: {out}")
-                    row[name + "_sha256"] = digest
-                if destination.exists():
-                    if any(file_hash(destination / f.name) != file_hash(f) for f in incoming.iterdir()):
-                        raise ValueError(f"Conflicting result: {destination}")
-                else:
-                    pending_pairs.append((incoming, destination))
+                row["metrics_sha256"] = file_hash(metrics)
+                row["predictions_sha256"] = file_hash(predictions)
+                workers[row["task"], row["dataset"], row["method"]] = Result(
+                    metrics, predictions, row["metrics_sha256"], row["predictions_sha256"],
+                    row["native_fit_predict_timing"])
             else:
                 if relative.name == version:
                     raise ValueError(f"A new result needs a source: {relative}")
@@ -290,24 +271,12 @@ def _build_release(base: Path, plan_path: Path, plan: dict, version: str, folder
         # A partial import is never selectable. Exact copies can be reused after interruption.
         staged.write_bytes((json.dumps(plan, indent=2, sort_keys=True) + "\n").encode())
         selected = _index(staged, plan)
-        working = dict(selected)
-        for key, entry in selected.items():
-            src = staging / "incoming" / entry.metrics.parent.relative_to(root / "results")
-            if src.is_dir():
-                working[key] = Result(src / "metrics.json", src / "predictions.npz",
-                                      entry.metrics_sha256, entry.predictions_sha256, entry.timed)
-        working.update(workers)
-        _verify(working)
+        _verify({**selected, **workers})
         if workers:
-            from src.utils.release_store import write_partitions
-
             fresh = [(row, workers[row["task"], row["dataset"], row["method"]])
                      for row in plan["records"] if row["path"].endswith("/" + version)]
             write_partitions(root / "results", fresh)
-            _verify(_index(staged, plan), version=version)
-        for incoming, destination in pending_pairs:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            incoming.rename(destination)
+            _verify(selected, version=version)
         # A concurrent downloader does not take the builder's lock. Never
         # replace a manifest that appeared after the initial existence check.
         os.link(staged, target)
@@ -320,7 +289,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Verify a private CreditArena release.")
     parser.add_argument("base", type=Path, help="Output directory containing experiment1/")
     parser.add_argument("--version", default=PAPER_RELEASE)
-    parser.add_argument("--partitions", action="store_true", help="Use SQLite for new entries even in a legacy loose store")
+    parser.add_argument("--partitions", action="store_true", help=argparse.SUPPRESS)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--build", type=Path, help="Reviewed private plan for a new release")
     action.add_argument("--compact", type=Path, help="Copy into a separate private output tree, one database per dataset and origin version")
@@ -329,12 +298,12 @@ if __name__ == "__main__":
     if args.partitions and not args.build:
         parser.error("--partitions requires --build")
     if args.build:
-        print(f"Created {build_release(args.base, args.build, compact=args.partitions or None)}")
+        print(f"Created {build_release(args.base, args.build)}")
     elif args.compact or args.restore:
         from src.utils.release_store import copy_release
 
         destination = args.compact or args.restore
         copy_release(args.base, destination, args.version, unpack=bool(args.restore))
-        print(f"Verified {verify_release(destination, args.version)} pairs in {args.version}.")
+        print(f"Verified {args.version} in {destination}.")
     else:
         print(f"Verified {verify_release(args.base, args.version)} pairs in {args.version}.")

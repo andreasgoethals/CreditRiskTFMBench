@@ -19,6 +19,7 @@ MANIFEST = Path("experiment1/releases/v1.json")
 PAIR = Path("experiment1/results/pd/german/catboost/v1")
 METRICS = PAIR / "metrics.json"
 PREDICTIONS = PAIR / "predictions.npz"
+DATABASE = Path("experiment1/results/pd/german/v1.sqlite3")
 
 
 @pytest.fixture
@@ -64,6 +65,14 @@ def transfer(tmp_path, monkeypatch):
             action, source, destination = shlex.split(line)
             assert action == "get" and source == f"{ROOT}/{destination}"
             requests.append(Path(destination))
+            if Path(destination) == DATABASE and not (remote / DATABASE).exists():
+                # Emulate an immutable remote partition, even for deliberately invalid folds.
+                from src.utils.release_store import _write
+                from src.utils.releases import Result
+
+                pair = Result(remote / METRICS, remote / PREDICTIONS,
+                              file_hash(remote / METRICS), file_hash(remote / PREDICTIONS), False)
+                _write(remote / DATABASE, {record["path"]: pair})
             shutil.copyfile(remote / destination, cwd / destination)
         return subprocess.CompletedProcess(args, 0, b"", b"")
 
@@ -77,7 +86,7 @@ def test_transfer_compact_release(transfer, tmp_path):
     remote, local, requests = transfer
     packed = tmp_path / "packed"
     copy_release(remote, packed, "v1")
-    db = Path("experiment1/results/pd/german/v1.sqlite3")
+    db = DATABASE
     shutil.copyfile(packed / db, remote / db)
     assert download_release(HOST, ROOT, "v1", local, compact=True) == 1
     assert requests == [MANIFEST, db]
@@ -89,15 +98,15 @@ def test_transfer_compact_release(transfer, tmp_path):
 def test_missing_only_and_immutable_manifest(transfer):
     remote, local, requests = transfer
     expected = file_hash(remote / MANIFEST)
-    assert download_release(HOST, ROOT, "v1", local, manifest_sha256=expected) == 2
-    assert requests == [MANIFEST, METRICS, PREDICTIONS]
+    assert download_release(HOST, ROOT, "v1", local, manifest_sha256=expected) == 1
+    assert requests == [MANIFEST, DATABASE]
     assert verify_release(local) == 1
     requests.clear()
     assert download_release(HOST, ROOT, output=local) == 0
     assert not requests
-    (local / PREDICTIONS).unlink()
+    (local / DATABASE).unlink()
     assert download_release(HOST, ROOT, output=local) == 1
-    assert requests == [PREDICTIONS]
+    assert requests == [DATABASE]
     (remote / MANIFEST).write_bytes((remote / MANIFEST).read_bytes() + b"\n")
     with pytest.raises(ValueError, match="Manifest checksum mismatch"):
         download_release(HOST, ROOT, output=local)
@@ -115,7 +124,7 @@ def test_conflicting_local_file_is_never_replaced(transfer):
     _, local, requests = transfer
     (local / PAIR).mkdir(parents=True)
     (local / PREDICTIONS).write_bytes(b"existing private output")
-    with pytest.raises(ValueError, match="checksum mismatch"):
+    with pytest.raises(ValueError, match="Loose files already exist"):
         download_release(HOST, ROOT, output=local)
     assert requests == [MANIFEST]
     assert (local / PREDICTIONS).read_bytes() == b"existing private output"
@@ -130,6 +139,7 @@ def test_corrupt_file_does_not_publish_release(transfer):
     assert not (local / MANIFEST).exists()
     assert not (local / PREDICTIONS).exists()
     assert not (local / METRICS).exists()
+    assert not (local / DATABASE).exists()
 
 
 def test_wrong_fold_coverage_rejected_even_when_hash_matches(transfer):
@@ -143,6 +153,7 @@ def test_wrong_fold_coverage_rejected_even_when_hash_matches(transfer):
     with pytest.raises(ValueError, match="fold coverage"):
         download_release(HOST, ROOT, output=local)
     assert not (local / METRICS).exists()
+    assert not (local / DATABASE).exists()
     assert not (local / MANIFEST).exists()
 
 
@@ -161,7 +172,7 @@ def test_invalid_predictions_rejected_even_when_hash_matches(transfer, bad):
     (remote / MANIFEST).write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="prediction archive|y_prob"):
         download_release(HOST, ROOT, output=local)
-    assert not any((local / path).exists() for path in (MANIFEST, PREDICTIONS, METRICS))
+    assert not any((local / path).exists() for path in (MANIFEST, DATABASE, PREDICTIONS, METRICS))
 
 
 def test_changed_remote_manifest_stops_publication(transfer, monkeypatch):
@@ -170,7 +181,7 @@ def test_changed_remote_manifest_stops_publication(transfer, monkeypatch):
 
     def modify_during_download(args, **kwargs):
         response = run(args, **kwargs)
-        if b"metrics.json" in kwargs["input"]:
+        if b"v1.sqlite3" in kwargs["input"]:
             (remote / MANIFEST).write_text("{}")
         return response
 
@@ -187,15 +198,15 @@ def test_concurrent_file_never_overwritten(transfer, monkeypatch):
 
     def write_during_download(args, **kwargs):
         response = run(args, **kwargs)
-        if b"metrics.json" in kwargs["input"]:
+        if b"v1.sqlite3" in kwargs["input"]:
             (local / PAIR).mkdir(parents=True)
-            (local / METRICS).write_bytes(b"concurrent")
+            (local / DATABASE).write_bytes(b"concurrent")
         return response
 
     monkeypatch.setattr(subprocess, "run", write_during_download)
     with pytest.raises(FileExistsError):
         download_release(HOST, ROOT, output=local)
-    assert (local / METRICS).read_bytes() == b"concurrent"
+    assert (local / DATABASE).read_bytes() == b"concurrent"
     assert not (local / MANIFEST).exists()
 
 
