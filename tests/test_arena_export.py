@@ -418,3 +418,14 @@ def test_reject_extra_public_fields(tmp_path, monkeypatch):
     monkeypatch.setattr(arena, "ROOT", tmp_path)
     with pytest.raises(ValueError, match="method label"):
         arena.reviewed_catalog()
+
+
+def test_space_shows_paper_labels_without_changing_the_scores():
+    methods = {"ptarl": {"name": "PTARL"}, "svm": {"name": "SVM"}}
+    space = {f"v1/{t}.json": arena.encode({"methods": methods, "folds": [0.1]}) for t in ("pd", "lgd")}
+    arena.relabel(space, "v1")
+    pd_part, lgd_part = (json.loads(space[f"v1/{t}.json"]) for t in ("pd", "lgd"))
+    assert [m["name"] for m in pd_part["methods"].values()] == ["PTaRL", "SVM"]
+    assert [m["name"] for m in lgd_part["methods"].values()] == ["PTaRL", "SVR"]
+    assert pd_part["folds"] == lgd_part["folds"] == [0.1]
+    assert all(arena.valid_label(name) for name in arena.SPACE_LABELS.values())

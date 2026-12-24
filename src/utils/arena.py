@@ -306,9 +306,25 @@ def validate_assets(space):
                 raise ValueError("Invalid public dataset profile")
 
 
+# The catalog is frozen with the v1 Dataset, and Figure S35 checks the bundle built
+# from it. Only the live Space shows these paper labels.
+SPACE_LABELS = {("pd", "ptarl"): "PTaRL", ("lgd", "ptarl"): "PTaRL", ("lgd", "svm"): "SVR"}
+
+
+def relabel(space, version):
+    """Apply the paper labels to the browser payloads."""
+    for (task, method), name in SPACE_LABELS.items():
+        path = f"{version}/{task}.json"
+        part = json.loads(space[path])
+        if method in part["methods"]:
+            part["methods"][method]["name"] = name
+            space[path] = encode(part)
+
+
 def build(files, version, revision):
     space = {asset: (ROOT / asset).read_bytes() for asset in ASSETS}
     space.update(bundle(files, version))
+    relabel(space, version)
     validate_assets(space)
     space["README.md"] = (ROOT / "space.md").read_bytes()
     space["release.json"] = release_manifest(version, revision)
