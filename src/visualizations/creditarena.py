@@ -1,4 +1,4 @@
-"""Reproduce the two CreditArena views in Figure S35 from the published v1 Space."""
+"""Reproduce the PD and LGD leaderboards in Figure S35 from the published v1 Space."""
 
 from __future__ import annotations
 
@@ -14,22 +14,23 @@ import requests
 from matplotlib.figure import Figure
 from PIL import Image
 
-from src.utils.arena import bundle, release_manifest
+from src.utils.arena import display_bundle, release_manifest
 from src.utils.arena_snapshot import HUB, V1_REVISION, public_snapshot
 from src.utils.paper_figures import BY_PANEL
 from src.utils.paths import cache_root, figure_root, writable_results
 
-SPACE_REVISION = "4271fcd0a47eda2e4a8854a2cd6282f5bbe0b3cb"
+SPACE_REVISION = "e2d95820381d599d89577b58abce672c2ccb0b03"
 INTERFACE = (
     "analysis.js", "app.js", "brand.svg", "datasets-v1.json", "frontier.js",
     "index.html", "stats.js", "style.css",
 )
 DISPLAY_FILES = (*INTERFACE, "v1/lgd.json", "v1/pd.json")
 FILES = (*DISPLAY_FILES, "release.json")
-DIGEST = "113740e1aac0cf7f7aed42013269f6c98f9b60fef734c34d2d9c9a53211c30d1"
+DIGEST = "0f00681b1835480d903efdb2b16ae59c9686e35d62fd150b43bdefbbe89e02df"
 ORIGIN = "https://creditarena.invalid/"
 WIDTH = 980
-PANELS = BY_PANEL["creditarena_leaderboard"].panels
+ROWS = 5
+PANELS = BY_PANEL["creditarena_pd"].panels
 
 
 def _download() -> dict[str, bytes]:
@@ -42,7 +43,7 @@ def _download() -> dict[str, bytes]:
             response.raise_for_status()
             files[name] = response.content
     revision, dataset = public_snapshot("v1")
-    files.update(bundle(dataset, "v1"))
+    files.update(display_bundle(dataset, "v1"))
     files["release.json"] = release_manifest("v1", revision)
     return files
 
@@ -91,32 +92,28 @@ def _capture(page, files: dict[str, bytes]) -> tuple[bytes, bytes]:
 
     page.route("**/*", serve)
     page.goto(ORIGIN + "index.html")
-    page.locator("#ranking").wait_for()
-    page.locator("[data-go=lgd]").click()
-    page.mouse.move(0, 0)
     rows = page.locator("#ranking tbody tr")
-    if "Causilo 1.5" not in rows.first.inner_text() or "Kumo Tabular" not in rows.nth(1).inner_text():
-        raise ValueError("Unexpected order of the v1 LGD leaders")
 
-    def clip(first, last):
-        top = first.bounding_box()["y"] - 6
-        box = last.bounding_box()
-        bottom = box["y"] + box["height"]
+    def clip(top, leaders, win_share):
+        page.mouse.move(0, 0)
+        for index, name in enumerate(leaders):
+            if name not in rows.nth(index).inner_text():
+                raise ValueError("Unexpected order of the v1 leaders")
+        # A stale interface used exact equality for ties on the HMEQ folds.
+        if rows.first.locator(".wins-share").inner_text().strip() != win_share:
+            raise ValueError("Fold wins differ from the v1 paper results")
+        box = rows.nth(ROWS - 1).bounding_box()
         return page.screenshot(
-            clip={"x": 0, "y": top, "width": WIDTH, "height": bottom - top},
+            clip={"x": 0, "y": top, "width": WIDTH, "height": box["y"] + box["height"] - top},
             animations="disabled",
         )
 
-    board = clip(page.locator(".tasks"), rows.nth(2))
-    page.locator("[data-view=pair]").click()
-    page.locator("#side1").select_option("causilo")
-    page.locator("#side2").select_option("kumo-tabular")
-    page.mouse.move(0, 0)
-    wins = page.locator("#panel .matchup")
-    rows = page.locator("#panel tbody tr")
-    if rows.count() != 7 or "4 wins" not in wins.inner_text() or "3 wins" not in wins.inner_text():
-        raise ValueError("Unexpected v1 portfolio comparison")
-    return board, clip(wins, rows.last)
+    page.locator("#ranking").wait_for()
+    pd = clip(0, ("Causilo 1.5", "LimiX-2"), "42.3%")
+    page.locator("[data-go=lgd]").click()
+    # The controls match those in the PD panel, so start at the results.
+    title = page.get_by_text("Loss prediction", exact=True).bounding_box()
+    return pd, clip(title["y"] - 12, ("Causilo 1.5", "Kumo Tabular"), "42.9%")
 
 
 def capture_panels() -> tuple[bytes, bytes]:

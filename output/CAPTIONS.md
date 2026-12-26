@@ -1122,10 +1122,10 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 #### Figure S35
 
-- `creditarena_leaderboard.pdf` — The three highest-ranked methods by mean $R^2$
-- `creditarena_head_to_head.pdf` — Causilo 1.5 and Kumo Tabular by portfolio
+- `creditarena_pd.pdf` — PD: mean AUC across 14 datasets
+- `creditarena_lgd.pdf` — LGD: mean $R^2$ across seven datasets
 
 ```latex
-\caption{CreditArena v1. The leaderboard ranks methods by mean $R^2$ across seven LGD portfolios. The head-to-head comparison shows the five-fold mean for each method on each portfolio. Bars extend toward the method with the higher score and show the size of its advantage.}
+\caption{The five highest-ranked methods for each task in CreditArena v1. Dots mark the mean score across datasets, thick bands the middle 50\% of datasets and thin lines the full range. Top 3 counts the datasets on which a method ranks among the best three. Fold wins gives the share of test folds on which it scores highest.}
 \label{fig:paper-s35}
 ```

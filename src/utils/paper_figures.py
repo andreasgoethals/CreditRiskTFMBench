@@ -302,11 +302,12 @@ FIGURES = (
         "training and test fold. Vertical scales vary by dataset.",
     ),
     PaperFigure(
-        "S35", ("creditarena_leaderboard", "creditarena_head_to_head"),
-        "CreditArena v1. The leaderboard ranks methods by mean $R^2$ across seven LGD portfolios. "
-        "The head-to-head comparison shows the five-fold mean for each method on each portfolio. "
-        "Bars extend toward the method with the higher score and show the size of its advantage.",
-        ("The three highest-ranked methods by mean $R^2$", "Causilo 1.5 and Kumo Tabular by portfolio"),
+        "S35", ("creditarena_pd", "creditarena_lgd"),
+        "The five highest-ranked methods for each task in CreditArena v1. Dots mark the mean score across "
+        "datasets, thick bands the middle 50\\% of datasets and thin lines the full range. Top 3 counts the "
+        "datasets on which a method ranks among the best three. Fold wins gives the share of test folds on "
+        "which it scores highest.",
+        ("PD: mean AUC across 14 datasets", "LGD: mean $R^2$ across seven datasets"),
     ),
 )
 BY_PANEL = {name: figure for figure in FIGURES for name in figure.panels}

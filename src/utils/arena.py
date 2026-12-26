@@ -306,8 +306,7 @@ def validate_assets(space):
                 raise ValueError("Invalid public dataset profile")
 
 
-# The catalog is frozen with the v1 Dataset, and Figure S35 checks the bundle built
-# from it. Only the live Space shows these paper labels.
+# Apply the display names to the Space and Figure S35 without changing the frozen v1 catalog.
 SPACE_LABELS = {("pd", "ptarl"): "PTaRL", ("lgd", "ptarl"): "PTaRL", ("lgd", "svm"): "SVR"}
 
 
@@ -321,10 +320,16 @@ def relabel(space, version):
             space[path] = encode(part)
 
 
+def display_bundle(files, version):
+    """Build the same labelled fold data for the live Space and the paper capture."""
+    payload = bundle(files, version)
+    relabel(payload, version)
+    return payload
+
+
 def build(files, version, revision):
     space = {asset: (ROOT / asset).read_bytes() for asset in ASSETS}
-    space.update(bundle(files, version))
-    relabel(space, version)
+    space.update(display_bundle(files, version))
     validate_assets(space)
     space["README.md"] = (ROOT / "space.md").read_bytes()
     space["release.json"] = release_manifest(version, revision)

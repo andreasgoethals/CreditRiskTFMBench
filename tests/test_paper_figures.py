@@ -113,6 +113,7 @@ def test_creditarena_reuses_only_verified_snapshots(tmp_path, monkeypatch):
 
 
 def test_creditarena_figure_uses_only_display_assets_from_archived_space(monkeypatch):
+    from src.utils import arena
     from src.visualizations import creditarena as ca
 
     requested = []
@@ -129,10 +130,14 @@ def test_creditarena_figure_uses_only_display_assets_from_archived_space(monkeyp
 
     def build(files, version):
         assert files == dataset and version == "v1"
-        return {"v1/pd.json": b"pd", "v1/lgd.json": b"lgd"}
+        raw = arena.encode({"methods": {"svm": {"name": "SVM"}}, "folds": [0.125]})
+        return {"v1/pd.json": raw, "v1/lgd.json": raw}
 
-    monkeypatch.setattr(ca, "bundle", build)
+    monkeypatch.setattr(arena, "bundle", build)
     files = ca._download()
     assert tuple(requested) == ca.INTERFACE
-    assert files["v1/lgd.json"] == b"lgd" and files["v1/pd.json"] == b"pd"
+    for task, name in (("pd", "SVM"), ("lgd", "SVR")):
+        view = json.loads(files[f"v1/{task}.json"])
+        assert view["methods"]["svm"]["name"] == name
+        assert view["folds"] == [0.125]
     assert files["release.json"] == ca.release_manifest("v1", ca.V1_REVISION)
