@@ -95,6 +95,28 @@ def work_dir(*, claim: bool = False) -> Path:
     return root
 
 
+def agent_scratch(work: Path, folder: Path) -> Path:
+    """Validate an existing, checkout-owned maintenance run before routing writes."""
+    if folder.is_relative_to(work):
+        relative = folder.relative_to(work)
+        parts = relative.parts
+        if (
+            len(parts) == 4
+            and parts[0] == "agents"
+            and parts[1] in {"codex", "claude", "gemini", "other"}
+            and parts[2].startswith("run-")
+            and len(parts[2]) > 4
+            and parts[3] == "scratch"
+            and checked_child(work, relative.as_posix()).is_dir()
+            and checked_child(work, ".project-root").is_file()
+            and work == work_dir()
+        ):
+            return folder
+    raise ValueError(
+        "PROJECT_RUN_DIR must point to an existing scratch directory for this checkout."
+    )
+
+
 def uv_cache_dir(work: Path) -> Path:
     """One external package cache can serve unrelated, independently locked environments."""
     default = Path.home() / "Project Work" / "_Shared" / "Package Cache" / "uv"

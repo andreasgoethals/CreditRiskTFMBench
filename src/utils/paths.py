@@ -11,8 +11,8 @@ Lookup policy (matches the project's storage layout on the HPC cluster):
   with ``$TABPFN_RESULTS_ROOT``.
 * **Logs** stay on the repo root (general data storage), never on project
   storage. See :func:`logs_root`.
-* **Regenerable caches / scratch** use ``$VSC_SCRATCH`` when available, or
-  the local ``.cache`` directory. Override with ``$TABPFN_CACHE_ROOT``.
+* **Regenerable caches** use VSC scratch or the registered workstation cache.
+  Override with ``$TABPFN_CACHE_ROOT``.
 
 ``$TABPFN_STAGING_ROOT`` keeps its legacy meaning: the exact project directory.
 Alternatively, ``$TABPFN_PROJECT_ROOT`` or ``$VSC_PROJECT_ROOT`` selects a shared
@@ -349,8 +349,9 @@ def cache_root() -> Path:
     """Root for regenerable caches (joblib folds cache, TALENT scratch).
 
     Honours ``$TABPFN_CACHE_ROOT``. Otherwise prefers ``$VSC_SCRATCH`` -- the
-    cluster's temporary filesystem. Small-file caches can exhaust PROJECT's
-    file quota. Off-cluster, the fallback remains the repo-local ``.cache``.
+    cluster's temporary filesystem. Use the same external cache in a registered
+    workstation checkout with or without the launcher. Unregistered checkouts
+    retain the local ``.cache`` fallback.
     The container profile requires an explicit job cache beneath VSC_SCRATCH.
     """
     env = os.environ.get("TABPFN_CACHE_ROOT")
@@ -366,6 +367,18 @@ def cache_root() -> Path:
     scratch = os.environ.get("VSC_SCRATCH")
     if scratch and Path(scratch).is_dir():
         return Path(scratch) / "creditrisktfmbench" / "cache"
+    if not os.environ.get("VSC_DATA"):
+        from src.utils import dev_paths
+
+        if PROJECT_ROOT == dev_paths.REPO_ROOT:
+            try:
+                work = dev_paths.work_dir()
+            except (ValueError, OSError):
+                if os.environ.get("PROJECT_WORK_DIR"):
+                    raise
+            else:
+                if (work / ".project-root").is_file():
+                    return dev_paths.checked_child(work, "cache/benchmark")
     return PROJECT_ROOT / ".cache"
 
 

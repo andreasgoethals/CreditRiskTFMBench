@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import re
 import subprocess
@@ -10,8 +11,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from src.utils.run_notebooks import discover_notebooks
+from src.visualizations.rendering import INLINE_DPI
 
 NOTEBOOKS = discover_notebooks(include_exempt=True)
 
@@ -30,7 +33,10 @@ def test_published_notebooks_include_executed_outputs(nb_path: Path):
     images = [out["data"]["image/png"] for out in outputs if "image/png" in out.get("data", {})]
     assert images
     for image in images:
-        assert base64.b64decode("".join(image)).startswith(b"\x89PNG\r\n\x1a\n")
+        with Image.open(io.BytesIO(base64.b64decode("".join(image)))) as preview:
+            assert preview.format == "PNG"
+            assert preview.info["dpi"] == pytest.approx((INLINE_DPI, INLINE_DPI), abs=0.02)
+            preview.verify()
 
 
 def test_notebook_groups_are_covered():

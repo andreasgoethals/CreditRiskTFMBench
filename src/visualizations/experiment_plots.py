@@ -11,7 +11,7 @@ A plot helper saves a PDF only when the caller passes ``out_dir`` (the
 notebooks pass an experiment-specific figure path), returning the saved path or
 ``None``. Any extension is normalised to ``.pdf``. The figure is also
 rendered inline -- a PNG pushed through ``IPython.display.Image`` via
-``data_exploration._display_inline`` (no-op outside Jupyter) -- then closed
+``rendering.display_inline`` -- then closed
 to keep memory in check across long notebook loops. Dependencies are kept
 light (numpy / pandas / seaborn / matplotlib) so the notebooks run offline
 once the CSV summaries exist.
@@ -89,6 +89,7 @@ from src.methods.method_names import (
 )
 from src.utils.result_summary import benchmark_medians, dataset_averages
 from src.visualizations.frontier_labels import label_frontier
+from src.visualizations.rendering import PUBLICATION_DPI, display_inline
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +154,7 @@ def _hbar_figsize(n: int) -> tuple[float, float]:
 
 DEFAULT_RC = {
     "figure.figsize": FIG_WIDE,
-    "savefig.dpi": 200,
+    "savefig.dpi": PUBLICATION_DPI,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
     "font.size": TICK_FS,
@@ -4563,14 +4564,10 @@ def _save(fig: plt.Figure, out_dir: Path | None, stem: str) -> Path | None:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         saved = out_dir / f"{stem}.pdf"
-        # Crisp on disk (vector PDF + high-dpi raster elements like heatmaps).
-        fig.savefig(saved, bbox_inches="tight", dpi=200)
+        fig.savefig(saved, bbox_inches="tight", dpi=PUBLICATION_DPI)
         from src.utils.generate_captions import refresh_captions_for_saved_figure
         refresh_captions_for_saved_figure(saved)
-    # Inline display: a LOW-dpi PNG keeps the committed notebook small enough
-    # for GitHub (the on-disk PDF stays crisp).
-    from src.visualizations.data_exploration import _display_inline
-    _display_inline(fig, dpi=96, path=saved)
+    display_inline(fig, path=saved)
     plt.close(fig)
     return saved
 

@@ -1,9 +1,11 @@
 """Keep notebook panels, caption groups and the two evaluation protocols distinct."""
 
+import io
 import json
 
 import matplotlib.pyplot as plt
 import pytest
+from PIL import Image
 
 from src.utils.generate_captions import generate_captions, latex_caption_block
 from src.utils.paper_figures import BY_PANEL, FIGURES, panel_caption
@@ -69,6 +71,30 @@ def test_prevalence_ticks_show_actual_endpoints(compact):
         assert "0%" not in labels
     finally:
         plt.close(fig)
+
+
+def test_creditarena_separates_browser_previews_from_print_panels(tmp_path, monkeypatch):
+    from src.visualizations import creditarena as ca
+
+    capture = io.BytesIO()
+    Image.new("RGB", (3 * ca.WIDTH, ca.WIDTH), "white").save(capture, format="PNG")
+    png = capture.getvalue()
+    with Image.open(io.BytesIO(ca.preview(png))) as preview:
+        assert preview.width == ca.WIDTH
+        assert preview.info["dpi"] == pytest.approx((110, 110), abs=0.02)
+
+    pdfs = {}
+
+    def record(fig, dest, **kwargs):
+        image = fig.axes[0].images[0]
+        assert kwargs["dpi"] == 300
+        assert image.get_array().shape[1] == round(fig.get_figwidth() * 300)
+        pdfs[dest.stem] = fig.get_figwidth()
+
+    monkeypatch.setattr(ca, "figure_root", lambda: tmp_path)
+    monkeypatch.setattr(ca.Figure, "savefig", record)
+    ca.save_panels((png, png))
+    assert pdfs == dict.fromkeys(ca.PANELS, ca.PAPER_WIDTH)
 
 
 def test_creditarena_checks_release_and_assets_before_launching_browser(monkeypatch):

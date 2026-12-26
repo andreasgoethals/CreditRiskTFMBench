@@ -41,6 +41,21 @@ def test_all_is_explicit_and_runs_in_the_selected_environment(monkeypatch):
         runner.main(["--list", "--jobs", "-1"])
 
 
+def test_analysis_only_excludes_training_diagnostics_and_network(capsys):
+    assert runner.main(["--analysis-only", "--list"]) == 0
+    printed = capsys.readouterr().out
+    approved = runner.resolve_targets(sorted(runner.ANALYSIS_ONLY))
+    assert {runner._notebook_key(p) for p in approved} == runner.ANALYSIS_ONLY
+    assert all(runner._notebook_key(p) in printed for p in approved)
+    assert {p.stem for p in runner.discover_notebooks(include_exempt=True) if p not in approved} == {
+        "Experiment0", "Individual_Method_Runner", "Experiment1.1-PD",
+        "Benchmark_diagnostics", "Supplement_CreditArena",
+    }
+    for args in (["--all"], ["general"], ["Experiment1.1-PD"]):
+        with pytest.raises(SystemExit):
+            runner.main(["--list", "--analysis-only", *args])
+
+
 def test_auto_budget_respects_memory_and_requested_jobs(monkeypatch):
     monkeypatch.setattr(os, "process_cpu_count", lambda: 10, raising=False)
     vm = SimpleNamespace(available=35 * 1024**3)
@@ -161,6 +176,7 @@ def test_full_report_and_copy_share_one_read(tmp_path, monkeypatch, in_place):
 
     monkeypatch.setattr(runner, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(runner, "figure_root", lambda root: output)
+    monkeypatch.setattr(runner, "cache_root", lambda: tmp_path / "cache")
     monkeypatch.setattr(runner, "execute_notebook", execute)
     monkeypatch.setattr(runner, "read_notebook_text", read)
     _, block, _ = runner._process_notebook(
@@ -181,7 +197,8 @@ def test_full_report_and_copy_share_one_read(tmp_path, monkeypatch, in_place):
     )
     assert len(reads) == 1
     assert "OK" in block
-    copy = output / "notebooks/general/Example.ipynb"
+    assert not (output / "notebooks").exists()
+    copy = tmp_path / "cache/notebook-checks/general/Example.ipynb"
     if in_place:
         assert src.read_text() == content
         assert not copy.exists()

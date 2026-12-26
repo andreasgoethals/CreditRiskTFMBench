@@ -24,6 +24,7 @@ WORK_PATHS = {
     "HF_DATASETS_CACHE": "models/huggingface/datasets",
     "TORCH_HOME": "models/torch",
     "IPYTHONDIR": "cache/ipython",
+    "JUPYTER_CONFIG_DIR": "cache/jupyter",
     "JUPYTER_RUNTIME_DIR": "temp/jupyter",
     "COVERAGE_FILE": "tests/.coverage",
     "TEMP": "temp",
@@ -56,6 +57,10 @@ def locations():
     """Inspect routes without creating work, caches or a virtual environment."""
     work = paths.work_dir()
     routes = {key: paths.checked_child(work, name) for key, name in WORK_PATHS.items()}
+    if configured := os.environ.get("PROJECT_RUN_DIR"):
+        scratch = paths.agent_scratch(work, Path(configured))
+        routes.update(dict.fromkeys(("TEMP", "TMP", "TMPDIR"), scratch))
+        routes["JUPYTER_RUNTIME_DIR"] = paths.checked_child(scratch, "jupyter")
     routes["UV_CACHE_DIR"] = paths.uv_cache_dir(work)
     routes["PROJECT_WORK_DIR"] = work
     return routes

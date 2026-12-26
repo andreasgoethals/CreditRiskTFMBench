@@ -18,6 +18,7 @@ from src.utils.arena import display_bundle, release_manifest
 from src.utils.arena_snapshot import HUB, V1_REVISION, public_snapshot
 from src.utils.paper_figures import BY_PANEL
 from src.utils.paths import cache_root, figure_root, writable_results
+from src.visualizations.rendering import INLINE_DPI, PUBLICATION_DPI
 
 SPACE_REVISION = "e2d95820381d599d89577b58abce672c2ccb0b03"
 INTERFACE = (
@@ -29,6 +30,7 @@ FILES = (*DISPLAY_FILES, "release.json")
 DIGEST = "0f00681b1835480d903efdb2b16ae59c9686e35d62fd150b43bdefbbe89e02df"
 ORIGIN = "https://creditarena.invalid/"
 WIDTH = 980
+PAPER_WIDTH = 6.4  # inches
 ROWS = 5
 PANELS = BY_PANEL["creditarena_pd"].panels
 
@@ -130,14 +132,27 @@ def capture_panels() -> tuple[bytes, bytes]:
     return panels
 
 
+def _resize(image: Image.Image, width: int) -> Image.Image:
+    height = round(image.height * width / image.width)
+    return image.resize((width, height), Image.Resampling.LANCZOS)
+
+
+def preview(png: bytes) -> bytes:
+    """Keep the interface readable at its browser width in a notebook."""
+    with Image.open(io.BytesIO(png)) as image, io.BytesIO() as buf:
+        _resize(image, WIDTH).save(buf, format="PNG", dpi=(INLINE_DPI, INLINE_DPI))
+        return buf.getvalue()
+
+
 def save_panels(panels: tuple[bytes, bytes]) -> None:
-    """Embed the original screen pixels losslessly at the paper's column width."""
+    """Sample each high-resolution browser capture at the printed column width."""
     output = writable_results(figure_root() / "figures" / "paper" / "Supplement_CreditArena")
     output.mkdir(parents=True, exist_ok=True)
     for name, png in zip(PANELS, panels, strict=True):
         with Image.open(io.BytesIO(png)) as image:
-            fig = Figure(figsize=(6.4, 6.4 * image.height / image.width))
+            panel = _resize(image, round(PAPER_WIDTH * PUBLICATION_DPI))
+            fig = Figure(figsize=(PAPER_WIDTH, panel.height / PUBLICATION_DPI))
             ax = fig.add_axes((0, 0, 1, 1))
-            ax.imshow(image, interpolation="none")
+            ax.imshow(panel, interpolation="none")
             ax.set_axis_off()
-            fig.savefig(output / f"{name}.pdf", metadata={"CreationDate": None})
+            fig.savefig(output / f"{name}.pdf", dpi=PUBLICATION_DPI, metadata={"CreationDate": None})

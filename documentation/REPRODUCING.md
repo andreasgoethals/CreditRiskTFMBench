@@ -58,18 +58,22 @@ output/experiment1/
 
 Each partition stores the original metrics and prediction bytes for all methods added to a dataset in that version. Later versions reference unchanged results without copying them. The 399 evaluations without comparable timing have empty time fields. [`load_method`](../src/utils/result_io.py) returns `None` for missing optional fields. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
 
-With the private results and prepared datasets in place, verify the release and run the analyses from the checkout root.
+With the private results and prepared datasets in place, verify the release and run the 14 offline notebooks that read existing results without fitting models. Run these commands from the checkout root.
 
 ```powershell
 python -B -m src.utils.dev run --extra dev -- python -m src.utils.releases output --version v1
-python -B -m src.utils.dev run --extra dev -- python -m src.utils.run_notebooks -j 1
+python -B -m src.utils.dev run --extra dev -- python -m src.utils.run_notebooks --analysis-only -j 1
 ```
 
-The runner saves each completed notebook with its figures and tables in `notebooks/`. It writes publication figures to `output/figures/` and the two reports to [All_Results.md](../output/All_Results.md) and [CAPTIONS.md](../output/CAPTIONS.md). To compare a new run without overwriting existing reports, pass `--output-only` to save separate copies under `<output>/notebooks/`, point `TABPFN_OUTPUT_ROOT` at an empty directory and `TABPFN_ANALYSIS_ROOT` at the complete result tree.
+The runner saves each completed notebook in place under `notebooks/`, with tables and 110 DPI PNG previews. The PDFs under `output/figures/` keep text and lines as vectors and use 300 DPI for raster elements. See [All_Results.md](../output/All_Results.md) for numerical summaries and [CAPTIONS.md](../output/CAPTIONS.md) for the figure index.
+
+For a separate validation run, set `TABPFN_ANALYSIS_ROOT` to the complete result tree and `TABPFN_OUTPUT_ROOT` to an empty report directory. Pass `--output-only` to keep the tracked notebooks unchanged. Diagnostic notebooks go to `notebook-checks/` under the benchmark cache. The development launcher keeps that cache, Ruff, pytest and Jupyter scratch outside the checkout.
 
 Experiments 2 and 3 use separate row plans and [curve databases](../src/utils/curve_store.py). Each `points.sqlite3` holds all settings, folds and draws for one dataset and method. The analysis reads the scores without loading the held-out predictions.
 
-The standard run covers 16 notebooks. To run **all 19**, including the [XGBoost example](../notebooks/general/Individual_Method_Runner.ipynb), [paired diagnostics](../notebooks/paper/Benchmark_diagnostics.ipynb) and [CreditArena capture](#reproduce-the-creditarena-figure), use the command below. The diagnostics require the private inputs listed in their notebook. The capture needs a browser and internet access on the first run.
+Use `--list` to preview a selection. The default run adds two notebooks that can train models. Experiment 0 runs a small preflight and the [general PD analysis](../notebooks/general/Experiment1.1-PD.ipynb) fits HMEQ controls when the inputs are available.
+
+To run **all 19**, including the [XGBoost example](../notebooks/general/Individual_Method_Runner.ipynb), [paired diagnostics](../notebooks/paper/Benchmark_diagnostics.ipynb) and [CreditArena capture](#reproduce-the-creditarena-figure), use the command below. The paired diagnostics also fit HMEQ controls and require the private inputs listed in the notebook. The capture needs a browser and internet access on the first run.
 
 ```bash
 python -B -m src.utils.dev run --extra dev -- python -m src.utils.run_notebooks --all

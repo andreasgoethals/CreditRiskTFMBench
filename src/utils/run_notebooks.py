@@ -7,6 +7,7 @@ reports in notebook order in ``output/All_Results.md``. Partial reruns
 replace only the corresponding report sections. The results audit runs without
 contributing a report. See RUN_SKIP for the opt-in notebooks.
 
+Use --analysis-only for the reviewed offline notebooks without model fits.
 Use --all to include the training example, diagnostics and browser capture.
 Use --list to inspect discovery, a group or group/name for a partial run,
 --output-only to keep a run separate, and --md-only to collect
@@ -35,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.utils.paths import (  # noqa: E402
     PROJECT_ROOT,
     analysis_results_root,
+    cache_root,
     experiment_results_dir,
     figure_root,
 )
@@ -42,6 +44,16 @@ from src.utils.releases import published  # noqa: E402
 
 # Training examples, paired diagnostics and browser captures have extra requirements.
 RUN_SKIP = {"Individual_Method_Runner", "Benchmark_diagnostics", "Supplement_CreditArena"}
+# Opt in by explicit path after review. The general PD notebook also fits HMEQ
+# controls, even though its other plots only read recorded predictions.
+ANALYSIS_ONLY = frozenset({
+    "general/Data_Exploration", "general/Results_Checking",
+    "general/Experiment1.2-PD-Stat", "general/Experiment1.3-PD-FamilyStat",
+    "general/Experiment1.4-LGD", "general/Experiment1.5-LGD-Stat",
+    "general/Experiment1.6-LGD-FamilyStat", "general/Experiment2.1-PD",
+    "general/Experiment2.2-LGD", "general/Experiment3",
+    "paper/Data_Exploration", "paper/Experiment1", "paper/Experiment2", "paper/Experiment3",
+})
 NO_COLLECT = RUN_SKIP | {"Results_Checking"}
 # Back-compat alias (older callers / tests referenced this name).
 EXEMPT_STEMS = NO_COLLECT
@@ -75,7 +87,7 @@ RESULTS_MD_NAME = "All_Results.md"
 # Wall-clock time of each notebook's last successful run (untracked), used to
 # start the slowest notebooks first under ``-j``. Notebooks without a record
 # use the seed below, which reflects the curve notebooks' large receipt sets.
-DURATIONS_FILE = Path(os.environ.get("TABPFN_CACHE_ROOT") or PROJECT_ROOT / ".cache") / "notebook_durations.json"
+DURATIONS_FILE = cache_root() / "notebook_durations.json"
 _SEED_SECONDS = {"Experiment2.1-PD": 900, "Results_Checking": 800, "Experiment3": 700,
                  "Experiment2.2-LGD": 300, "Experiment1.1-PD": 200, "Experiment1.4-LGD": 170}
 
@@ -587,17 +599,14 @@ def _process_notebook(nb_path: Path, *, py: Path | None, do_clear: bool,
     except ValueError:
         rel_nb = None
     if rel_nb is not None:
+        if not update_notebooks:
+            destination = cache_root() / "notebook-checks" / rel_nb
+            destination.parent.mkdir(parents=True, exist_ok=True)
         if len(rel_nb.parts) >= 2:
             group = rel_nb.parts[0]
-            if not update_notebooks:
-                destination = figure_root(PROJECT_ROOT) / "notebooks" / group / nb_path.name
-                destination.parent.mkdir(parents=True, exist_ok=True)
             evidence = figure_root(PROJECT_ROOT) / "figures" / group / nb_path.stem
         else:
             experiment = nb_path.stem.split(".")[0].lower()
-            if not update_notebooks:
-                destination = figure_root(PROJECT_ROOT) / experiment / "notebooks" / nb_path.name
-                destination.parent.mkdir(parents=True, exist_ok=True)
             evidence = figure_root(PROJECT_ROOT) / experiment / "figures" / nb_path.stem
     # A long run must never silently discard edits made in an open editor.
     original = nb_path.stat().st_mtime_ns if do_execute and destination == nb_path else None
@@ -832,11 +841,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("notebooks", nargs="*",
                     help="specific notebooks (name/stem/path); default: all included, in folder order")
     ap.add_argument("--list", action="store_true", help="print the run order and exit")
-    ap.add_argument("--all", action="store_true",
-                    help="include the local training example, paired diagnostics and online browser capture")
+    selection = ap.add_mutually_exclusive_group()
+    selection.add_argument("--all", action="store_true",
+                           help="include the local training example, paired diagnostics and online browser capture")
+    selection.add_argument("--analysis-only", action="store_true",
+                           help="select reviewed offline notebooks without training or diagnostic fits")
     destination = ap.add_mutually_exclusive_group()
     destination.add_argument("--output-only", dest="update_notebooks", action="store_false",
-                             help="use <output>/notebooks/<group>/ instead of updating tracked notebooks")
+                             help="save a diagnostic copy under <cache>/notebook-checks/ instead of updating tracked notebooks")
     destination.add_argument("--update-notebooks", action="store_true",
                              help="update tracked notebooks in place (default)")
     ap.set_defaults(update_notebooks=None)
@@ -873,15 +885,20 @@ def main(argv: list[str] | None = None) -> int:
         args.update_notebooks = not (args.clear_only or args.allow_errors)
     if args.jobs < 0:
         ap.error("--jobs must be zero or positive")
-    if args.all and args.notebooks:
-        ap.error("Choose --all or specific notebooks.")
-    targets = discover_notebooks(include_exempt=True) if args.all else resolve_targets(args.notebooks)
+    if (args.all or args.analysis_only) and args.notebooks:
+        ap.error("Choose --all, --analysis-only or specific notebooks.")
+    if args.analysis_only:
+        targets = resolve_targets(sorted(ANALYSIS_ONLY))
+    else:
+        targets = discover_notebooks(include_exempt=True) if args.all else resolve_targets(args.notebooks)
     if args.list:
         print("Selected notebooks (report order):")
         for p in targets:
             note = "  (run-only, not collected)" if p.stem in NO_COLLECT else ""
             print(f"  {_notebook_key(p)}{note}")
-        if not args.all:
+        if args.analysis_only:
+            print("\nOffline analyses only. Training, diagnostic fits and browser capture are excluded.")
+        elif not args.all:
             print(f"\nOpt-in notebooks: {sorted(RUN_SKIP)}")
         return 0
 

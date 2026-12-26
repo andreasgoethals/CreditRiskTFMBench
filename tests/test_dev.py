@@ -11,6 +11,7 @@ from src.utils import dev, dev_paths
 def work(tmp_path, monkeypatch):
     folder = tmp_path / "work"
     monkeypatch.delenv("VSC_DATA", raising=False)
+    monkeypatch.delenv("PROJECT_RUN_DIR", raising=False)
     monkeypatch.setenv("PROJECT_WORK_DIR", str(folder))
     # pytest scratch is already inside the launcher's workspace. The cache
     # must be outside it. These tests resolve the path without running uv.
@@ -35,6 +36,35 @@ def test_never_claim_unmanaged_workspace(work):
     (work / "existing").touch()
     with pytest.raises(ValueError, match="unmanaged"):
         dev.environment()
+
+
+def test_maintenance_stays_in_registered_workspace(work, monkeypatch):
+    from src.utils import paths
+
+    dev.environment()
+    scratch = work / "agents/codex/run-test/scratch"
+    scratch.mkdir(parents=True)
+    monkeypatch.setenv("PROJECT_RUN_DIR", str(scratch))
+    routes = dev.locations()
+    for key in ("TMP", "TEMP", "TMPDIR"):
+        assert routes[key] == scratch
+    assert routes["JUPYTER_RUNTIME_DIR"] == scratch / "jupyter"
+    assert routes["RUFF_CACHE_DIR"] == work / "cache/ruff"
+    monkeypatch.delenv("TABPFN_CACHE_ROOT", raising=False)
+    monkeypatch.delenv("VSC_SCRATCH", raising=False)
+    assert paths.cache_root() == routes["TABPFN_CACHE_ROOT"] == work / "cache/benchmark"
+
+
+@pytest.mark.parametrize(
+    "candidate", ["agents/codex/run-test", "temp", "agents/other/run-/scratch", "../scratch"]
+)
+def test_maintenance_rejects_unmanaged_scratch(work, monkeypatch, candidate):
+    dev.environment()
+    folder = work / candidate
+    folder.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("PROJECT_RUN_DIR", str(folder))
+    with pytest.raises(ValueError, match="PROJECT_RUN_DIR"):
+        dev.locations()
 
 
 @pytest.mark.parametrize("command", ["sync", "tree", "run", "check"])

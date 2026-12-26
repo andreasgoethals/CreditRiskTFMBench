@@ -1,4 +1,4 @@
-"""Heavy-lifting helpers for ``notebooks/Data_Exploration.ipynb``.
+"""Dataset summaries and plots for both Data Exploration notebooks.
 
 Why this lives in src/
 ----------------------
@@ -58,6 +58,7 @@ from src.data.dataset_names import (
 from src.data.dataset_names import (
     sort_key as _ds_sort_key,
 )
+from src.visualizations.rendering import PUBLICATION_DPI, display_inline
 
 logger = logging.getLogger(__name__)
 
@@ -335,42 +336,12 @@ def save_or_show(
     if out_path is not None:
         pdf_path = Path(out_path).with_suffix(".pdf")
         pdf_path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(pdf_path, bbox_inches=bbox_inches, dpi=200)   # crisp on disk
+        fig.savefig(pdf_path, bbox_inches=bbox_inches, dpi=PUBLICATION_DPI)
         from src.utils.generate_captions import refresh_captions_for_saved_figure
         refresh_captions_for_saved_figure(pdf_path)
-    _display_inline(fig, dpi=96, path=pdf_path)                              # small inline PNG
+    display_inline(fig, path=pdf_path)
     plt.close(fig)
     return pdf_path
-
-
-def _display_inline(fig: plt.Figure, *, dpi: int = 96, path: Path | None = None) -> None:
-    """Encode ``fig`` as PNG bytes and push through IPython.display.Image.
-
-    Works with the Agg backend (no GUI required) and is a harmless no-op
-    when IPython is not installed. Kept separate so other modules (e.g.
-    ``experiment_plots``) can re-use the same
-    code path. ``dpi`` is kept modest so the PNG embedded in the committed
-    notebook stays small (the on-disk PDF is saved crisp separately).
-    """
-    try:
-        from IPython.display import Image, display
-    except ImportError:
-        return
-    import io
-    buf = io.BytesIO()
-    try:
-        fig.savefig(buf, format="png", bbox_inches="tight", dpi=dpi)
-    except Exception:
-        return
-    buf.seek(0)
-    display(Image(data=buf.getvalue(), format="png"))
-    if path and path.parent.parent.name == "paper":
-        from IPython.display import Markdown
-
-        from src.utils.paper_figures import BY_PANEL, panel_caption
-
-        if path.stem in BY_PANEL and (caption := panel_caption(path.stem)):
-            display(Markdown(caption))
 
 
 # PD light blue, LGD dark orange: the task colours used in every notebook.

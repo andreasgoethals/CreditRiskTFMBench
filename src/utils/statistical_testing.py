@@ -44,9 +44,6 @@ import matplotlib.pyplot as plt
 
 from src.methods.method_names import FOUNDATION_LABEL_COLOR  # noqa: E402
 from src.methods.method_names import display_name as _display_name  # noqa: E402
-
-# Shared styling so the stats figures match the experiment notebooks exactly
-# (same fonts, the crimson foundation-model highlight, R2 -> R²).
 from src.visualizations.experiment_plots import (  # noqa: E402
     EDGE_LW,
     LABEL_FS,
@@ -64,6 +61,10 @@ from src.visualizations.experiment_plots import (  # noqa: E402
     method_class_legend,
     style_method_labels,
 )
+
+# Shared styling so the stats figures match the experiment notebooks exactly
+# (same fonts, the crimson foundation-model highlight, R2 -> R²).
+from src.visualizations.rendering import PUBLICATION_DPI, display_inline  # noqa: E402
 
 
 def _longest_label(methods) -> int:
@@ -1460,15 +1461,11 @@ def _finish(fig, out_path: Path | None):
     if out_path is not None:
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(out_path, bbox_inches="tight", dpi=200)   # crisp on disk
+        fig.savefig(out_path, bbox_inches="tight", dpi=PUBLICATION_DPI)
         saved = out_path
         from src.utils.generate_captions import refresh_captions_for_saved_figure
         refresh_captions_for_saved_figure(saved)
-    try:
-        from src.visualizations.data_exploration import _display_inline
-        _display_inline(fig, dpi=96, path=saved)                          # small inline PNG
-    except Exception:
-        pass
+    display_inline(fig, path=saved)
     plt.close(fig)
     return saved
 
