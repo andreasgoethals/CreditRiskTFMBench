@@ -17,6 +17,8 @@ def test_host_submission_boundary(tmp_path, monkeypatch, preview):
     (repo / "scripts").mkdir(parents=True)
     (project / "runtimes").mkdir(parents=True)
     scratch.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setenv("APPTAINERENV_CUDA_CACHE_PATH", "stale")
     image = project / "runtimes/creditrisktfmbench-runtime-20261029-cli-fixed.sif"
     image.touch()
     job = repo / "scripts/job.slurm"
@@ -34,6 +36,16 @@ def test_host_submission_boundary(tmp_path, monkeypatch, preview):
         if command[0] == "apptainer":
             assert command[-1] == "--no-submit"
             assert "--submit" not in command
+            env = kwargs["env"]
+            workspace = Path(env["TABPFN_CACHE_ROOT"]).parent
+            assert workspace.is_relative_to(scratch)
+            assert command[command.index(str(image)) + 1:][:3] == [
+                "/bin/bash", str(repo / "scripts/vsc_cache.sh"), str(workspace)]
+            for name in ("CUDA_CACHE_PATH", "TRITON_CACHE_DIR", "TORCHINDUCTOR_CACHE_DIR",
+                         "TORCH_EXTENSIONS_DIR", "PIP_CACHE_DIR", "MPLCONFIGDIR", "XDG_CACHE_HOME"):
+                assert env[f"APPTAINERENV_{name}"] == env[name]
+                assert Path(env[name]).is_dir() and Path(env[name]).parent == workspace
+            assert env["APPTAINER_CACHEDIR"] != env["APPTAINER_TMPDIR"] != env["TMPDIR"]
             manifest = Path(kwargs["env"]["TABPFN_HOST_JOB_MANIFEST"])
             manifest.write_text(json.dumps([{"path": str(job), "cluster": "wice",
                                              "dependency": "afterok:12"}]))
@@ -48,3 +60,9 @@ def test_host_submission_boundary(tmp_path, monkeypatch, preview):
     assert not (scratch / "creditrisktfmbench").exists()
     receipts = list((repo / "output/manifests/submissions").glob("*.receipt.json"))
     assert len(receipts) == (0 if preview else 1)
+    for bad_root in (data, project, Path.home()):
+        bad_root.mkdir(exist_ok=True)
+        monkeypatch.setenv("VSC_SCRATCH", str(bad_root))
+        monkeypatch.setenv("VSC_SCRATCH_LUSTRE1", str(bad_root))
+        with pytest.raises(SystemExit, match="HOME, DATA or PROJECT"):
+            host.main(args)

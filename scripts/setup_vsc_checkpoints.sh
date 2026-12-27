@@ -51,7 +51,7 @@ if [ -n "${TABPFN_CHECKPOINTS_DIR:-}" ]; then
 elif [ -d "$REPO_ROOT/checkpoints" ] && [ -n "$(ls -A "$REPO_ROOT/checkpoints" 2>/dev/null)" ]; then
     CKPT="$REPO_ROOT/checkpoints"
 else
-    STAGING_ROOT="$(python3 "$REPO_ROOT/scripts/vsc.py" --project-root)"
+    STAGING_ROOT="$(python3 -B "$REPO_ROOT/scripts/vsc.py" --project-root)"
     CKPT="$STAGING_ROOT/checkpoints"
 fi
 ASSETS="$CKPT/talent_assets"
@@ -67,6 +67,8 @@ if [ ! -d "$CKPT" ]; then
 fi
 
 # --- Activate the project env so we can locate the installed TALENT package --
+source "$REPO_ROOT/scripts/vsc_cache.sh" || exit 1
+vsc_legacy_workspace || exit 1
 module purge 2>/dev/null || true
 : "${TABPFN_PYTHON_MODULE:=Python/3.12.3-GCCcore-13.3.0}"
 module load "${TABPFN_PYTHON_MODULE}" 2>/dev/null || true
@@ -78,6 +80,8 @@ elif [ -f "$REPO_ROOT/tabpfncreditvenv/bin/activate" ]; then
 fi
 
 # --- Locate the installed TALENT package directory ---------------------------
+vsc_job_caches route "$VSC_LEGACY_WORK" || exit 1
+vsc_job_caches check "$VSC_LEGACY_WORK" || exit 1
 TALENT_DIR="$(python -c 'import os, TALENT; print(os.path.dirname(TALENT.__file__))' 2>/dev/null || true)"
 if [ -z "$TALENT_DIR" ]; then
     echo "ERROR: could not import TALENT. Activate the project venv / install first." >&2

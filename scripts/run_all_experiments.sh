@@ -49,6 +49,9 @@ cd "${REPO_ROOT}"
 # VSC dependencies live in the immutable PROJECT image; Slurm RPCs run on host.
 if [ -n "${VSC_DATA:-}" ] && [ "${TABPFN_VSC_PROFILE:-container}" != legacy ]; then
     creditrisktfmbench() { bash "${REPO_ROOT}/scripts/vsc.sh" "$@"; }
+elif [[ -n ${VSC_DATA:-} ]]; then
+    source "$REPO_ROOT/scripts/vsc_cache.sh"
+    vsc_legacy_workspace
 fi
 
 # ----------------------------------------------------------------------------
@@ -82,6 +85,10 @@ if ! command -v creditrisktfmbench >/dev/null 2>&1; then
     fi
 fi
 
+if declare -F vsc_legacy_workspace >/dev/null; then
+    vsc_job_caches route "$VSC_LEGACY_WORK"
+    vsc_job_caches check "$VSC_LEGACY_WORK"
+fi
 if ! command -v creditrisktfmbench >/dev/null 2>&1 && command -v tabpfncredit >/dev/null 2>&1; then
     creditrisktfmbench() { tabpfncredit "$@"; }
 fi

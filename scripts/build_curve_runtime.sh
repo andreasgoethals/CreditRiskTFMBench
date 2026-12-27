@@ -8,10 +8,15 @@ pin=$3
 destination=$(realpath -m "$4")
 [[ $pin =~ ^[0-9a-f]{40}$ && $base_sha =~ ^[0-9a-f]{64}$ ]]
 [[ -f $base && ! -e $destination && $(dirname "$base") == "$(dirname "$destination")" ]]
-root=${VSC_SCRATCH_NODE:-${TMPDIR:-/tmp}}
+helper="$(dirname "$(realpath -e "${BASH_SOURCE[0]}")")/vsc_cache.sh"
+# sbatch spools the submitted script separately from the checkout.
+[[ -f $helper ]] || helper="${SLURM_SUBMIT_DIR:?}/scripts/vsc_cache.sh"
+source "$helper"
+root=$(vsc_scratch_root "${VSC_SCRATCH_NODE:?node-local build scratch required}")
 case "$(stat -f -c %T "$root")" in 'ext2/ext3'|ext4|xfs) ;; *) exit 2 ;; esac
 [[ $(df --output=avail -B1 "$root" | tail -1) -ge 62000000000 ]]
 work=$(mktemp -d "$root/creditrisktfmbench-build-${SLURM_JOB_ID:?}.XXXXXXXX")
+vsc_job_caches route "$work"
 export APPTAINER_TMPDIR="$work/tmp" APPTAINER_CACHEDIR="$work/cache" TMPDIR="$work/tmp"
 mkdir -p "$APPTAINER_TMPDIR" "$APPTAINER_CACHEDIR"
 cp -- "$base" "$work/base.sif"
@@ -29,11 +34,17 @@ From: $work/base.sif
 DEF
 apptainer build --force --mksquashfs-args "-processors ${SLURM_CPUS_PER_TASK:?} -comp lz4" "$work/curves.sif" "$work/runtime.def"
 apptainer inspect --labels "$work/curves.sif" | grep -Fx "CreditRiskTFMBench_TALENT_Revision: $pin"
+check_image() {
+    local image=$1
+    shift
+    apptainer exec --cleanenv --bind "$work:$work" --bind "$helper:$helper:ro" "$image" \
+        /bin/bash "$helper" "$work" python "$@"
+}
 for release in base curves; do
-    apptainer exec --cleanenv "$work/$release.sif" python -m pip freeze | grep -viE '^talent( @ |==)' > "$work/$release.txt"
+    check_image "$work/$release.sif" -m pip freeze | grep -viE '^talent( @ |==)' > "$work/$release.txt"
 done
 cmp "$work/base.txt" "$work/curves.txt"
-apptainer exec --cleanenv "$work/curves.sif" python - "$pin" <<'PY'
+check_image "$work/curves.sif" - "$pin" <<'PY'
 import importlib.metadata as md
 import json
 import sys

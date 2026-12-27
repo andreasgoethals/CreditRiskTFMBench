@@ -1142,7 +1142,8 @@ def cmd_doctor() -> None:
     for key in ("VSC_HOME", "VSC_DATA", "VSC_SCRATCH", "VSC_INSTITUTE_CLUSTER",
                 "TABPFN_VSC_PROFILE", "TABPFN_PROJECT_ROOT", "VSC_PROJECT_ROOT",
                 "TABPFN_STAGING_ROOT", "TABPFN_RESULTS_ROOT", "TABPFN_CACHE_ROOT",
-                "TABPFN_CONTAINER_IMAGE",
+                "TABPFN_CONTAINER_IMAGE", "CUDA_CACHE_PATH", "TRITON_CACHE_DIR",
+                "TORCHINDUCTOR_CACHE_DIR", "TORCH_EXTENSIONS_DIR",
                 "SLURM_JOB_ID", "SLURM_ARRAY_TASK_ID", "CUDA_VISIBLE_DEVICES"):
         table.add_row(key, os.environ.get(key, "(unset)"))
     console.print(table)

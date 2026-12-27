@@ -44,6 +44,10 @@ def deployment(monkeypatch, tmp_path):
     scratch = tmp_path / "scratch"
     for path in (repo / ".git", project / "runtimes", scratch):
         path.mkdir(parents=True)
+    (repo / "scripts").mkdir()
+    shutil.copyfile(Path(__file__).parents[1] / "scripts/vsc_cache.sh", repo / "scripts/vsc_cache.sh")
+    (tmp_path / "home").mkdir()
+    monkeypatch.setenv("HOME", _bash_path(tmp_path / "home"))
     image = project / "runtimes" / "paper.sif"
     image.write_text("fake image", encoding="utf-8")
     monkeypatch.setattr(sg, "_REPO_ROOT", _bash_path(repo))
@@ -141,6 +145,59 @@ def _bash():
     return executable
 
 
+@pytest.mark.parametrize("key", [
+    "CUDA_CACHE_PATH", "TRITON_CACHE_DIR", "TORCHINDUCTOR_CACHE_DIR", "TORCH_EXTENSIONS_DIR",
+])
+def test_cache_guard_precedes_command_and_rejects_remapping(deployment, key):
+    repo, _, scratch = deployment
+    script = r"""
+        set -eu
+        source "$1"
+        work=$(mktemp -d "$2/new job.XXXXXX")
+        export "$3=stale" "APPTAINERENV_$3=stale"
+        vsc_job_caches route "$work"
+        for key in CUDA_CACHE_PATH TRITON_CACHE_DIR TORCHINDUCTOR_CACHE_DIR TORCH_EXTENSIONS_DIR; do
+            forwarded=APPTAINERENV_$key
+            [[ ${!key} == "$work/"* && ${!key} == "${!forwarded}" && -d ${!key} ]]
+        done
+        bash "$1" "$work" printf '%s\n' 'kept argument'
+        export "$3=$work"
+        bash "$1" "$work" echo 'unexpected'
+    """
+    proc = subprocess.run([_bash(), "--noprofile", "--norc", "-c", script, "test",
+                           _bash_path(repo / "scripts/vsc_cache.sh"), _bash_path(scratch), key],
+                          capture_output=True, text=True, timeout=30)
+    assert proc.stdout == "kept argument\n", proc.stderr
+    assert proc.returncode != 0 and key in proc.stderr
+    assert not list(scratch.rglob(".write-test.*"))
+
+
+def test_legacy_job_skips_data_and_retries_with_fresh_caches(deployment):
+    repo, _, scratch = deployment
+    script = r"""
+        set -eu
+        source "$1"
+        export VSC_SCRATCH_NODE=$VSC_DATA
+        vsc_legacy_workspace
+        echo "$VSC_LEGACY_WORK"
+        [[ $CUDA_CACHE_PATH == "$VSC_LEGACY_WORK/nvidia" ]]
+        [[ -d $CUDA_CACHE_PATH ]]
+    """
+    command = [_bash(), "--noprofile", "--norc", "-c", script, "test",
+               _bash_path(repo / "scripts/vsc_cache.sh")]
+    caches = set()
+    for _ in range(2):
+        run = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        assert run.returncode == 0, run.stderr
+        caches.add(run.stdout.splitlines()[-1].split("/")[-1])
+    assert len(caches) == 2
+    assert not list(scratch.iterdir())
+    assert not list(repo.parent.glob("creditrisktfmbench-legacy-*"))
+    env = dict(os.environ, VSC_SCRATCH=os.environ["VSC_DATA"])
+    refused = subprocess.run(command, capture_output=True, text=True, timeout=30, env=env)
+    assert refused.returncode != 0 and "No usable scratch" in refused.stderr
+
+
 def _run_fake_container(tmp_path, deployment, *, expected_status=23, settings=None, method="xgboost"):
     repo, project, scratch = deployment
     capture = tmp_path / "captured.txt"
@@ -155,7 +212,9 @@ def _run_fake_container(tmp_path, deployment, *, expected_status=23, settings=No
     )
     script.write_text(
         normalize_links + "git() { printf '%s\\n' " + shlex.quote(_bash_path(repo / ".git")) + "; }\n"
-        "apptainer() { printf '%s\\n' \"$@\" > " + shlex.quote(_bash_path(capture)) + "; "
+        "apptainer() { for name in CUDA_CACHE_PATH TRITON_CACHE_DIR TORCHINDUCTOR_CACHE_DIR TORCH_EXTENSIONS_DIR; do "
+        'var="APPTAINERENV_$name"; [[ -d ${!name} && ${!name} == "$WORKSPACE/"* && ${!name} == "${!var}" ]] || return 88; done; '
+        "printf '%s\\n' \"$@\" > " + shlex.quote(_bash_path(capture)) + "; "
         'printf "STAGING=%s\\nCACHE=%s\\nTMP=%s\\nJOB=%s\\nTHREADS=%s\\nIMAGE=%s\\n" "$APPTAINERENV_TABPFN_STAGING_ROOT" '
         '"$APPTAINERENV_TABPFN_CACHE_ROOT" "$APPTAINERENV_TMPDIR" '
         '"$APPTAINERENV_SLURM_ARRAY_JOB_ID" "$APPTAINERENV_SLURM_CPUS_PER_TASK" "$APPTAINERENV_TABPFN_CONTAINER_IMAGE" >> '
@@ -182,6 +241,7 @@ def test_launcher_uses_snapshot_propagates_exit_and_retains_owned_workspace(depl
     assert "--array-id\n7\n--plan-path\n/stable/plan.json" in recorded
     assert f"STAGING={_bash_path(deployment[1])}" in recorded
     assert "--cleanenv" in recorded
+    assert "/bin/bash\n" + _bash_path(deployment[0] / "scripts/vsc_cache.sh") + "\n" in recorded
     assert "JOB=120\nTHREADS=18" in recorded
     assert f"IMAGE={_bash_path(deployment[1] / 'runtimes/paper.sif')}" in recorded
     workspaces = list((deployment[2] / "creditrisktfmbench" / "workspaces").iterdir())

@@ -103,14 +103,26 @@ def main(arguments=None):
         raise SystemExit("The revision profile requires its pinned TALENT image")
     if not image.is_file() or not image.is_relative_to(project):
         raise SystemExit("The versioned SIF must reside on PROJECT")
-    scratch = Path(os.environ["VSC_SCRATCH"]).resolve(strict=True)
-    native = Path(os.environ["VSC_SCRATCH_LUSTRE1"]).resolve(strict=True)
-    if scratch != native:
+    scratch = Path(os.environ["VSC_SCRATCH"])
+    native = Path(os.environ["VSC_SCRATCH_LUSTRE1"])
+    if not scratch.is_absolute() or not native.is_absolute():
+        raise SystemExit("Native scratch paths must be absolute")
+    scratch, native = scratch.resolve(strict=True), native.resolve(strict=True)
+    if scratch != native or scratch == scratch.parent or not scratch.is_dir():
         raise SystemExit("This deployment uses wICE and native Lustre scratch")
-    parent = scratch / "creditrisktfmbench" / "launchers"
+    protected = [data, project, Path.home().resolve()]
+    if os.environ.get("VSC_HOME"):
+        protected.append(Path(os.environ["VSC_HOME"]).resolve())
+    if any(scratch.is_relative_to(base) for base in protected):
+        raise SystemExit("Scratch cannot be on HOME, DATA or PROJECT")
+    project_scratch = scratch / "creditrisktfmbench"
+    parent = project_scratch / "launchers"
     if not parent.resolve().is_relative_to(scratch):
         raise SystemExit("Launcher workspace escapes scratch")
     parent.mkdir(parents=True, exist_ok=True)
+    parent = parent.resolve(strict=True)
+    if not parent.is_relative_to(scratch) or parent == scratch:
+        raise SystemExit("Launcher workspace escapes scratch")
     workspace = Path(tempfile.mkdtemp(prefix="launch-", dir=parent))
     records = repo / "output" / "manifests" / "submissions"
     records.mkdir(parents=True, exist_ok=True)
@@ -138,13 +150,17 @@ def main(arguments=None):
         "TABPFN_HOST_JOB_MANIFEST": str(manifest),
         "HF_HOME": str(project / "checkpoints" / "huggingface"),
         "TORCH_HOME": str(project / "checkpoints" / "torch"),
-        "XDG_CACHE_HOME": str(workspace / "xdg"),
-        "TRITON_CACHE_DIR": str(workspace / "triton"),
-        "TORCHINDUCTOR_CACHE_DIR": str(workspace / "inductor"),
-        "TORCH_EXTENSIONS_DIR": str(workspace / "extensions"),
         "PYTHONDONTWRITEBYTECODE": "1",
         "TABPFN_MODEL_CACHE_DIR": str(project / "checkpoints" / "tabpfn"),
     })
+    # scripts/vsc_cache.sh verifies these paths inside the image before Python starts.
+    for key, name in {
+        "CUDA_CACHE_PATH": "nvidia", "TRITON_CACHE_DIR": "triton",
+        "TORCHINDUCTOR_CACHE_DIR": "inductor", "TORCH_EXTENSIONS_DIR": "extensions",
+        "XDG_CACHE_HOME": "xdg", "PIP_CACHE_DIR": "pip", "MPLCONFIGDIR": "matplotlib",
+    }.items():
+        (workspace / name).mkdir()
+        settings[key] = str(workspace / name)
     if revision:
         settings["TABPFN_REVISION"] = "1"
     if timing:
@@ -166,14 +182,15 @@ def main(arguments=None):
     for name, value in settings.items():
         env[name] = value
         env["APPTAINERENV_" + name] = value
-    for path in (workspace / "cache", workspace / "tmp", workspace / "apptainer"):
+    for path in (workspace / "cache", workspace / "tmp", workspace / "apptainer-cache", workspace / "apptainer-tmp"):
         path.mkdir()
-    env["APPTAINER_CACHEDIR"] = str(workspace / "apptainer")
-    env["APPTAINER_TMPDIR"] = str(workspace / "tmp")
+    env["APPTAINER_CACHEDIR"] = str(workspace / "apptainer-cache")
+    env["APPTAINER_TMPDIR"] = str(workspace / "apptainer-tmp")
     command = ["apptainer", "exec", "--cleanenv", "--pwd", str(repo)]
     for root in (data, project, scratch):
         command.extend(["--bind", f"{root}:{root}"])
-    command += [str(image), settings["TABPFN_CONTAINER_PYTHON"], "-m", "src.utils.cli", *arguments]
+    command += [str(image), "/bin/bash", str(repo / "scripts/vsc_cache.sh"), str(workspace),
+                settings["TABPFN_CONTAINER_PYTHON"], "-m", "src.utils.cli", *arguments]
     completed = subprocess.run(command, env=env)
     if completed.returncode:
         print(f"Retained failed launcher workspace: {workspace}", file=sys.stderr)
@@ -221,7 +238,9 @@ def main(arguments=None):
     shutil.rmtree(workspace)
     try:
         parent.rmdir()
-        parent.parent.rmdir()
+        # A historical project name can be a symlink to another scratch tree.
+        if not project_scratch.is_symlink():
+            project_scratch.rmdir()
     except OSError:
         pass
     return 0

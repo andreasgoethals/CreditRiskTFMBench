@@ -27,15 +27,6 @@ def _host_directory(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
 
 
-def _cache_root_bash() -> str:
-    """Quoted bash expr for the regenerable-cache root on ``$VSC_SCRATCH``.
-
-    Caches are many tiny files; the project storage is inode-limited
-    so the joblib folds cache goes to scratch for regenerable job I/O instead.
-    """
-    return '"${VSC_SCRATCH:-/tmp}/creditrisktfmbench/cache"'
-
-
 def _log_dir(experiment: str) -> str:
     """SLURM log directory on the general data storage (repo root), NEVER project storage.
 
@@ -252,6 +243,7 @@ def _prologue(*, cluster: str, partition: str) -> str:
 
         # Unbuffered Python output so SLURM streams stdout in real time.
         export PYTHONUNBUFFERED=1
+        export PYTHONDONTWRITEBYTECODE=1
 
         # Memory-fragmentation mitigation for long-running PyTorch jobs.
         export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
@@ -277,7 +269,8 @@ def _prologue(*, cluster: str, partition: str) -> str:
         export HF_HOME="${{CKPT_ROOT}}/huggingface"
         export HUGGINGFACE_HUB_CACHE="${{CKPT_ROOT}}/huggingface/hub"
         export TORCH_HOME="${{CKPT_ROOT}}/torch"
-        export XDG_CACHE_HOME="${{CKPT_ROOT}}/xdg"
+        source {shlex.quote(_REPO_ROOT + '/scripts/vsc_cache.sh')}
+        vsc_legacy_workspace
         export TABPFN_MODEL_CACHE_DIR="${{CKPT_ROOT}}/tabpfn"
         export HF_HUB_OFFLINE=1
         export TRANSFORMERS_OFFLINE=1
@@ -397,16 +390,14 @@ def _sbatch_header(
 
 def _python_invocation(experiment: str, partition_key: str, plan_path: Path) -> str:
     """The actual work line -- delegates to the Typer CLI."""
-    # Results live on the shared project storage (large, non-purged); the
-    # regenerable joblib cache goes to $VSC_SCRATCH (the project storage is
-    # inode-limited, bad for many tiny cache files). These run in the script
-    # BODY, where env vars DO expand (unlike #SBATCH directives). Per-fold
-    # scratch (TALENT's internal save_path) is a tempfile dir cleaned at exit.
+    # Restore caches after legacy module/venv activation, before importing ML code.
     return dedent(f"""\
         cd "{_REPO_ROOT}"
 
         export TABPFN_RESULTS_ROOT="${{TABPFN_STAGING_ROOT}}/results"
-        export TABPFN_CACHE_ROOT={_cache_root_bash()}
+        vsc_job_caches route "$VSC_LEGACY_WORK"
+        vsc_job_caches check "$VSC_LEGACY_WORK"
+        export TABPFN_CACHE_ROOT="$VSC_LEGACY_WORK/cache"
         mkdir -p "${{TABPFN_RESULTS_ROOT}}" "${{TABPFN_CACHE_ROOT}}"
 
         python -m src.utils.cli slurm-task \\
@@ -521,10 +512,11 @@ def _container_prologue(settings: dict[str, str], cluster: str, n_gpus: int,
 
         [[ -n "${{VSC_SCRATCH:-}}" && -n "${{{native_var}:-}}" ]] || fail "VSC_SCRATCH and {native_var} are required to verify native scratch"
         export VSC_SCRATCH="$(readlink -e "$VSC_SCRATCH")"
-        NATIVE_SCRATCH="$(readlink -e "${{{native_var}}}")"
+        source "$REPO_ROOT/scripts/vsc_cache.sh"
+        NATIVE_SCRATCH="$(vsc_scratch_root "${{{native_var}}}")" || fail "Unsafe native scratch"
         [[ "$VSC_SCRATCH" = "$NATIVE_SCRATCH" && -d "$NATIVE_SCRATCH" && -w "$NATIVE_SCRATCH" ]] || fail "Scratch must be writable and native to {cluster}"
         within "$TABPFN_STAGING_ROOT" "$NATIVE_SCRATCH" && fail "Persistent PROJECT storage cannot reside on scratch"
-        [[ -n "${{SLURM_JOB_ID:-}}" && -n "${{SLURM_ARRAY_TASK_ID:-}}" ]] || fail "Run generated jobs through Slurm"
+        [[ ${{SLURM_JOB_ID:-}} =~ ^[0-9]+$ && ${{SLURM_ARRAY_TASK_ID:-}} =~ ^[0-9]+$ ]] || fail "Run generated jobs through Slurm"
         WORK_PARENT="$(readlink -m "$NATIVE_SCRATCH/creditrisktfmbench/workspaces")"
         within "$WORK_PARENT" "$NATIVE_SCRATCH" || fail "Workspace directory escapes native scratch"
         mkdir -p "$WORK_PARENT"
@@ -556,16 +548,14 @@ def _container_prologue(settings: dict[str, str], cluster: str, n_gpus: int,
         export HF_HUB_CACHE="$HF_HOME/hub"
         export HUGGINGFACE_HUB_CACHE="$HF_HOME/hub"
         export TORCH_HOME="$CKPT_ROOT/torch"
-        export XDG_CACHE_HOME="$WORKSPACE/xdg"
-        export TRITON_CACHE_DIR="$WORKSPACE/triton"
-        export TORCHINDUCTOR_CACHE_DIR="$WORKSPACE/inductor"
-        export TORCH_EXTENSIONS_DIR="$WORKSPACE/extensions"
+        vsc_job_caches route "$WORKSPACE"
         export PYTHONDONTWRITEBYTECODE=1
         export TABPFN_MODEL_CACHE_DIR="$CKPT_ROOT/tabpfn"
         export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 TQDM_DISABLE=1
         export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
         if command -v module >/dev/null 2>&1; then module purge; fi
         if [[ -n "$TABPFN_APPTAINER_MODULE" ]]; then module load "$TABPFN_APPTAINER_MODULE"; fi
+        vsc_job_caches route "$WORKSPACE"
         command -v apptainer >/dev/null 2>&1 || fail "Apptainer is unavailable"
         APPTAINER_ARGS=(--cleanenv --pwd "$REPO_ROOT" --bind "$DATA_ROOT:$DATA_ROOT" --bind "$TABPFN_STAGING_ROOT:$TABPFN_STAGING_ROOT" --bind "$NATIVE_SCRATCH:$NATIVE_SCRATCH")
         # Preserve configured logical mount names used by existing approved asset symlinks.
@@ -580,9 +570,13 @@ def _container_prologue(settings: dict[str, str], cluster: str, n_gpus: int,
             done
             export APPTAINERENV_OMP_MAX_ACTIVE_LEVELS=1
         fi
-        for key in TABPFN_TIMING_COMPARISON TABPFN_VERSIONED_TFMS TABPFN_REVISION TABPFN_VSC_PROFILE TABPFN_STAGING_ROOT TABPFN_RESULTS_ROOT TABPFN_CACHE_ROOT TABPFN_CONTAINER_IMAGE VSC_DATA VSC_SCRATCH TMPDIR HF_HOME HF_HUB_CACHE HUGGINGFACE_HUB_CACHE TORCH_HOME XDG_CACHE_HOME TRITON_CACHE_DIR TORCHINDUCTOR_CACHE_DIR TORCH_EXTENSIONS_DIR PYTHONDONTWRITEBYTECODE TABPFN_MODEL_CACHE_DIR HF_HUB_OFFLINE TRANSFORMERS_OFFLINE PYTHONUNBUFFERED TQDM_DISABLE PYTORCH_CUDA_ALLOC_CONF ${{!SLURM_@}} CUDA_VISIBLE_DEVICES; do
+        for key in TABPFN_TIMING_COMPARISON TABPFN_VERSIONED_TFMS TABPFN_REVISION TABPFN_VSC_PROFILE TABPFN_STAGING_ROOT TABPFN_RESULTS_ROOT TABPFN_CACHE_ROOT TABPFN_CONTAINER_IMAGE VSC_DATA VSC_SCRATCH TMPDIR HF_HOME HF_HUB_CACHE HUGGINGFACE_HUB_CACHE TORCH_HOME PYTHONDONTWRITEBYTECODE TABPFN_MODEL_CACHE_DIR HF_HUB_OFFLINE TRANSFORMERS_OFFLINE PYTHONUNBUFFERED TQDM_DISABLE PYTORCH_CUDA_ALLOC_CONF ${{!SLURM_@}} CUDA_VISIBLE_DEVICES; do
             if [[ -n "${{!key+x}}" ]]; then export "APPTAINERENV_$key=${{!key}}"; fi
         done
+        container_python() {{
+            apptainer exec "${{APPTAINER_ARGS[@]}}" "$TABPFN_CONTAINER_IMAGE" \\
+                /bin/bash "$REPO_ROOT/scripts/vsc_cache.sh" "$WORKSPACE" "$TABPFN_CONTAINER_PYTHON" "$@"
+        }}
         """) + affinity
 
 
@@ -595,7 +589,7 @@ def _container_invocation(experiment: str, partition_key: str, plan_path: Path,
             HF_ASSET="$CKPT_ROOT/talent_assets/hyperfast/hyperfast.ckpt"
             [[ -r "$HF_ASSET" ]] || fail "HyperFast staged checkpoint is missing"
             APPTAINER_ARGS+=(--bind "$HF_ASSET:$REPO_ROOT/model/models/hyperfast/hyperfast.ckpt:ro")
-            apptainer exec "${APPTAINER_ARGS[@]}" "$TABPFN_CONTAINER_IMAGE" "$TABPFN_CONTAINER_PYTHON" -c 'from pathlib import Path; assert Path("model/models/hyperfast/hyperfast.ckpt").is_file(), "HyperFast bind target unavailable; validate the image bind layout"'
+            container_python -c 'from pathlib import Path; assert Path("model/models/hyperfast/hyperfast.ckpt").is_file(), "HyperFast bind target unavailable; validate the image bind layout"'
             """))
     mitra_tasks = sorted({"reg" if item["task"].lower() == "lgd" else "cls"
                           for item in items if item["method"].lower() == "mitra"})
@@ -606,10 +600,9 @@ def _container_invocation(experiment: str, partition_key: str, plan_path: Path,
                  "assert all((root / task / name).is_file() for task in required "
                  "for name in ('config.json', 'model.safetensors')), "
                  "'Mitra weights must be prepared in the immutable image before deployment'")
-        checks.append('apptainer exec "${APPTAINER_ARGS[@]}" "$TABPFN_CONTAINER_IMAGE" '
-                      f'"$TABPFN_CONTAINER_PYTHON" -c {shlex.quote(check)}\n')
+        checks.append(f'container_python -c {shlex.quote(check)}\n')
     worker = dedent(f"""\
-        apptainer exec "${{APPTAINER_ARGS[@]}}" "$TABPFN_CONTAINER_IMAGE" "$TABPFN_CONTAINER_PYTHON" -m src.utils.cli slurm-task \\
+        container_python -m src.utils.cli slurm-task \\
             --experiment {shlex.quote(experiment)} \\
             --partition {shlex.quote(partition_key)} \\
             --array-id "${{SLURM_ARRAY_TASK_ID}}" \\
@@ -627,7 +620,8 @@ def _container_invocation(experiment: str, partition_key: str, plan_path: Path,
         assert record['status'] == 'published' and pathlib.Path(record['workspace']).resolve() == workspace
         assert workspace.parent == parent and workspace.is_relative_to(root) and (workspace / 'OWNER.txt').is_file()
         shutil.rmtree(workspace)
-        for directory in (parent, parent.parent):
+        for directory in (parent, root / 'creditrisktfmbench'):
+            if directory.is_symlink(): continue
             try: directory.rmdir()
             except OSError: pass
         PY
