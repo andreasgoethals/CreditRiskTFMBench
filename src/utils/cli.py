@@ -1137,8 +1137,8 @@ def cmd_list(
 def cmd_doctor() -> None:
     """Quick environment / VSC sanity check."""
     table = Table(title="Environment")
-    table.add_column("Key")
-    table.add_column("Value")
+    table.add_column("Key", overflow="fold")
+    table.add_column("Value", overflow="fold")
     for key in ("VSC_HOME", "VSC_DATA", "VSC_SCRATCH", "VSC_INSTITUTE_CLUSTER",
                 "TABPFN_VSC_PROFILE", "TABPFN_PROJECT_ROOT", "VSC_PROJECT_ROOT",
                 "TABPFN_STAGING_ROOT", "TABPFN_RESULTS_ROOT", "TABPFN_CACHE_ROOT",

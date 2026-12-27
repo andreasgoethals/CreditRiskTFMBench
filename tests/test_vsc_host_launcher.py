@@ -1,10 +1,33 @@
 """Planning occurs in the image; scheduler RPCs and receipts stay on the host."""
 import importlib.util
+import io
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
+GPU_CACHES = ("CUDA_CACHE_PATH", "TRITON_CACHE_DIR", "TORCHINDUCTOR_CACHE_DIR", "TORCH_EXTENSIONS_DIR")
+
+
+def test_doctor_preserves_complete_cache_paths_in_narrow_logs(monkeypatch):
+    from rich.console import Console
+
+    from src.utils import cli
+
+    output = io.StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=80, color_system=None))
+    monkeypatch.setattr(cli, "_describe_paths", lambda: {})
+    monkeypatch.setattr(cli, "list_datasets", lambda task: [])
+    monkeypatch.setitem(sys.modules, "torch", None)
+    root = "/native/scratch/account/creditrisktfmbench/workspaces/12345678_0.random/"
+    for key in GPU_CACHES:
+        monkeypatch.setenv(key, root + key.lower())
+    cli.cmd_doctor()
+    text = "".join(output.getvalue().replace("│", "").split())
+    for key in GPU_CACHES:
+        assert key + root + key.lower() in text
 
 
 @pytest.mark.parametrize("preview", [True, False])
@@ -41,8 +64,7 @@ def test_host_submission_boundary(tmp_path, monkeypatch, preview):
             assert workspace.is_relative_to(scratch)
             assert command[command.index(str(image)) + 1:][:3] == [
                 "/bin/bash", str(repo / "scripts/vsc_cache.sh"), str(workspace)]
-            for name in ("CUDA_CACHE_PATH", "TRITON_CACHE_DIR", "TORCHINDUCTOR_CACHE_DIR",
-                         "TORCH_EXTENSIONS_DIR", "PIP_CACHE_DIR", "MPLCONFIGDIR", "XDG_CACHE_HOME"):
+            for name in (*GPU_CACHES, "PIP_CACHE_DIR", "MPLCONFIGDIR", "XDG_CACHE_HOME"):
                 assert env[f"APPTAINERENV_{name}"] == env[name]
                 assert Path(env[name]).is_dir() and Path(env[name]).parent == workspace
             assert env["APPTAINER_CACHEDIR"] != env["APPTAINER_TMPDIR"] != env["TMPDIR"]
