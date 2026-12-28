@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import os
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -213,6 +215,38 @@ def test_only_sealed_analysis_copies_can_share_a_file(tmp_path):
             save_fit(other, *_fit(2))
     finally:
         store.chmod(0o600)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Drive staging links")
+def test_drive_link_allows_only_a_protected_read(tmp_path):
+    store = tmp_path / "project" / DATABASE
+    save_fit(store, *_fit(1))
+    expected = verify_database(store)
+    alias = tmp_path / ".tmp.driveupload" / "12345"
+    alias.parent.mkdir()
+    alias.hardlink_to(store)
+
+    assert verify_database(store) == expected
+    with database(store) as db:
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            db.execute("DELETE FROM fits")
+        for path in (store, alias):
+            with pytest.raises(PermissionError), path.open("r+b"):
+                pytest.fail("A concurrent writer acquired the file")
+    with pytest.raises(ValueError, match="physical path"):
+        save_fit(store, *_fit(2))
+    with pytest.raises(ValueError, match="physical path"):
+        verify_database(alias)
+    for path in (store, alias):
+        for suffix in ("-journal", "-wal", "-shm"):
+            sidecar = path.with_name(path.name + suffix)
+            sidecar.touch()
+            with pytest.raises(ValueError, match="physical path"):
+                verify_database(store)
+            sidecar.unlink()
+    alias.unlink()
+    save_fit(store, *_fit(2))
+    assert len(verify_database(store)) == 2
 
 
 def test_new_draw_invalidates_analysis_cache(tmp_path):
