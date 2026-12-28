@@ -32,6 +32,7 @@ ASSETS = (
     "style.css",
     "app.js",
     "analysis.js",
+    "releases.js",
     "stats.js",
     "frontier.js",
     "datasets-v1.json",
@@ -109,9 +110,13 @@ def encode(data):
     ).encode()
 
 
-def reviewed_catalog():
+def reviewed_catalog(version="v1"):
     """Only registered, display-safe aliases and labels may cross the release boundary."""
-    catalog = json.loads((ROOT / "catalog.json").read_bytes())
+    # Keep the original catalog usable even after a later release changes the roster.
+    path = ROOT / f"catalog-{dataset_tag(version)}.json"
+    if version == "v1" or not path.is_file():
+        path = ROOT / "catalog.json"
+    catalog = json.loads(path.read_bytes())
     if set(catalog) != {"datasets", "methods"} or set(catalog["datasets"]) != set(SCORES):
         raise ValueError("Unexpected catalog fields")
     for task in SCORES:
@@ -177,7 +182,7 @@ def _partition(task, dataset, methods):
 def export(base, version):
     """Build the exact upload in memory. Never traverse a user-supplied upload folder."""
     verify_release(base, version)
-    catalog = reviewed_catalog()
+    catalog = reviewed_catalog(version)
     groups = defaultdict(dict)
     for (task, _, _), result in release(base, version).items():
         dataset, method = result.metrics.parts[-4:-2]
@@ -254,7 +259,7 @@ def _read_partition(path, content, task, dataset, catalog):
 
 def bundle(files, version):
     """Build both browser payloads from the public Parquet files alone."""
-    catalog = reviewed_catalog()
+    catalog = reviewed_catalog(version)
     if files["catalog.json"] != encode(catalog):
         raise ValueError("Dataset catalog differs from the reviewed public catalog")
     data = {
@@ -280,15 +285,20 @@ def bundle(files, version):
     return {f"{version}/{task}.json": encode(part) for task, part in data.items()}
 
 
-def validate_assets(space):
+def validate_assets(space, version="v1"):
     """Reject extra fields or values outside the public dataset profile schema."""
-    catalog = reviewed_catalog()
-    profiles = json.loads(space["datasets-v1.json"])
+    catalog = reviewed_catalog(version)
+    profiles = json.loads(space[f"datasets-{version}.json"])
     if set(profiles) != set(SCORES):
         raise ValueError("Invalid public asset tasks")
     for task, entries in profiles.items():
-        if len(entries) != {"pd": 14, "lgd": 7}[task]:
+        if version == "v1" and len(entries) != {"pd": 14, "lgd": 7}[task]:
             raise ValueError("Incomplete v1 dataset profiles")
+        payload = space.get(f"{version}/{task}.json")
+        if payload and entries.keys() != json.loads(payload)["datasets"].keys():
+            raise ValueError("Dataset profiles do not match the released panel")
+        if len({row["paper"] for row in entries.values()}) != len(entries):
+            raise ValueError("Duplicate dataset reference")
         for key, row in entries.items():
             if (
                 key not in catalog["datasets"][task]
@@ -327,12 +337,43 @@ def display_bundle(files, version):
     return payload
 
 
+def release_notes(versions, *, preview=False):
+    """Include reviewed descriptions only for the releases actually in the Space."""
+    notes = json.loads((ROOT / "releases.json").read_bytes())
+    selected = {}
+    for version in versions:
+        entry = notes.get(version)
+        if entry is None and preview:
+            entry = {"title": "Local preview", "summary": "Unpublished benchmark release."}
+        if (
+            not isinstance(entry, dict)
+            or set(entry) != {"title", "summary"}
+            or not all(isinstance(s, str) and s.strip() and s.isprintable() for s in entry.values())
+        ):
+            raise ValueError(f"Provide a title and summary for {version} in releases.json")
+        selected[version] = entry
+    return selected
+
+
+def _include_profiles(space, version):
+    """Only enable profiles and per-row costs for releases with reviewed test sizes."""
+    profile = f"datasets-{dataset_tag(version)}.json"
+    if (ROOT / profile).is_file():
+        space[profile] = (ROOT / profile).read_bytes()
+        validate_assets(space, version)
+
+
 def build(files, version, revision):
     space = {asset: (ROOT / asset).read_bytes() for asset in ASSETS}
     space.update(display_bundle(files, version))
     validate_assets(space)
+    if version != "v1":
+        _include_profiles(space, version)
     space["README.md"] = (ROOT / "space.md").read_bytes()
-    space["release.json"] = release_manifest(version, revision)
+    manifest = json.loads(release_manifest(version, revision))
+    manifest["notes"] = release_notes([version], preview=revision == "preview")
+    manifest["profiles"] = [version] if f"datasets-{version}.json" in space else []
+    space["release.json"] = encode(manifest)
     return space
 
 
@@ -351,7 +392,7 @@ def release_manifest(version, revision):
 
 
 def space_history(api, space, version):
-    """Retain the public bundles of earlier, pinned releases in the version picker."""
+    """Rebuild earlier releases from their verified Dataset tags, never from browser JSON."""
     from huggingface_hub import hf_hub_download
 
     info = api.repo_info(HUB, repo_type="space")
@@ -359,17 +400,14 @@ def space_history(api, space, version):
     current = json.loads(space["release.json"])
     versions = {version: current["revision"]}
 
-    def download(path):
-        return Path(hf_hub_download(HUB, path, repo_type="space", revision=info.sha)).read_bytes()
-
     if "release.json" in paths:
-        previous = json.loads(download("release.json"))
-        for tag, sha in previous.get(
-            "versions", {previous["version"]: previous["revision"]}
-        ).items():
-            if not re.fullmatch(r"v[1-9][0-9]*(?:\.[0-9]+)*", tag) or not re.fullmatch(
-                "[a-f0-9]{40}", sha
-            ):
+        path = hf_hub_download(HUB, "release.json", repo_type="space", revision=info.sha, token=False)
+        previous = json.loads(Path(path).read_bytes())
+        history = previous["versions"]
+        if previous["dataset"] != HUB or history.get(previous["version"]) != previous["revision"]:
+            raise ValueError("Invalid Space release history")
+        for tag, sha in history.items():
+            if not VERSION.fullmatch(tag) or not re.fullmatch("[a-f0-9]{40}", sha):
                 raise ValueError("Invalid previous release reference")
             if tag == version:
                 if sha != current["revision"]:
@@ -377,11 +415,18 @@ def space_history(api, space, version):
                 continue
             if tuple(map(int, tag[1:].split("."))) > tuple(map(int, version[1:].split("."))):
                 raise ValueError("Publish the newest release as the default")
-            for task in SCORES:
-                path = f"{tag}/{task}.json"
-                space[path] = download(path)
+            revision, files = public_snapshot(tag)
+            if revision != sha:
+                raise ValueError(f"Published Dataset tag {tag} has changed")
+            space.update(display_bundle(files, tag))
+            _include_profiles(space, tag)
             versions[tag] = sha
-    space["release.json"] = encode({**current, "versions": versions})
+    current.update(
+        versions=versions,
+        notes=release_notes(versions),
+        profiles=[tag for tag in versions if f"datasets-{tag}.json" in space],
+    )
+    space["release.json"] = encode(current)
 
 
 def matches(info, files, *, ignore_card=False):
@@ -462,6 +507,7 @@ def main():
     if args.publish:
         from huggingface_hub import HfApi
 
+        release_notes([args.version])
         api = HfApi()
     if args.from_hub:
         revision, files = public_snapshot(args.version)

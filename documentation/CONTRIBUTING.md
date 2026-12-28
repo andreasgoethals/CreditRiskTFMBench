@@ -9,7 +9,7 @@ You can suggest a published resource or offer one you developed. A proposal can 
 
 On [CreditArena](https://huggingface.co/spaces/AndreasG2001/CreditArena), **Contribute a method** and **Contribute a dataset** offer the same choices.
 
-**Public suggestions** require a GitHub account. Name the resource in the title, link to a public source, choose the task and give a short description. The last field is optional. Anyone can read an issue. Keep restricted material out of the form.
+**Public suggestions** require a GitHub account. Name the resource in the title, link to a public source, choose the task and give a short description. The final field for implementation or split details is optional. Anyone can read an issue. Keep restricted material out of the form.
 
 ## Confidential enquiries
 
@@ -31,7 +31,9 @@ For either route, explain the outcome. For PD, define default and the prediction
 
 ## What happens next
 
-Maintainers review the proposed use, data access, possible leakage and compatibility with the benchmark. We agree on any restrictions before evaluation. For an accepted method, we run it on every dataset for its task. For an accepted dataset, we run the task’s full method roster. We publish only approved [fold summaries](CREDITARENA.md#use-the-fold-results) in a versioned release. Individual outcomes and predictions stay private.
+Maintainers review the proposed use, data access, possible leakage and compatibility with the benchmark. We agree on any restrictions before evaluation. For an accepted method, we run it on every dataset for its task. For an accepted dataset, we run the task’s full method roster.
+
+We publish approved [fold summaries](CREDITARENA.md#use-the-fold-results) in a [new benchmark release](CREDITARENA.md#choose-a-release). Earlier releases remain available. Individual outcomes and predictions stay private.
 
 ## Optional local checks
 

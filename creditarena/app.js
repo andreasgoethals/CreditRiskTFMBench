@@ -11,6 +11,7 @@ import {
 } from './analysis.js';
 import { plot, markers, ordinate } from './frontier.js';
 import { compare } from './stats.js';
+import { checkPanel, checkProfiles, dataset, releaseOrder } from './releases.js';
 
 const $ = (id) => document.getElementById(id);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -134,10 +135,10 @@ function toggle(id, name, off, on, explanation) {
 }
 $('versionSwitch').innerHTML = toggle(
   'latest',
-  'Versions',
+  'Model versions',
   'All',
   'Latest only',
-  'All includes every tested version. Latest only keeps the newest generation of each model evaluated for this task and release, including all its variants. Models with one generation stay visible.',
+  'All includes every model in this benchmark release. Latest only keeps all variants of the newest generation tested for each model. To switch benchmark releases, use Release at the top of the page.',
 );
 $('summarySwitches').innerHTML = [
   toggle(
@@ -677,8 +678,8 @@ function details(id, only) {
   };
 }
 // Keep analysis arrays in release order and reorder only the displayed datasets.
-function datasetOrder(ids = sets) {
-  const profilesForTask = profiles[release.version]?.[task] || {};
+function datasetOrder(ids = sets, panelTask = task) {
+  const profilesForTask = profiles[release.version]?.[panelTask] || {};
   return ids
     .map((id, i) => ({ id, i, code: profilesForTask[id]?.paper || '' }))
     .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
@@ -1145,7 +1146,14 @@ function statistics() {
       );
     return;
   }
-  const result = compare(sets.map((_, i) => group.map((r) => r.qualityValues[i])));
+  const scores = sets.map((_, i) => group.map((r) => r.qualityValues[i]));
+  if (scores.every((row) => row.every((x) => x === row[0]))) {
+    panel.innerHTML = title + note(
+      'All included methods tie on every selected dataset. There is no rank variation to test. Choose another metric or include more methods.',
+    );
+    return;
+  }
+  const result = compare(scores);
   const { statistic, p, cd, df1, df2 } = result;
   const list = group.map((r, i) => ({ ...r, mr: result.ranks[i] })).sort((a, b) => a.mr - b.mr);
   const total = group.length;
@@ -1538,7 +1546,8 @@ $('guide').onclick = () =>
   dialog(
     'How to read CreditArena',
     `<h3>1 · Choose a prediction task</h3><p>PD predicts whether a borrower defaults. LGD estimates the share lost following default. AUC and R² are the primary scores. Arrows mark which direction is better.</p>
-<h3>2 · Choose how to compare</h3><p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
+<h3>2 · Choose how to compare</h3><p>Use Release next to the logo to see which methods and datasets were evaluated together. Use Model versions to filter the methods within that release.</p>
+<p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
 <p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. Change families or versions to recompute ranks, normalized scores, wins and tests for those methods. Search only hides rows. Latest only keeps the newest generation tested for each model, including its variants.</p>
 <h3>3 · Explore datasets and methods</h3><p>The Datasets tab summarizes the full release, independent of filters. Choose Columns to compare dataset structure, missing values and the range of scores.</p><p>Performance by dataset compares methods within each dataset. The win/loss matrix compares each pair across datasets. Select a cell there to open Head to head. A method wins only when its five-fold mean is strictly better.</p>
 <h3>4 · Read the efficiency frontier</h3><p>Each point represents a method. Farther left means less time, and lower means better performance. With raw AUC or R² scores, the vertical axis shows one minus the score. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method.</p>
@@ -1630,36 +1639,96 @@ async function read(path) {
   if (!r.ok) throw Error('Missing ' + path);
   return r.json();
 }
-async function selectVersion(version) {
-  const revision = release.versions?.[version] ?? release.revision;
-  const [pd, lgd] = await Promise.all(['pd', 'lgd'].map((t) => read(version + '/' + t + '.json')));
-  release.version = version;
+function releasePanel(id, name, measure) {
+  const { methods, datasets, folds, keys } = all[id];
+  const roster = Object.entries(methods);
+  const labels = datasetOrder(Object.keys(datasets), id).map((row) => row.id);
+  const total = keys.indexOf('total_time');
+  const timed = roster.filter(([m]) =>
+    labels.every((d) => folds[d][m].every((fold) => Number.isFinite(fold[total]))),
+  ).length;
+  const groups = allFamilies.map((family) => {
+    const names = roster.filter(([, m]) => m.family === family).map(([, m]) => m.name).sort();
+    return names.length ? `<div>${dot(family)}<p>${names.join(', ')}</p></div>` : '';
+  });
+  return `<section class="release-panel ${id}">
+    <h3>${name}</h3><small>Primary measure · ${measure}</small>
+    <details><summary>${noun(labels.length, 'dataset')}</summary>
+      <p>${labels.map((d) => datasets[d]).join(', ')}</p></details>
+    <details><summary>${noun(roster.length, 'method')}</summary>${groups.join('')}</details>
+    <small>Complete timings for ${timed} of ${roster.length} methods</small>
+  </section>`;
+}
+
+function showReleases(tags) {
+  dialog(
+    'Benchmark release',
+    tags.map((tag, i) => {
+      const current = tag === release.version;
+      return `<article class="release-entry${current ? ' current' : ''}">
+        <div class="release-heading"><b>${tag}</b><strong></strong>
+        ${current ? (tags.length > 1 ? '<span>Selected</span>' : '') : `<button data-release="${tag}">Use ${tag}</button>`}</div>
+        <p class="release-description"></p>
+        ${current ? `<div class="release-panels">
+          ${releasePanel('pd', 'Probability of default', 'ROC AUC')}
+          ${releasePanel('lgd', 'Loss given default', 'R²')}
+        </div>` : ''}
+        <small>${i === 0 && tags.length > 1 ? 'Latest release · ' : ''}${link(foldUrl(tag), 'Fold data for ' + tag)}</small>
+      </article>`;
+    }).join('') +
+      note(tags.length === 1
+        ? 'This is the only published release. Use Model versions on the leaderboard to compare model generations.'
+        : 'Switching releases resets the comparison filters. Use Model versions to compare generations within a release.') +
+      '<p id="releaseStatus" role="status"></p>',
+  );
+  $$('.release-entry').forEach((entry, i) => {
+    const { title, summary } = release.notes[tags[i]];
+    entry.querySelector('strong').textContent = title;
+    entry.querySelector('.release-description').textContent = summary;
+  });
+  const buttons = $$('[data-release]');
+  for (const button of buttons) {
+    button.onclick = async () => {
+      const status = $('releaseStatus');
+      buttons.forEach((b) => (b.disabled = true));
+      status.textContent = 'Loading both tasks…';
+      try {
+        await selectVersion(button.dataset.release, status);
+        if (status.isConnected) $('modal').close();
+      } catch {
+        status.textContent = 'Could not load both tasks. Your current comparison is unchanged. Please retry.';
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    };
+  }
+}
+
+const foldUrl = (tag) => 'https://huggingface.co/datasets/' + dataset + '/tree/' + release.versions[tag];
+async function selectVersion(version, status) {
+  const [pd, lgd, profile] = await Promise.all([
+    read(version + '/pd.json'),
+    read(version + '/lgd.json'),
+    release.profiles.includes(version) ? read('datasets-' + version + '.json') : null,
+  ]);
+  if (status && (!status.isConnected || !$('modal').open)) return;
+  checkPanel(pd, 'AUC', allFamilies);
+  checkPanel(lgd, 'R2', allFamilies);
+  if (release.profiles.includes(version)) checkProfiles(profile, { pd, lgd });
+  profiles[version] = profile;
   all = { pd, lgd };
-  $('source').href = 'https://huggingface.co/datasets/' + release.dataset + '/tree/' + revision;
-  reset(task);
+  release.version = version;
+  $('source').href = foldUrl(version);
+  $('releaseName').textContent = 'Release ' + version;
+  $('tag').title = 'View benchmark releases, methods and datasets';
+  reset(task, true);
 }
 async function start() {
   release = await read('release.json');
-  profiles.v1 = await read('datasets-v1.json').catch(() => null);
-  const versions = Object.keys(release.versions || { [release.version]: release.revision }).reverse();
-  if (versions.length > 1) {
-    $('tag').innerHTML =
-      '<select aria-label="Benchmark release" id="version">' +
-      options(Object.fromEntries(versions.map((t) => [t, t])), release.version) +
-      '</select>';
-    $('version').onchange = async (e) => {
-      e.target.disabled = true;
-      try {
-        await selectVersion(e.target.value);
-      } catch (err) {
-        e.target.value = release.version;
-        dialog('Release unavailable', '<p>Loading failed. The previous release is still selected.</p>');
-      } finally {
-        e.target.disabled = false;
-      }
-    };
-  } else $('tag').textContent = release.version;
+  const tags = releaseOrder(release);
   await selectVersion(release.version);
+  $('tag').onclick = () => showReleases(tags);
+  $('tag').disabled = false;
+  for (const element of $$('.tasks, nav, #filters')) element.inert = false;
 }
 start().catch((e) => {
   panel.textContent = 'Could not load this release. Refresh to retry.';

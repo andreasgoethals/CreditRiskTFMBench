@@ -2,15 +2,21 @@
 
 [Open the leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Browse the Dataset](https://huggingface.co/datasets/AndreasG2001/CreditArena) · [Contribute a method or dataset](CONTRIBUTING.md)
 
-CreditArena presents the cross-validation results of Experiment 1. Select **PD** to compare default predictions or **LGD** to compare estimates of the loss following default. Select a method to see its five fold scores per dataset. **Contribute a method** and **Contribute a dataset** each offer a public form and a confidential enquiry.
+CreditArena presents the cross-validation results of Experiment 1. Select **PD** to compare default predictions or **LGD** to compare estimates of the loss following default. Select a method to see its five fold scores per dataset.
+
+## Choose a release
+
+Open **Release** beside the logo to see what each benchmark release covers. Expand the dataset and method counts for either task to see the full lists. **Fold data** opens the exact Dataset revision behind the selected release.
+
+**v1** is the original benchmark from the revised paper. It includes all 46 PD methods and 40 LGD methods. It is currently the only release. When another release becomes available, choose **Use** beside its description. Both tasks switch together and the comparison filters reset.
+
+**Model versions** controls which checkpoints appear *within* a release. **All** includes every tested model. **Latest only** keeps each model's newest tested generation for the task, including its variants. A method without a recorded time does not inherit one from an earlier version.
 
 ## Choose a comparison
 
 **Datasets** describes the complete release. Use **Columns** to compare sample sizes, features, missing values, outcomes and the distribution of performance. The spread is the best five-fold mean minus the worst. Opening a dataset starts a comparison of all its methods and versions.
 
-For method comparisons, select datasets, families and a metric. **Latest only** keeps the newest tested generation of each model in the selected release and task. Variants of that generation remain available. A method without a recorded time does not inherit one from an earlier version.
-
-The **Leaderboard** starts with a five-fold mean for each dataset. Select **Score**, **Mean** and **Raw** with all datasets, families and versions to reproduce the headline AUC or R². Each dataset contributes equally.
+The **Leaderboard** starts with a five-fold mean for each dataset. To reproduce the paper's headline scores, use v1 with all datasets, families and model versions. Select **Score**, **Mean** and **Raw**, then choose ROC AUC for PD or R² for LGD. Each dataset contributes equally.
 
 - **Score** shows performance in the chosen metric. **Rank** orders methods within each dataset, with rank 1 for the best result. Ties share the average of their positions.
 - **Mean** and **Median** summarize scores or ranks across datasets. With one dataset, the five folds are always averaged.
@@ -54,16 +60,18 @@ Select a point to see its folds. Zoom with the wheel, pinch or +/−. After zoom
 
 The [v1 Parquet release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) has one file per dataset. Each of the 14 PD files contains 230 rows (46 methods × 5 folds). Each of the seven LGD files contains 200 rows (40 methods × 5 folds). Use the columns `task`, `dataset`, `method` and `fold` to identify a result. A null means that a measure is unavailable or undefined.
 
-For example, with the Python `datasets` and `pandas` packages installed, load the PD results and compute the five-fold AUC for each method on each dataset.
+With the Python `datasets` and `pandas` packages installed, the following example reproduces the mean scores for both tasks. Change the release tag only when you want to compare a different benchmark.
 
 ```python
 from datasets import load_dataset
 
-pd = load_dataset("AndreasG2001/CreditArena", "pd", revision="v1", split="test")
-auc = pd.to_pandas().groupby(["dataset", "method"])["AUC"].mean()
+for task, metric in [("pd", "AUC"), ("lgd", "R2")]:
+    folds = load_dataset("AndreasG2001/CreditArena", task, revision="v1", split="test")
+    by_dataset = folds.to_pandas().groupby(["dataset", "method"])[metric].mean()
+    print(task, by_dataset.groupby("method").mean().nlargest(5))
 ```
 
-Use `"lgd"` and `"R2"` for loss prediction. The **CSV** button in the Space exports the comparison on screen.
+The top scores for v1 round to 0.774 for PD and 0.595 for LGD. For other metrics, check for missing measurements before averaging. A simple mean in pandas skips missing values, whereas the leaderboard requires every selected fold.
 
 ## Rebuild the Space from a public release
 
@@ -75,4 +83,6 @@ python -m src.utils.arena --from-hub --version v1 --preview ../creditarena-previ
 python -m http.server 8000 --bind 127.0.0.1 --directory ../creditarena-preview/space
 ```
 
-Open [the local preview](http://127.0.0.1:8000). The builder resolves the `v1` tag to the verified Dataset commit, downloads the public files anonymously and verifies their hashes, schemas and fold coverage. It builds `v1/pd.json` and `v1/lgd.json` for the browser and records the Dataset tag and commit in `release.json`. Serve only the generated `space` directory. The site combines the public fold summaries with [dataset profiles](../creditarena/datasets-v1.json) drawn from the [benchmark report](../output/All_Results.md#the-credit-datasets).
+Open [the local preview](http://127.0.0.1:8000). Serve only the generated `space` directory. A local preview contains the requested release. The published Space retains earlier releases too.
+
+The builder resolves the `v1` tag to the verified Dataset commit, downloads the public files anonymously and checks their hashes, schemas and fold coverage. It builds `v1/pd.json` and `v1/lgd.json` for the browser. The manifest `release.json` records the release description and exact Dataset commit. The site combines the fold summaries with [dataset profiles](../creditarena/datasets-v1.json) drawn from the [benchmark report](../output/All_Results.md#the-credit-datasets).

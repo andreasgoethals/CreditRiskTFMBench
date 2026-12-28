@@ -8,8 +8,11 @@
 /CLAUDE.md
 
 # Generated experiments, notebook analysis and deployment artifacts
-points.sqlite3
-points.sqlite3-*
+*.sqlite3
+*.sqlite3-*
+*.npy
+*.npz
+*.parquet
 *.partial
 /output/*
 !/output/All_Results.md

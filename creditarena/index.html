@@ -2,6 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'; style-src 'self' 'unsafe-inline'"
+    />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>CreditArena · Credit risk benchmarks</title>
     <link rel="icon" href="brand.svg" type="image/svg+xml" />
@@ -12,7 +17,12 @@
     <header>
       <div class="wrap top">
         <div class="brand"><img src="brand.svg" alt="" width="34" />Credit<span>Arena</span></div>
-        <span id="tag"></span>
+        <button id="tag" aria-haspopup="dialog" disabled>
+          <span id="releaseName">Release</span>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="m2 4 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
         <div class="flex"></div>
         <div class="resources">
           <button class="plain" id="guide">How it works</button>
@@ -43,7 +53,7 @@
       </div>
     </header>
     <main class="wrap">
-      <div class="tasks" role="group" aria-label="Prediction task">
+      <div class="tasks" role="group" aria-label="Prediction task" inert>
         <button data-go="pd" aria-pressed="true">
           <canvas aria-hidden="true"></canvas><b>PD</b><strong>Probability of default</strong
           ><small id="pd">Loading…</small>
@@ -53,7 +63,7 @@
           ><small id="lgd">Loading…</small>
         </button>
       </div>
-      <nav aria-label="Analysis">
+      <nav aria-label="Analysis" inert>
         <button data-view="board" aria-current="page">
           <svg
             aria-hidden="true"
@@ -162,7 +172,7 @@
           >Datasets
         </button>
       </nav>
-      <div id="filters" role="group" aria-label="Comparison settings">
+      <div id="filters" role="group" aria-label="Comparison settings" inert>
         <div class="controls">
           <label>Metric<select id="metric"></select></label>
           <label

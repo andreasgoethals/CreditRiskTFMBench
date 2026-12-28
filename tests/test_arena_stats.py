@@ -46,6 +46,50 @@ def _compare(panels):
     return json.loads(completed.stdout)
 
 
+def test_release_picker_orders_and_validates_both_tasks():
+    script = """
+        import {readFileSync} from "node:fs";
+        import assert from "node:assert/strict";
+        const mod = await import("data:text/javascript;base64," + readFileSync(process.argv[1],"base64"));
+        const pins = {v1:'1'.repeat(40),v10:'2'.repeat(40),'v2.1':'3'.repeat(40)};
+        const notes = Object.fromEntries(Object.keys(pins).map(tag=>[tag,{title:tag,summary:'Example'}]));
+        const release = {version:'v10',revision:pins.v10,versions:pins,notes,
+                         format:'parquet',dataset:mod.dataset,profiles:['v1']};
+        assert.deepEqual(mod.releaseOrder(release),['v10','v2.1','v1']);
+        for (const diff of [{revision:pins.v1},{dataset:'other'},{notes:{}},{profiles:['v9']},
+                            {versions:{...pins,'../v2':pins.v1}}])
+            assert.throws(()=>mod.releaseOrder({...release,...diff}));
+        for (const primary of ['AUC','R2']) {
+            const panel = {keys:[primary,'CalibrationBias'],datasets:{a:'Example'},
+                           methods:{b:{name:'Baseline',family:'TFM'}},
+                           folds:{a:{b:Array.from({length:5},()=>[.5,0])}}};
+            const check=()=>mod.checkPanel(panel,primary,['TFM']);
+            check();
+            panel.methods.b.name='<invalid>';
+            assert.throws(check);
+            panel.methods.b.name='Baseline';
+            panel.folds.a.b.pop();
+            assert.throws(check);
+        }
+        const panels = {pd:{datasets:{a:'First',b:'Second'}},lgd:{datasets:{c:'Third'}}};
+        const example = paper=>({paper,rows:100,numeric:3,categorical:1,rate:24,missing:2});
+        const profiles = {pd:{a:example('PD1'),b:example('PD2')},lgd:{c:example('LGD1')}};
+        const validate=()=>mod.checkProfiles(profiles,panels);
+        validate();
+        profiles.pd.b.paper='PD1';
+        assert.throws(validate);
+        profiles.pd.b.paper='LGD1';
+        assert.throws(validate);
+        delete profiles.pd.b;
+        assert.throws(validate);
+    """
+    subprocess.run(
+        [NODE, "--input-type=module", "-e", script, str(SCRIPT.with_name("releases.js"))],
+        check=True,
+        timeout=30,
+    )
+
+
 def test_arena_matches_scipy_with_ties_and_tiny_p_values():
     rng = np.random.default_rng(42)
     panels = []

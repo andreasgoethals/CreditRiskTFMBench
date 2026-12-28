@@ -47,7 +47,7 @@ The [preflight configuration](../config/experiment0/preflight.yaml) limits each 
 
 ## Rebuild the reports
 
-The Experiment 1 notebooks use **CreditArena v1**. Its 924 evaluations cover 4,620 folds. The private inventory identifies the metrics and predictions for each dataset and method. The reader verifies the private release against that inventory and reads one immutable SQLite database per dataset. The [public Parquet files](CREDITARENA.md#use-the-fold-results) contain the approved fold summaries. Analyses of individual predictions still require the private results.
+The Experiment 1 notebooks use **CreditArena v1**. Its 924 evaluations cover 4,620 folds. The private inventory identifies the metrics and predictions for each dataset and method. The reader verifies the private release against that inventory and reads one immutable SQLite database per dataset. The [public Parquet files](CREDITARENA.md#use-the-fold-results) reproduce the main scores. Analyses of individual predictions still require private results.
 
 ```text
 output/experiment1/
@@ -83,7 +83,7 @@ In Python, call `run_all_notebooks()` from `src.utils.run_notebooks` in the proj
 
 ## Reproduce the CreditArena figure
 
-[Figure S35](../notebooks/paper/Supplement_CreditArena.ipynb) uses the interface shown in the paper. The first run retrieves its display assets, rebuilds both task views from the public v1 Parquet files and verifies the result against the paper snapshot. Later runs reuse the verified cache. To run just this notebook, install Chromium once or use the Chrome option below.
+[Figure S35](../notebooks/paper/Supplement_CreditArena.ipynb) uses the [archived interface](https://huggingface.co/spaces/AndreasG2001/CreditArena/tree/e2d95820381d599d89577b58abce672c2ccb0b03) shown in the paper. The live controls may change over time. The first run retrieves the archived display assets, rebuilds both task views from the public v1 Parquet files and verifies the result against the paper snapshot. Later runs reuse the verified cache. To run just this notebook, install Chromium once or use the Chrome option below.
 
 ```bash
 python -B -m src.utils.dev run --extra dev -- python -m playwright install chromium

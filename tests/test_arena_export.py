@@ -280,6 +280,7 @@ def test_publisher_builds_from_downloaded_parquet(monkeypatch, partitions):
     monkeypatch.setattr(arena, "export", lambda *_: partitions)
     monkeypatch.setattr(arena, "space_history", lambda *_: None)
     monkeypatch.setattr(arena, "publish", publish)
+    monkeypatch.setattr(arena, "release_notes", lambda *a, **k: {})
     monkeypatch.setattr(arena, "public_snapshot", download)
     monkeypatch.setattr(arena, "build", build)
     arena.main()
@@ -290,6 +291,64 @@ def test_publisher_builds_from_downloaded_parquet(monkeypatch, partitions):
     monkeypatch.setattr(arena, "export", lambda *_: pytest.fail("private export called"))
     arena.main()
     assert calls == ["download", "space"]
+
+
+def test_missing_release_notes_stop_publication_before_upload(monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["arena", "--version", "v999", "--publish"])
+    monkeypatch.setattr(arena, "export", lambda *_: pytest.fail("unreviewed export"))
+    with pytest.raises(ValueError, match="title and summary"):
+        arena.main()
+
+
+def test_history_rebuilds_public_data_and_preserves_each_pin(monkeypatch, tmp_path, partitions):
+    import huggingface_hub as hub
+
+    path = tmp_path / "release.json"
+    previous = "a" * 40
+    latest = "b" * 40
+    path.write_bytes(arena.release_manifest("v2", previous))
+    repo = SimpleNamespace(sha="c" * 40, siblings=[SimpleNamespace(rfilename=path.name)])
+    api = SimpleNamespace(repo_info=lambda *a, **k: repo)
+
+    def download(name, filename, *, repo_type, revision, token):
+        assert (name, filename, repo_type) == (arena.HUB, "release.json", "space")
+        assert revision == repo.sha and token is False
+        return path
+
+    def notes(tags, **kwargs):
+        return {tag: {"title": tag, "summary": "Reviewed"} for tag in tags}
+
+    monkeypatch.setattr(hub, "hf_hub_download", download)
+    monkeypatch.setattr(arena, "release_notes", notes)
+    monkeypatch.setattr(arena, "public_snapshot", lambda tag: (previous, partitions))
+    space = arena.build(partitions, "v10", latest)
+    arena.space_history(api, space, "v10")
+    manifest = json.loads(space["release.json"])
+    assert manifest["versions"] == {"v2": previous, "v10": latest}
+    assert manifest["notes"] == notes(["v2", "v10"])
+    assert manifest["profiles"] == []
+    assert space["v2/pd.json"] == space["v10/pd.json"]
+    assert space["v2/lgd.json"] == space["v10/lgd.json"]
+    monkeypatch.setattr(arena, "public_snapshot", lambda tag: (latest, partitions))
+    with pytest.raises(ValueError, match="has changed"):
+        arena.space_history(api, space, "v10")
+    with pytest.raises(ValueError, match="repointed"):
+        arena.space_history(api, arena.build(partitions, "v2", latest), "v2")
+
+
+def test_new_catalog_does_not_replace_first_release(monkeypatch, tmp_path):
+    original = arena.reviewed_catalog()
+    (tmp_path / "catalog.json").write_bytes(arena.encode(original))
+    revised = json.loads(arena.encode(original))
+    revised["methods"]["example"] = {"name": "Example", "family": "TFM"}
+    (tmp_path / "catalog-v2.json").write_bytes(arena.encode(revised))
+    monkeypatch.setattr(arena, "ROOT", tmp_path)
+    assert arena.reviewed_catalog("v2") == revised
+    assert arena.reviewed_catalog("v1") == original
+    with pytest.raises(ValueError, match="explicit release"):
+        arena.reviewed_catalog("../v2")
 
 
 def test_hub_pin_requires_exact_files():
