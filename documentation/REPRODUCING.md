@@ -12,6 +12,8 @@ Choose a starting point based on the inputs you have.
 
 The commands below use the [full installation](../README.md#try-the-code). Run them from the repository root.
 
+For exact paper comparisons, use the frozen v1 results. A fresh fit uses the [pinned TALENT registry](../pyproject.toml) and the model weights you supply. The registry has changed since v1. For example, v1 limited the training data to 50,000 rows for TabPFN-2.5 and 10,000 for Mitra-v2. The current registry allows 100,000 rows for TabPFN-2.5 and lets Mitra-v2 select its context from the full training fold. These limits apply before prediction. All methods are evaluated on the same test rows.
+
 ## Run one dataset and method
 
 For a workstation example, put the prepared German Credit data in `data/processed/pd/0008.german/`. The [loader](../src/data/preprocessing.py) expects the following files, with the same observations in the same order across arrays.
@@ -24,6 +26,8 @@ For a workstation example, put the prepared German Credit data in `data/processe
 | `info.json` | Dataset name, task type (`binclass` or `regression`), sample and feature counts, and column names. See the loader for the exact keys. |
 
 Supply at least one predictor array. The [data feeder](../src/data/data_feeder.py) constructs the folds. A CSV that passes the contribution checks still requires dataset-specific preparation for a benchmark run.
+
+Preprocessing is fitted on each training fold. With more than 99 retained predictors, the feeder combines the numerical and integer-coded categorical columns, imputes missing values with training means and fits at most 99 principal components. It clips component scores in all partitions to the training percentiles (0.1 and 99.9). Without this reduction, the feeder clips numerical predictors only in validation and test data. TALENT uses training means for missing numerical values by default.
 
 In your checkout, edit [config/experiment1/data.yaml](../config/experiment1/data.yaml). Replace the two dataset selection blocks with `dataset_pd: {0008.german: true}` and `dataset_lgd: {}`. Enable `LogReg` under `methods.pd` in [methods.yaml](../config/experiment1/methods.yaml). The command filters the enabled methods and datasets. Keep these configuration changes local. Use a fresh output directory for a new protocol.
 

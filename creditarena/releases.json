@@ -1,6 +1,6 @@
 {
   "v1": {
     "title": "Paper benchmark",
-    "summary": "The first release covers Experiment 1 of the revised paper. Tabular foundation models, gradient boosting, deep tabular networks and classical methods share the same five test folds per dataset. All default prediction datasets come from public sources. The loss datasets include Freddie Mac, LendingClub and five proprietary bank portfolios."
+    "summary": "The first release covers Experiment 1 of the revised paper. Tabular foundation models, gradient boosting, deep tabular networks and classical methods share the same five test folds per dataset. The default prediction datasets range from 1,000 to 532,428 observations. The loss datasets include Freddie Mac, LendingClub and five proprietary bank portfolios."
   }
 }

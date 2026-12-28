@@ -112,11 +112,7 @@ class TestFoundationMethods:
 # ---------------------------------------------------------------------------
 
 def test_ncm_and_naivebayes_are_not_tunable():
-    """TALENT marks them supports_hpo=True but they assert `not args.tune`.
-
-    Left uncorrected, every __HPO point for them fails with a bare
-    AssertionError and the resubmit planner requests it again on every gap scan.
-    """
+    """The planner must never request tuning for either fixed method."""
     from src.methods.method_config import HPO_METHODS, METHOD_REGISTRY, NO_HPO_METHODS
 
     for name in ("NCM", "NaiveBayes"):
@@ -125,20 +121,14 @@ def test_ncm_and_naivebayes_are_not_tunable():
 
 
 def test_tangos_has_a_training_row_cap():
-    """tangos cannot train on the largest datasets within any wall time.
-
-    21 fits per fold at n_trials=20; one fold on Hackerearth's 340,753 training
-    rows had not finished in 37 h. The cap is on TRAINING rows only, so test and
-    validation folds keep every row and all methods stay comparable.
-    """
+    """TANGOS has a training limit for the largest folds."""
     from src.methods.method_config import METHOD_ROW_LIMITS
 
     assert METHOD_ROW_LIMITS.get("tangos") == 50_000
 
 
 def test_a_capacity_cap_does_not_relabel_a_method_as_a_foundation_model():
-    """FOUNDATION_METHODS infers from train_row_limit; capped-for-speed methods
-    must be excluded or they appear as foundation models in every figure."""
+    """A training limit does not determine the family used in reports."""
     from src.methods.method_config import _CAPACITY_ROW_CAPS, FOUNDATION_METHODS, METHOD_REGISTRY
 
     assert _CAPACITY_ROW_CAPS, "fixture is wrong -- no capacity caps declared"

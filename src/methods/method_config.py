@@ -1,30 +1,8 @@
-"""CreditRiskTFMBench method configuration -- thin layer over TALENT's registry.
+"""Benchmark policies and method sets built from TALENT's registry.
 
-A thin layer over TALENT's own `MethodSpec` registry and `build_args` API,
-holding only what is **wrapper-specific**:
-
-* :class:`PreprocessingConfig`: CreditRiskTFMBench policy defaults that differ from
-  TALENT's stock defaults (e.g. ``cat_policy='ohe'`` for methods that
-  forbid ``indices`` -- credit-risk categoricals are never ordinal).
-* :func:`derive_method_set`: build any subset (``DEEP_METHODS``,
-  ``GPU_METHODS``, ``FOUNDATION_METHODS``, ...) by filtering TALENT's
-  registry. No manual maintenance, no risk of desync.
-* A handful of named module-level constants that the rest of the codebase
-  imports today; they are *computed* from TALENT at import time so they
-  stay in sync automatically.
-
-Drop-in compatibility
----------------------
-The public names ``DEEP_METHODS``, ``CLASSICAL_METHODS``, ``GPU_METHODS``,
-``LOGIT_METHODS``, ``PROBABILITY_METHODS``, ``CLASS_LABEL_METHODS``,
-``NO_HPO_METHODS``, ``FOUNDATION_METHODS``, ``METHOD_ROW_LIMITS``,
-``METHOD_TEST_VAL_LIMITS``, ``REQUIRES_NO_NORMALIZATION``,
-``REQUIRES_STANDARD_NORMALIZATION``, ``REQUIRES_NO_NUM_ENCODING``,
-``REQUIRES_CAT_INDICES``, ``REQUIRES_CAT_OHE``, ``REQUIRES_CAT_TABR_OHE``,
-``FORBIDS_CAT_INDICES``, ``TABPFN_VARIANTS``, and
-:func:`apply_preprocessing_policies` / :func:`apply_method_row_limit`
-remain importable -- everywhere the wrapper used them, the call site is
-unchanged.
+The registry supplies hardware, preprocessing and tuning requirements.
+This module adds benchmark variants, training limits and fallback settings.
+The method families used for reporting come from :mod:`src.methods.method_names`.
 """
 
 from __future__ import annotations
@@ -95,8 +73,8 @@ def derive_method_set(**predicate: Any) -> MethodSet:
 
     Examples
     --------
-    >>> derive_method_set(architecture=Architecture.DEEP)
-    {'mlp', 'resnet', 'tabpfn_v3', ...}
+    >>> "mlp" in derive_method_set(architecture=Architecture.DEEP)
+    True
     """
     out: MethodSet = set()
     for spec in METHOD_REGISTRY.values():
@@ -116,47 +94,16 @@ def derive_method_set(**predicate: Any) -> MethodSet:
     return out
 
 
-# ----------------------------------------------------------------------------
-#  Registry correction: methods TALENT marks tunable but cannot be tuned
-# ----------------------------------------------------------------------------
-#
-# TALENT's registry sets supports_hpo=True for NCM and NaiveBayes, but their
-# implementation opens with ``assert(not args.tune)`` -- so every ``__HPO`` point
-# for them fails with a bare AssertionError. It is not a run that needs retrying:
-# the point can never succeed, and the planner would keep requesting it forever
-# ("missing" on every gap scan).
-#
-# Corrected here rather than in the fork so it deploys with a plain git pull, and
-# in the REGISTRY rather than only in the derived sets so every consumer agrees
-# (the resubmit planner, the SLURM generator and spec.validate_args all read it).
+# Older TALENT registries advertised tuning for these fixed methods. Keep
+# the planner and runner consistent when loading those environments.
 _HPO_UNSUPPORTED: MethodSet = {"NCM", "NaiveBayes"}
 for _name in sorted(_HPO_UNSUPPORTED):
     _spec = TALENT_METHOD_REGISTRY.get(_name)
     if _spec is not None and _spec.supports_hpo:
         TALENT_METHOD_REGISTRY[_name] = _dataclass_replace(_spec, supports_hpo=False)
 
-# ----------------------------------------------------------------------------
-#  Capacity row caps: methods too slow to train on the largest datasets
-# ----------------------------------------------------------------------------
-#
-# A TRAINING-side ceiling, applied through the same path as TALENT's own
-# ``train_row_limit`` (see method_runner: it is passed to fold construction, so
-# validation and TEST folds keep every row). Every method is therefore still
-# scored on identical observations -- the property METHOD_TEST_VAL_LIMITS exists
-# to protect -- while the fit stays affordable.
-#
-# ``tangos`` needs this. At 20 HPO trials it is 21 fits per fold; on Hackerearth
-# (340,753 training rows) one fold had not finished in 37 h, so a 5-fold tuned run
-# is ~150-200 h and no wall-time extension reaches it. It previously "worked" only
-# under a 100,000-row WHOLE-DATASET cap, which also shrank the test folds to
-# 20,000 against 106,486 for every other method -- exactly the comparability bug
-# this replaces. 50,000 training rows lands near 27 h; 100,000 would be ~54 h and
-# miss the wall again.
-#
-# A cap is a ceiling, so it needs no dataset threshold: it binds only where the
-# training split is already larger (above ~78k rows, since train = 64% of N). It
-# binds on 8 PD datasets and no LGD dataset, and must be disclosed in the paper
-# next to the in-context caps.
+# Limit the cost of tuning TANGOS on large training folds. Applying the
+# limit at fold construction preserves every held-out test observation.
 _CAPACITY_ROW_CAPS: dict = {"tangos": 50_000}
 for _name, _cap in sorted(_CAPACITY_ROW_CAPS.items()):
     _spec = TALENT_METHOD_REGISTRY.get(_name)
@@ -204,9 +151,7 @@ REQUIRES_CAT_TABR_OHE: MethodSet = {
     if spec.cat_policy is not None and tuple(spec.cat_policy) == ("tabr_ohe",)
 }
 
-# Fix the historical bug: FORBIDS_CAT_INDICES is *any* method whose
-# allowed `cat_policy` set excludes 'indices'. The old definition aliased
-# this to REQUIRES_CAT_OHE, silently omitting tabr_ohe methods.
+# Both one-hot policies can exclude categorical indices.
 FORBIDS_CAT_INDICES: MethodSet = {
     name for name, spec in METHOD_REGISTRY.items()
     if spec.cat_policy is not None and "indices" not in spec.cat_policy

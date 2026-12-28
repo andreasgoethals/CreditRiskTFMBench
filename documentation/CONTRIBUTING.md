@@ -31,7 +31,7 @@ For either route, explain the outcome. For PD, define default and the prediction
 
 ## What happens next
 
-Maintainers review the proposed use, data access, possible leakage and compatibility with the benchmark. We agree on any restrictions before evaluation. For an accepted method, we run it on every dataset for its task. For an accepted dataset, we run the task’s full method roster.
+Maintainers review the proposed use, data access, possible leakage and compatibility with the benchmark. We check permission to run the evaluation and to publish comparative scores, including any required notices or advance review. For an accepted method, we run it on every dataset for its task. For an accepted dataset, we run the task’s full method roster.
 
 We publish approved [fold summaries](CREDITARENA.md#use-the-fold-results) in a [new benchmark release](CREDITARENA.md#choose-a-release). Earlier releases remain available. Individual outcomes and predictions stay private.
 

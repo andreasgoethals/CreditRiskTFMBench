@@ -55,7 +55,7 @@ Computation time is the median of the dataset means. It covers tuning, fitting o
 
 The [v1 Dataset](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) contains 4,620 fold summaries across 924 method–dataset pairs. Each of the 21 Parquet files covers one dataset and all its methods. You can [reproduce the main scores](documentation/CREDITARENA.md#use-the-fold-results) and [rebuild the leaderboard locally](documentation/CREDITARENA.md#rebuild-the-space-from-a-public-release) without borrower data or a Hugging Face account.
 
-All 14 PD datasets come from public sources. The LGD panel comprises [Freddie Mac](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset), [LendingClub](https://www.kaggle.com/datasets/wordsforthewise/lending-club) and five proprietary portfolios. Access terms vary by source. The repository excludes borrower records, individual predictions, private dataset mappings and source-specific cleaning routines. The full analysis requires the prepared datasets, private results and sampling plans. Some models also require separately licensed checkpoints or GPU access.
+The 14 PD datasets range from 1,000 to 532,428 observations. The LGD panel comprises [Freddie Mac](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset), [LendingClub](https://www.kaggle.com/datasets/wordsforthewise/lending-club) and five proprietary portfolios. Access terms vary by source. The repository excludes borrower records, individual predictions, private dataset mappings and source-specific cleaning routines. The full analysis requires the prepared datasets, private results and sampling plans. Some models also require separately licensed checkpoints or GPU access.
 
 ### Try the code
 
@@ -102,4 +102,6 @@ Please cite the paper and report the CreditArena release and code commit used. [
 
 To suggest a public [method](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=method.yml) or [dataset](https://github.com/andreasgoethals/CreditRiskTFMBench/issues/new?template=dataset.yml), send a link and a short description. We handle integration and evaluation. For a private resource, follow the [confidential enquiry instructions](documentation/CONTRIBUTING.md#confidential-enquiries).
 
-The code is available under the [MIT license](LICENSE.txt). Third-party software, data and model weights retain their own licenses. The benchmark draws on [TabArena](https://github.com/autogluon/tabarena) for normalized scores and efficiency plots. We thank the Flemish Supercomputer Center for providing computing resources.
+The code is available under the [MIT license](LICENSE.txt). Third-party software, data and model weights retain their own licenses.
+
+The benchmark draws on [TabArena](https://github.com/autogluon/tabarena) for normalized scores and efficiency plots. The Flemish Supercomputer Center (VSC), funded by the Research Foundation – Flanders (FWO) and the Flemish Government, provided computing resources and services.
