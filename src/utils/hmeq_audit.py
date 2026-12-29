@@ -167,8 +167,16 @@ def portfolio_sensitivity(per_fold):
     ).sort_values("all_portfolios")
 
 
-def run_tabpfn_ablation(output, checkpoint=None, device="cuda"):
-    """Refit on the original five folds with or without debt-to-income."""
+def ablation_labels(labels, fold, *, shuffle):
+    """Permute labels within development splits only. Keep the held-out outcome fixed."""
+    if not shuffle:
+        return labels
+    rng = np.random.default_rng(42 + fold)
+    return {**labels, "train": rng.permutation(labels["train"]), "val": rng.permutation(labels["val"])}
+
+
+def run_tabpfn_ablation(output, checkpoint=None, device="cuda", *, include_shuffle=False):
+    """Refit on the original folds and optionally test reliance on development labels."""
     import os
     from importlib.metadata import version
     from tempfile import TemporaryDirectory
@@ -201,25 +209,48 @@ def run_tabpfn_ablation(output, checkpoint=None, device="cuda"):
         "split_seed": 42,
         "inputs": {k: digest(data / k) for k in ("N.npy", "C.npy", "y.npy", "info.json")},
     }
+    variants = ["all", "without_debtinc"]
+    if include_shuffle:
+        variants.append("shuffled")
+        protocol["shuffle"] = {"partitions": ["train", "val"], "seed": "42 + fold"}
     manifest = output / "protocol.json"
     encoded = json.dumps(protocol, indent=2)
-    if manifest.is_file() and manifest.read_text() != encoded:
-        raise ValueError("Choose a new output directory for this HMEQ ablation.")
-    manifest.write_text(encoded)
+    if manifest.is_file():
+        if manifest.read_text() != encoded:
+            raise ValueError("Choose a new output directory for this HMEQ ablation.")
+    elif any(output.glob("*.npz")):
+        raise ValueError("Cannot resume HMEQ predictions without the original protocol")
+    else:
+        manifest.write_text(encoded)
     feeder = DataFeeder("pd", DATASET, 0.2, 0.2, 5, 42)
+    y = np.load(data / "y.npy", allow_pickle=False).ravel()
+    held_out = [test for _, _, test in feeder._iter_fold_indices(y)]
     for fold, ((numeric, categories, labels), info) in feeder.prepare().items():
+        test_rows = held_out[fold - 1]
+        if not np.array_equal(labels["test"].ravel(), y[test_rows]):
+            raise ValueError(f"HMEQ test labels differ from the original split in fold {fold}")
         if numeric["train"].shape[1] != len(names):
             raise ValueError("The HMEQ transformation changed the feature map")
-        for variant in ("all", "without_debtinc"):
+        for variant in variants:
             receipt = output / f"{fold}-{variant}.npz"
             if receipt.exists():
+                with np.load(receipt, allow_pickle=False) as saved:
+                    if (
+                        saved["fold"] != fold
+                        or saved["variant"] != variant
+                        or not np.array_equal(saved["test"], test_rows)
+                        or not np.array_equal(saved["y"], labels["test"])
+                        or not np.all((saved["prob"] >= 0) & (saved["prob"] <= 1))
+                        or not np.isclose(
+                            roc_auc_score(saved["y"], saved["prob"]), saved["auc"], rtol=0, atol=1e-10
+                        )
+                    ):
+                        raise ValueError(f"Incompatible HMEQ predictions at {receipt}")
                 continue
-            cols = (
-                numeric
-                if variant == "all"
-                else {k: np.delete(v, names.index("DEBTINC"), axis=1) for k, v in numeric.items()}
-            )
-            parts = (cols, categories, labels)
+            cols = numeric
+            if variant == "without_debtinc":
+                cols = {k: np.delete(v, names.index("DEBTINC"), axis=1) for k, v in numeric.items()}
+            parts = (cols, categories, ablation_labels(labels, fold, shuffle=variant == "shuffled"))
             train = tuple({k: v[k] for k in ("train", "val")} for v in parts)
             test = tuple({"test": v["test"]} for v in parts)
             with TemporaryDirectory() as path:
@@ -239,11 +270,14 @@ def run_tabpfn_ablation(output, checkpoint=None, device="cuda"):
                     measure=True,
                 )
             p = np.asarray(r.predict_proba)[:, 1]
+            if len(p) != len(labels["test"]) or not np.all((p >= 0) & (p <= 1)):
+                raise ValueError("Invalid held-out HMEQ probabilities")
             tmp = receipt.with_suffix(".tmp.npz")
             np.savez_compressed(
                 tmp,
                 fold=fold,
                 variant=variant,
+                test=test_rows,
                 prob=p,
                 y=labels["test"],
                 auc=roc_auc_score(labels["test"], p),
@@ -265,7 +299,10 @@ if __name__ == "__main__":
     )
     parser.add_argument("--checkpoint", type=Path, help="Original TabPFN v3 checkpoint for a historical refit.")
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    parser.add_argument(
+        "--include-shuffle", action="store_true", help="Add a shuffled-label fit in each fold."
+    )
     args = parser.parse_args()
     method = "tabpfn_v3" if args.checkpoint else "tabpfn_v3_5"
     output = args.output or PROJECT_ROOT / "output/experiment1/diagnostics/hmeq" / method
-    run_tabpfn_ablation(output, args.checkpoint, args.device)
+    run_tabpfn_ablation(output, args.checkpoint, args.device, include_shuffle=args.include_shuffle)

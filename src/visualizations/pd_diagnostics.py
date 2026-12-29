@@ -6,6 +6,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from sklearn.metrics import roc_auc_score
 
 from src.utils.vehicle_context import HEAD_START, OUTPUT, SIZES
 from src.visualizations.experiment_plots import _save
@@ -44,14 +45,13 @@ def vehicle_results(folder=OUTPUT):
 
 
 def plot_vehicle(frame, out_dir):
-    """Does Real-TabPFN's pretraining exposure to Vehicle Loan act like a head start?
+    """Compare continued pretraining with extra labels on Vehicle Loan.
 
     Left: mean held-out AUC against the number of labelled loans for TabPFN v2,
     the same model given 96 extra labelled loans (a known head start), and
     Real-TabPFN, whose pretraining included Vehicle Loan. Right: the paired
-    gain of each over TabPFN v2 at the same labelled loans, fold by fold. A
-    real exposure effect would look like the head-start curve: large when few
-    labels are available and shrinking as labels accumulate.
+    gain over TabPFNv2 on the same loans, fold by fold. Continued pretraining
+    involved many tables, so the gap cannot be attributed to Vehicle Loan alone.
     """
     from matplotlib.lines import Line2D
     from matplotlib.ticker import FixedLocator, NullLocator
@@ -62,11 +62,11 @@ def plot_vehicle(frame, out_dir):
     mean_gains = gains.groupby("context").mean()
     sizes = means.index.to_numpy()
     styles = {
-        "TabPFNv2": dict(color="#4D4D4D", marker="o", ls="-", label="TabPFNv2 (synthetic pretraining only)"),
+        "TabPFNv2": dict(color="#4D4D4D", marker="o", ls="-", label="TabPFNv2 on the base sample"),
         "TabPFNv2 + extra labels": dict(color="#2e9e44", marker="s", ls="--",
-                                        label=f"Known head start (TabPFNv2 with {HEAD_START} extra Vehicle Loan rows)"),
+                                        label=f"TabPFNv2 with {HEAD_START} additional labeled loans"),
         "Real-TabPFN": dict(color="#0072B2", marker="D", ls="-",
-                            label="Real-TabPFN (TabPFNv2 fine-tuned on real tables incl. Vehicle Loan)"),
+                            label="Real-TabPFN on the base sample after continued pretraining on real tables"),
     }
     fig, (left, right) = plt.subplots(1, 2, figsize=(7.8, 3.85))
     for model, style in styles.items():
@@ -82,31 +82,29 @@ def plot_vehicle(frame, out_dir):
         right.plot(sizes * jitter, mean_gains[model], lw=1.7, ms=5, color=style["color"],
                    marker=style["marker"], ls=style["ls"], zorder=3)
         gain = f"{mean_gains.loc[sizes[0], model]:+.3f}".replace("-", "−")
-        if model != "Real-TabPFN":
-            anchor_x = sizes[1] * jitter if len(sizes) > 1 else sizes[0] * jitter
-            anchor_y = float(mean_gains.loc[sizes[1], model]) if len(sizes) > 1 else float(mean_gains.loc[sizes[0], model])
-            right.annotate(f"Known head start: {gain} at {sizes[0]} rows",
-                           (anchor_x, anchor_y), xytext=(6, 12),
-                           textcoords="offset points", ha="left", va="bottom", fontsize=8.0,
-                           color=style["color"], fontweight="bold",
-                           bbox=dict(facecolor="white", edgecolor="none", alpha=0.82, pad=1.0))
-        else:
-            anchor_x = sizes[1] * jitter if len(sizes) > 1 else sizes[0] * jitter
-            anchor_y = float(mean_gains.loc[sizes[1], model]) if len(sizes) > 1 else float(mean_gains.loc[sizes[0], model])
-            right.annotate(f"Real-TabPFN: {gain} at {sizes[0]} rows",
-                           (anchor_x, anchor_y), xytext=(4, -14),
-                           textcoords="offset points", ha="left", va="top", fontsize=8.0,
-                           color=style["color"], fontweight="bold",
-                           bbox=dict(facecolor="white", edgecolor="none", alpha=0.82, pad=1.0))
+        extra = model != "Real-TabPFN"
+        caption = f"+{HEAD_START} labels" if extra else "Real-TabPFN"
+        right.annotate(
+            f"{caption} at {sizes[0]}: {gain}",
+            (sizes[0] * jitter, mean_gains.loc[sizes[0], model]),
+            xytext=(21, 14 if extra else -10),
+            textcoords="offset points",
+            ha="left",
+            va="bottom" if extra else "top",
+            fontsize=8,
+            color=style["color"],
+            fontweight="bold",
+            arrowprops=dict(arrowstyle="-", color=style["color"], lw=0.85, shrinkB=4),
+        )
     right.axhline(0, color="#5a5a5a", lw=1.0, ls=":", zorder=1)
-    right.margins(y=0.16)
+    right.margins(y=0.20)
     for ax in (left, right):
         ax.set_xscale("log", base=2)
         ax.xaxis.set_major_locator(FixedLocator(sizes))
         ax.xaxis.set_minor_locator(NullLocator())
         ax.set_xticklabels([f"{n:,}" for n in sizes])
         ax.set_xlim(sizes[0] / 1.6, sizes[-1] * 1.45)
-        ax.set_xlabel("Labeled training rows (log scale)", fontsize=9.2)
+        ax.set_xlabel("Base training labels (log scale)", fontsize=9.2)
         ax.tick_params(labelsize=8.8)
         ax.grid(True, color="#e6e6e6", lw=.6)
         ax.grid(False, which="minor")
@@ -117,7 +115,7 @@ def plot_vehicle(frame, out_dir):
     right.set_title("B · Paired differences (dots show folds)", fontsize=10.2, fontweight="bold", loc="left")
     handles = [Line2D([], [], lw=1.7, ms=5, color=s["color"], marker=s["marker"], ls=s["ls"],
                       label=s["label"]) for s in styles.values()]
-    fig.suptitle("Vehicle Loan · Does prior exposure confer a head start?",
+    fig.suptitle("Vehicle Loan · Continued pretraining versus additional labels",
                  fontsize=11.5, fontweight="bold", y=0.98)
     fig.tight_layout(rect=(0, .15, 1, .94), w_pad=2.0)
     fig.legend(handles=handles, loc="lower center", ncol=1, frameon=False, fontsize=8.4,
@@ -126,28 +124,41 @@ def plot_vehicle(frame, out_dir):
     return means.join(mean_gains.add_prefix("Difference: "))
 
 
+_HMEQ_MODELS = {"tabpfn_v3": "TabPFN-3", "tabpfn_v3_5": "TabPFN-3.5"}
+
+
 def add_hmeq_ablation(frame, folder):
+    """Include complete refits with their recorded checkpoint and matched test panels."""
     protocol = folder / "protocol.json"
     if not protocol.is_file():
         return frame
-    if json.loads(protocol.read_bytes()).get("method") != "tabpfn_v3_5":
-        raise ValueError("The HMEQ refits must use TabPFN-3.5.")
+    manifest = json.loads(protocol.read_bytes())
+    model = _HMEQ_MODELS.get(manifest.get("method"))
+    if model is None:
+        raise ValueError("Unknown TabPFN version in the HMEQ refits")
+    variants = {"all": "all features", "without_debtinc": "without DEBTINC"}
+    if "shuffle" in manifest:
+        variants["shuffled"] = "shuffled labels"
     rows = []
     for fold in range(1, 6):
-        target = None
-        for variant, name in (
-            ("all", "TabPFN-3.5 refit: all features"),
-            ("without_debtinc", "TabPFN-3.5 refit: without DEBTINC"),
-        ):
+        for variant, name in variants.items():
             path = folder / f"{fold}-{variant}.npz"
             if not path.is_file():
                 return frame
-            with np.load(path) as rec:
-                if target is None:
-                    target = rec["y"]
-                elif not np.array_equal(target, rec["y"]):
+            with np.load(path, allow_pickle=False) as rec:
+                if rec["fold"] != fold or rec["variant"] != variant:
+                    raise ValueError("HMEQ refit identity mismatch")
+                if variant == "all":
+                    target, test = rec["y"], rec.get("test")
+                elif not (np.array_equal(target, rec["y"]) and np.array_equal(test, rec.get("test"))):
                     raise ValueError("HMEQ ablation test panels differ")
-                rows.append({"fold": fold, "model": name, "auc": float(rec["auc"])})
+                prob = rec["prob"].ravel()
+                if prob.size != target.size or not np.all((prob >= 0) & (prob <= 1)):
+                    raise ValueError("Invalid HMEQ probabilities")
+                score = roc_auc_score(target.ravel(), prob)
+                if not np.isclose(score, rec["auc"], rtol=0, atol=1e-10):
+                    raise ValueError("HMEQ refit AUC differs from held-out predictions")
+                rows.append({"fold": fold, "model": f"{model} refit: {name}", "auc": score})
     return pd.concat([frame, pd.DataFrame(rows)], ignore_index=True)
 
 
@@ -161,7 +172,7 @@ def plot_hmeq(scores, out_dir):
     benchmark models on the same test folds. (B) Do near-duplicate rows or the
     debt-to-income field drive it? The same TabPFN-3.5 predictions scored on
     restricted test rows. (C) Where is the signal? A boosting model refitted
-    with information removed or labels shuffled. (D) Paired TabPFN-3.5 refits,
+    with information removed or labels shuffled. (D) Paired TabPFN refits,
     when available. Dots are folds; the diamond and printed value are the mean.
     """
     from matplotlib.lines import Line2D
@@ -181,11 +192,15 @@ def plot_hmeq(scores, out_dir):
             ("Boosting: Missingness only", "Missingness flags only", _BOOSTING_ORANGE),
             ("DEBTINC missing indicator", "Debt-to-income missing flag alone", _BASELINE_GREY),
             ("Boosting: Shuffled training labels", "Shuffled training labels", _BOOSTING_ORANGE)]),
-        ("D · TabPFN-3.5 refitted", [
-            ("TabPFN-3.5 refit: all features", "All features", _FOUNDATION_BLUE),
-            ("TabPFN-3.5 refit: without DEBTINC", "Without debt-to-income", _FOUNDATION_BLUE)]),
     ]
     present = set(scores.model)
+    for model in _HMEQ_MODELS.values():
+        if f"{model} refit: all features" in present:
+            groups.append((f"{chr(65 + len(groups))} · {model} refitted", [
+                (f"{model} refit: all features", "All features", _FOUNDATION_BLUE),
+                (f"{model} refit: without DEBTINC", "Without debt-to-income", _FOUNDATION_BLUE),
+                (f"{model} refit: shuffled labels", "Shuffled training labels", _FOUNDATION_BLUE),
+            ]))
     entries = [(heading, [item for item in items if item[0] in present]) for heading, items in groups]
     entries = [(heading, items) for heading, items in entries if items]
     if not entries:
@@ -203,7 +218,7 @@ def plot_hmeq(scores, out_dir):
                        edgecolor=colour, lw=.9, zorder=3)
             ax.scatter(vals.mean(), y, s=38, marker="D", color=colour, edgecolor="black",
                        lw=.5, zorder=4)
-            ax.text(1.012, y, f"{vals.mean():.3f}", va="center", fontsize=8.8,
+            ax.text(1.012, y, f"{vals.mean():.4f}", va="center", fontsize=8.8,
                     transform=ax.get_yaxis_transform())
         ax.set_yticks(range(len(items)), [label for _, label, _ in items])
         ax.set_ylim(len(items) - .45, -.55)
@@ -218,7 +233,8 @@ def plot_hmeq(scores, out_dir):
         ax.spines[["top", "right"]].set_visible(False)
     axes[0].text(1.012, -.95, "Mean", transform=axes[0].get_yaxis_transform(), fontsize=8.8,
                  fontweight="bold", va="center")
-    axes[-1].set_xlim(.4, 1.02)
+    left = min(.4, np.floor((scores.auc.min() - .02) * 10) / 10)
+    axes[-1].set_xlim(left, 1.02)
     axes[-1].set_xlabel("Held-out AUC", fontsize=10)
     fig.suptitle("HMEQ · Robustness of the observed AUC", fontsize=12.5, fontweight="bold")
     handles = [Line2D([], [], ls="", marker="o", mec="#4d4d4d", mfc="white", ms=5, label="One fold"),

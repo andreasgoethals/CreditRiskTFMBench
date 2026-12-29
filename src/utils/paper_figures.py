@@ -310,7 +310,80 @@ FIGURES = (
         ("PD: mean AUC across 14 datasets", "LGD: mean $R^2$ across seven datasets"),
     ),
 )
-BY_PANEL = {name: figure for figure in FIGURES for name in figure.panels}
+
+# Separate diagnostics accompany the benchmark and are excluded from the manuscript index.
+DIAGNOSTICS = (
+    PaperFigure(
+        "R1", ("default_counts",),
+        "Number of defaults in the first test fold of Taiwan Credit Card. The first bar shows the "
+        "original count. The other bars show three of the 296 target rates, with the implied counts "
+        "rounded to the nearest loan. The same 4,672 non-defaulting loans remain at every rate.",
+    ),
+    PaperFigure(
+        "R2", ("mitra_versions",),
+        "Improvement from Mitra to Mitra-v2 on the same portfolios. Each dot shows the five-fold mean "
+        "score of Mitra-v2 minus that of Mitra on one dataset. The panels use different scales for AUC "
+        "and $R^2$.",
+    ),
+    PaperFigure(
+        "R3", ("timing",),
+        "Predictive performance and computation time for selected PD and LGD methods. Total time "
+        "includes tuning where applicable, fitting or context setup, and prediction. We scale batch "
+        "prediction time to 1,000 observations. After averaging the five folds per dataset, we report "
+        "mean scores and median times across datasets. Both time axes are logarithmic. TFMs ran on an "
+        "NVIDIA H100 GPU and conventional methods on Intel Xeon Sapphire Rapids CPUs.",
+    ),
+    PaperFigure(
+        "R4", ("portfolio_bias",),
+        "Portfolio bias in percentage points. We subtract the predicted mean from the observed mean and "
+        "average the five folds within each portfolio. Blue indicates overprediction and orange "
+        "underprediction. Lines span the smallest and largest portfolio biases. The columns give the "
+        "mean signed and mean absolute biases across portfolios.",
+    ),
+    PaperFigure(
+        "R5", ("vehicle_benchmark",),
+        "Sensitivity to documented overlap. Panel A excludes GMSC, Taiwan Credit Card and Vehicle Loan "
+        "in the second row. Panel B shows the difference in five-fold mean AUC between checkpoints on "
+        "each PD dataset. The diamond marks Vehicle Loan, the only dataset listed for Real-TabPFN. The "
+        "dashed line marks the mean for the other 13.",
+    ),
+    PaperFigure(
+        "R6", ("vehicle_context",),
+        "Does continued pretraining give the same head start as 96 extra labels? On the left we use "
+        "observed defaults on Vehicle Loan and on the right simulated outcomes on private predictors. "
+        "The top row shows mean test AUC across five folds. The bottom row shows the gain over TabPFNv2 "
+        "on the base sample, computed within each fold and then averaged. Symbols overlap where the "
+        "means are close. Both tasks use the same CPU runtime.",
+    ),
+    PaperFigure(
+        "R7", ("negative_r2",),
+        "Why $R^2$ can be negative for a held-out portfolio. Each dot shows AutoInt's sum of squared "
+        "errors on one test fold of PropLGD4 as a percentage of the sum obtained by predicting the "
+        "test-fold mean. At 100\\% the two sums are equal and $R^2$ equals zero. Points to the right "
+        "give negative $R^2$.",
+    ),
+    PaperFigure(
+        "R8", ("hmeq_checks",),
+        "HMEQ test AUC on the same five folds. Panel A uses a narrow scale. We rescore fixed TabPFN-3.5 "
+        "predictions on subsets of loans and refit TabPFN-3 with and without debt-to-income. Panel B "
+        "shows the controls on a wider scale. Dots mark means. On the two shuffled rows, capped lines "
+        "span the five fold scores. The vertical line at 0.5 marks chance.",
+    ),
+    PaperFigure(
+        "R9", ("paired_gains",),
+        "Improvements over tuned CatBoost for the model highlighted in the original submission "
+        "(TabPFN-3) and the leader in the revision (Causilo~1.5). Each symbol shows a difference in "
+        "five-fold mean scores on one dataset. Positive values favor the TFM. We order datasets by the "
+        "gain of Causilo~1.5 within each task. The scales differ for AUC and $R^2$.",
+    ),
+    PaperFigure(
+        "R10", ("label_counts",),
+        "Labeled training rows and held-out test rows per fold in the revised small-sample experiment. "
+        "Each tick on the logarithmic scale marks a training size. Test rows stay fixed within each "
+        "fold. The lower panel reports the number of training samples drawn per fold at each size.",
+    ),
+)
+BY_PANEL = {name: figure for figure in (*FIGURES, *DIAGNOSTICS) for name in figure.panels}
 
 
 def panel_caption(stem: str) -> str:

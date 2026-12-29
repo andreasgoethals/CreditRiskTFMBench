@@ -559,14 +559,16 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
 
     # ---- foundation-vs-baseline head-to-head ----
     R.append((r"^pd_vehicle_context_checks$", lambda g: ((S_HEAD, 8, 0),
-        "Vehicle Loan predictions on the same 1,024 held-out loans per fold. Real-TabPFN had prior "
-        "exposure to this dataset. As a positive control, TabPFNv2 receives 96 extra labeled loans. "
-        "The left panel shows five-fold means and the right shows paired gains over ordinary TabPFNv2. "
-        "Labels give the mean gains at 32 training loans.")))
+        "Vehicle Loan learning curves. Each fold uses the same 1,024 held-out loans at all four "
+        "base training sizes. We compare TabPFNv2 with Real-TabPFN on the same labeled loans and "
+        "with TabPFNv2 given 96 additional labels. Panel A shows five-fold mean AUC. Panel B shows "
+        "paired gains over TabPFNv2, with dots for folds and lines for means. Labels mark the mean "
+        "gains at 32 base loans.")))
     R.append((r"^pd_hmeq_audit$", lambda g: ((S_HEAD, 8, 1),
-        "HMEQ discrimination across five folds. Panel A compares benchmark models. Panel B reuses "
-        "TabPFN-3.5 predictions on restricted test samples. Panel C refits a boosting model with altered "
-        "predictors or shuffled training labels. Circles show folds and diamonds show their mean.")))
+        "HMEQ test AUC across five folds. Panel A compares benchmark methods. Panel B scores the same "
+        "TabPFN-3.5 predictions on subsets of test loans. Panel C checks how boosting depends on recorded "
+        "values, missingness and training labels. Panel D shows the paired TabPFN refits when available. "
+        "Circles show folds and diamonds show their mean.")))
     R.append((
         r"^(pd|lgd)_paired_foundation_gains_(auc|r2)$",
         lambda g: (
@@ -960,12 +962,13 @@ def _paper_caption_block(figure) -> str:
 
 def _paper_section(directory: Path, stems: list[str], dry_run: bool) -> list[str]:
     """One block per numbered figure, even if it is composed of multiple panels."""
-    from src.utils.paper_figures import FIGURES
+    from src.utils.paper_figures import DIAGNOSTICS, FIGURES
 
+    figures = DIAGNOSTICS if directory.name == "Benchmark_diagnostics" else FIGURES
     available = set(stems)
     out = [f"### Paper · {directory.name}\n"]
     entries = []
-    for figure in FIGURES:
+    for figure in figures:
         if not available.issuperset(figure.panels):
             continue
         available.difference_update(figure.panels)
@@ -1040,8 +1043,12 @@ def generate_captions(
             sections = []
             for nb_dir in sorted(p for p in group_dir.rglob("*") if p.is_dir() and any(p.glob("*.pdf"))):
                 rel = nb_dir.relative_to(grouped_root)
-                # The preflight produces no figures. Diagnostics have their own captions.
-                if rel.parts[:2] in {("general", "Experiment0"), ("paper", "Benchmark_diagnostics")}:
+                if rel.parts[:2] == ("general", "Experiment0"):
+                    continue
+                if rel.parts[:2] == ("paper", "Benchmark_diagnostics"):
+                    # Keep the local caption manifest current, outside the manuscript index.
+                    if not dry_run:
+                        _paper_section(nb_dir, _ordered_stems(nb_dir), dry_run=False)
                     continue
                 sections += _grouped_section(rel.as_posix(), nb_dir)
             if any(group_dir.glob("*.pdf")):

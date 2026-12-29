@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from src.utils.generate_captions import generate_captions, latex_caption_block
-from src.utils.paper_figures import BY_PANEL, FIGURES, panel_caption
+from src.utils.paper_figures import BY_PANEL, DIAGNOSTICS, FIGURES, panel_caption
 from src.visualizations.revision_curves import _axis
 
 
@@ -38,6 +38,30 @@ def test_paper_index_groups_panels_in_reading_order(tmp_path):
         inline = "\n".join(panel_caption(name) for name in figure.panels)
         assert inline.count(f"**Figure {figure.number}.**") == 1
         assert r"\n" not in inline
+
+
+def test_diagnostic_captions_follow_the_notebook_and_stay_out_of_the_paper_index(tmp_path):
+    root = tmp_path / "output"
+    directory = root / "figures" / "paper" / "Benchmark_diagnostics"
+    directory.mkdir(parents=True)
+    assert [fig.number for fig in DIAGNOSTICS] == [f"R{i}" for i in range(1, 11)]
+    for figure in reversed(DIAGNOSTICS):
+        (stem,) = figure.panels
+        (directory / f"{stem}.pdf").touch()
+
+    generate_captions(root, dry_run=True)
+    assert not (directory / "_figures.json").exists()
+    assert generate_captions(root) == []
+    entries = json.loads((directory / "_figures.json").read_text("utf-8"))
+    for entry, figure in zip(entries, DIAGNOSTICS, strict=True):
+        (stem,) = figure.panels
+        assert entry["file"] == f"{stem}.pdf"
+        assert entry["figure"] == figure.number
+        assert entry["caption"] == latex_caption_block(stem, f"paper/{directory.name}/{stem}")
+        assert entry["caption"].startswith(r"\caption{" + figure.caption + "}")
+        inline = panel_caption(stem)
+        assert inline.startswith(f"**Figure {figure.number}.**")
+        assert "$" not in inline and "\\" not in inline
 
 
 def test_partial_paper_run_does_not_claim_missing_panels(tmp_path):

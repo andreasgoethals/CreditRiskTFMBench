@@ -77,13 +77,22 @@ Experiments 2 and 3 use separate row plans and [curve databases](../src/utils/cu
 
 Use `--list` to preview a selection. The default run adds two notebooks that can train models. Experiment 0 runs a small preflight and the [general PD analysis](../notebooks/general/Experiment1.1-PD.ipynb) fits HMEQ controls when the inputs are available.
 
-To run **all 19**, including the [XGBoost example](../notebooks/general/Individual_Method_Runner.ipynb), [paired diagnostics](../notebooks/paper/Benchmark_diagnostics.ipynb) and [CreditArena capture](#reproduce-the-creditarena-figure), use the command below. The paired diagnostics also fit HMEQ controls and require the private inputs listed in the notebook. The capture needs a browser and internet access on the first run.
+To run **all 19**, including the [XGBoost example](../notebooks/general/Individual_Method_Runner.ipynb), [paired diagnostics](../notebooks/paper/Benchmark_diagnostics.ipynb) and [CreditArena capture](#reproduce-the-creditarena-figure), prepare the [diagnostic inputs](#reproduce-the-paired-diagnostics) and use the command below. The capture needs a browser and internet access on the first run.
 
 ```bash
 python -B -m src.utils.dev run --extra dev -- python -m src.utils.run_notebooks --all
 ```
 
 In Python, call `run_all_notebooks()` from `src.utils.run_notebooks` in the project environment. Both entry points choose the number of kernels from available memory and CPUs. They build shared tables once, start the longest notebooks first and assemble reports in notebook order. Set `--jobs 1` or `jobs=1` for sequential execution. Use `--list --all` to inspect the selection. The diagnostic options `--clear-only` and `--allow-errors` use separate copies unless you pass `--update-notebooks`. Before committing, review the embedded outputs for errors, local paths and confidential information.
+
+## Reproduce the paired diagnostics
+
+The [diagnostics notebook](../notebooks/paper/Benchmark_diagnostics.ipynb) contains the executed figures and the commands for the additional fits. These checks are independent of the frozen v1 scores and do not enter CreditArena.
+
+- **Vehicle Loan.** Compare two checkpoints on identical samples and measure the gain from 96 additional labels. Repeat with newly simulated outcomes on private predictors. Both tasks use the same checkpoint versions and runtime.
+- **HMEQ.** Verify the ordering of held-out pairs, check repeated predictors and compare refits with and without debt-to-income and with shuffled labels.
+
+Rerunning these checks requires private inputs. The paired runs are stored separately under `output/experiment1/diagnostics/paired/`. The general PD notebook reads the paired Vehicle Loan run when available and can also read the earlier standalone run. Keep predictions and split indices private.
 
 ## Reproduce the CreditArena figure
 

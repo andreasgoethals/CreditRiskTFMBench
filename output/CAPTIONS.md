@@ -160,13 +160,13 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`pd_vehicle_context_checks.pdf`**
 ```latex
-\caption{Vehicle Loan predictions on the same 1,024 held-out loans per fold. Real-TabPFN had prior exposure to this dataset. As a positive control, TabPFNv2 receives 96 extra labeled loans. The left panel shows five-fold means and the right shows paired gains over ordinary TabPFNv2. Labels give the mean gains at 32 training loans.}
+\caption{Vehicle Loan learning curves. Each fold uses the same 1,024 held-out loans at all four base training sizes. We compare TabPFNv2 with Real-TabPFN on the same labeled loans and with TabPFNv2 given 96 additional labels. Panel A shows five-fold mean AUC. Panel B shows paired gains over TabPFNv2, with dots for folds and lines for means. Labels mark the mean gains at 32 base loans.}
 \label{fig:general-experiment1-1-pd-pd-vehicle-context-checks}
 ```
 
 **`pd_hmeq_audit.pdf`**
 ```latex
-\caption{HMEQ discrimination across five folds. Panel A compares benchmark models. Panel B reuses TabPFN-3.5 predictions on restricted test samples. Panel C refits a boosting model with altered predictors or shuffled training labels. Circles show folds and diamonds show their mean.}
+\caption{HMEQ test AUC across five folds. Panel A compares benchmark methods. Panel B scores the same TabPFN-3.5 predictions on subsets of test loans. Panel C checks how boosting depends on recorded values, missingness and training labels. Panel D shows the paired TabPFN refits when available. Circles show folds and diamonds show their mean.}
 \label{fig:general-experiment1-1-pd-pd-hmeq-audit}
 ```
 
