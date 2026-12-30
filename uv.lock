@@ -834,7 +834,7 @@ requires-dist = [
     { name = "tabfm", extras = ["pytorch"], marker = "python_full_version >= '3.11' and extra == 'tabfm'", specifier = ">=1.0.0,<2" },
     { name = "tabicl", specifier = ">=2.1.1" },
     { name = "tabpfn", specifier = ">=8.0.5" },
-    { name = "talent", git = "https://github.com/andreasgoethals/TALENT?rev=df026a2157f0ff71a6e0ee815453e828edcd3286" },
+    { name = "talent", git = "https://github.com/andreasgoethals/TALENT?rev=c5222d2581be123b3254e0afb05d520fff31ad4f" },
     { name = "threadpoolctl", specifier = ">=3.1,<4" },
     { name = "torch", marker = "extra == 'hpc'", specifier = ">=2.8.0" },
     { name = "torch", marker = "extra == 'local'", specifier = ">=2.8.0" },
@@ -4138,7 +4138,7 @@ wheels = [
 [[package]]
 name = "talent"
 version = "0.1.0"
-source = { git = "https://github.com/andreasgoethals/TALENT?rev=df026a2157f0ff71a6e0ee815453e828edcd3286#df026a2157f0ff71a6e0ee815453e828edcd3286" }
+source = { git = "https://github.com/andreasgoethals/TALENT?rev=c5222d2581be123b3254e0afb05d520fff31ad4f#c5222d2581be123b3254e0afb05d520fff31ad4f" }
 dependencies = [
     { name = "category-encoders" },
     { name = "delu" },
