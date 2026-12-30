@@ -1,37 +1,11 @@
 #!/usr/bin/env python
-# ============================================================================
-# fetch_weights.py -- download ALL foundation-model weights into ./checkpoints
-# ============================================================================
-# Run this ONCE on a machine WITH internet (typically your local workstation).
-# It downloads every tabular-foundation-model checkpoint the benchmark needs
-# into a single, self-contained ``checkpoints/`` folder. You then upload that
-# folder to the VSC (``$VSC_DATA/CreditRiskTFMBench/checkpoints/``) where the compute
-# nodes -- which have NO outbound internet -- read it OFFLINE.
-#
-#   python -m src.utils.fetch_weights            # download everything
-#   python -m src.utils.fetch_weights --only tabpfn_v3 tabicl_v2   # a subset
-#   python -m src.utils.fetch_weights --list     # show what would be fetched
-#
-# Why a dedicated script (instead of letting the models self-download on the
-# cluster)?  wICE compute nodes have no internet, and the login node's network
-# was flaky for large HF downloads. Fetching locally is reliable, resumable,
-# and keeps the (multi-GB) weights out of the cluster's download path.
-#
-# Layout produced (mirrors exactly what the SLURM jobs expect via the env vars
-# exported in src/utils/slurm_generator.py):
-#
-#   checkpoints/
-#     huggingface/             # HF_HOME            -> TabICL, TabDPT (hub cache)
-#       hub/...                # HUGGINGFACE_HUB_CACHE
-#     tabpfn/                  # TABPFN_MODEL_CACHE_DIR -> TabPFN v2/v2.5/v3 .ckpt
-#     torch/  xdg/             # TORCH_HOME / XDG_CACHE_HOME (parity; usually empty)
-#     talent_assets/           # models that load from a PACKAGE-INTERNAL path,
-#       models_mitra/cls/      #   NOT a cache -- setup_vsc_checkpoints.sh copies
-#       models_mitra/reg/      #   these into the installed TALENT package / repo
-#       hyperfast/             #   on the VSC after upload.
-#
-# After it finishes, follow the printed "NEXT STEPS".
-# ============================================================================
+"""Stage supported weights for offline use. Run with --list to check coverage.
+
+Use --checkpoints-dir for a dedicated staging directory. Keep it separate
+from the user's Hugging Face home, where the Hub stores sign-in details.
+The Hub client can use a process-scoped HF_TOKEN or an existing login.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -42,31 +16,21 @@ from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
-# ----------------------------------------------------------------------------
-# Paths + cache env. We set the HF / Torch / XDG / TabPFN cache env vars to
-# point INTO checkpoints/ *before* importing huggingface_hub, so the hub cache
-# lands there. These are the SAME variable names the generated SLURM scripts
-# export on the cluster, so "downloaded here" == "found there".
-# ----------------------------------------------------------------------------
 _REPO_ROOT = Path(__file__).resolve().parents[2]   # src/utils/ -> repo root
 
 
-def _configure_cache_env(checkpoints: Path) -> None:
-    hf_home = checkpoints / "huggingface"
-    env = {
-        "HF_HOME": str(hf_home),
-        "HUGGINGFACE_HUB_CACHE": str(hf_home / "hub"),
-        "TORCH_HOME": str(checkpoints / "torch"),
-        "XDG_CACHE_HOME": str(checkpoints / "xdg"),
-        "TABPFN_MODEL_CACHE_DIR": str(checkpoints / "tabpfn"),
-    }
-    for key, value in env.items():
-        os.environ[key] = value
-    # We WANT to download here -- make sure no stray offline flag blocks us.
-    for off in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
-        os.environ.pop(off, None)
+def _offline() -> bool:
+    return any(
+        os.environ.get(key, "").strip().lower() in {"1", "on", "yes", "true"}
+        for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
+    )
+
+
+def _prepare_directories(checkpoints: Path) -> None:
+    # Each download has an explicit destination. Changing HF_HOME or
+    # XDG_CACHE_HOME here would also redirect the native login.
     for sub in (
-        hf_home / "hub",
+        checkpoints / "huggingface" / "hub",
         checkpoints / "tabpfn",
         checkpoints / "torch",
         checkpoints / "xdg",
@@ -149,7 +113,7 @@ def _resolve_tabpfn_files() -> dict[str, list[HFFile]]:
                 files.append(HFFile(src.repo_id, src.default_filename))
             out[key] = files
     except Exception as exc:  # noqa: BLE001 -- best effort; fallback table is fine
-        print(f"  [info] could not introspect tabpfn defaults ({exc!s}); "
+        print(f"  [info] could not introspect tabpfn defaults ({type(exc).__name__}); "
               f"using built-in filename table.")
     return out
 
@@ -227,26 +191,27 @@ def _build_specs() -> list[ModelSpec]:
 # Downloaders
 # ----------------------------------------------------------------------------
 
-def _hf_download(file: HFFile, *, dest: str, checkpoints: Path, token: str | None) -> Path:
+def _hf_download(file: HFFile, *, dest: str, checkpoints: Path) -> Path:
     from huggingface_hub import hf_hub_download
 
     if dest == "hub":
-        # No local_dir -> lands in the HF hub cache (HF_HOME/hub). The models
-        # read it back with local_files_only=True on the offline cluster.
-        path = hf_hub_download(repo_id=file.repo_id, filename=file.filename, token=token,
-                               cache_dir=str(checkpoints / "huggingface" / "hub"))
+        target = {"cache_dir": str(checkpoints / "huggingface" / "hub")}
     elif dest == "tabpfn":
-        # TabPFN expects <TABPFN_MODEL_CACHE_DIR>/<filename> directly.
-        path = hf_hub_download(repo_id=file.repo_id, filename=file.filename,
-                               local_dir=str(checkpoints / "tabpfn"), token=token)
+        target = {"local_dir": str(checkpoints / "tabpfn")}
     elif dest.startswith("asset:"):
-        rel = dest.split(":", 1)[1]
-        out_dir = checkpoints / "talent_assets" / rel
+        out_dir = checkpoints / "talent_assets" / dest.split(":", 1)[1]
         out_dir.mkdir(parents=True, exist_ok=True)
-        path = hf_hub_download(repo_id=file.repo_id, filename=file.filename,
-                               local_dir=str(out_dir), token=token)
+        target = {"local_dir": str(out_dir)}
     else:
         raise ValueError(f"unknown dest {dest!r}")
+    offline = _offline()
+    path = hf_hub_download(
+        repo_id=file.repo_id,
+        filename=file.filename,
+        token=False if offline else (os.environ.get("HF_TOKEN", "").strip() or None),
+        local_files_only=offline,
+        **target,
+    )
     return Path(path)
 
 
@@ -261,6 +226,8 @@ def _url_download(url: str, out_path: Path, *, attempts: int = 6, backoff: float
     if out_path.exists() and out_path.stat().st_size > 0:
         print(f"  [skip] already present: {out_path.name}")
         return out_path
+    if _offline():
+        raise FileNotFoundError("Direct download disabled in offline mode")
     tmp = out_path.with_suffix(out_path.suffix + ".part")
     last_status = None
     for attempt in range(attempts):
@@ -349,7 +316,7 @@ def _dir_size(path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Download foundation-model weights into ./checkpoints for offline VSC use.",
+        description=__doc__, allow_abbrev=False,
     )
     parser.add_argument(
         "--checkpoints-dir", default=os.environ.get("TABPFN_CHECKPOINTS_DIR"),
@@ -364,10 +331,10 @@ def main(argv: list[str] | None = None) -> int:
         "--skip", nargs="*", default=None, help="Skip these models (same matching as --only).",
     )
     parser.add_argument("--list", action="store_true", help="List the download plan and exit.")
-    parser.add_argument(
-        "--hf-token", default=os.environ.get("HF_TOKEN"),
-        help="HuggingFace token (only needed if a repo is gated; none currently are).",
-    )
+    argv = sys.argv[1:] if argv is None else argv
+    # Reject the old flag before argparse can echo its value in an error.
+    if any(arg.partition("=")[0] == "--hf-token" for arg in argv):
+        parser.error("Use an existing Hugging Face login or a process-scoped HF_TOKEN.")
     args = parser.parse_args(argv)
 
     checkpoints = Path(args.checkpoints_dir).resolve() if args.checkpoints_dir else _REPO_ROOT / "checkpoints"
@@ -383,13 +350,14 @@ def main(argv: list[str] | None = None) -> int:
         # -- and thus the staged checkpoints/ folder -- never silently grows.
         return not (honor_opt_in and spec.opt_in and not args.only)
 
-    known = {name for spec in _build_specs() for name in (spec.key, *spec.method_names)}
+    available = _build_specs()
+    known = {name for spec in available for name in (spec.key, *spec.method_names)}
     unknown = sorted({*(args.only or ()), *(args.skip or ())} - known)
     if unknown:
         parser.error(f"unknown model(s): {', '.join(unknown)}. Use --list to see the available names.")
 
     # --list shows opt-in specs too (tagged), so the plan is discoverable.
-    specs = [s for s in _build_specs() if _selected(s, honor_opt_in=not args.list)]
+    specs = [s for s in available if _selected(s, honor_opt_in=not args.list)]
 
     print("=" * 74)
     print(f"CreditRiskTFMBench weight fetcher -> {checkpoints}")
@@ -406,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"      {src}")
         return 0
 
-    skipped_opt_in = [s.key for s in _build_specs() if s.opt_in and not _selected(s)]
+    skipped_opt_in = [s.key for s in available if s.opt_in and not _selected(s)]
     if skipped_opt_in:
         print(f"  [note] opt-in model(s) not fetched by default: "
               f"{', '.join(skipped_opt_in)} -- fetch with --only <name>.")
@@ -418,8 +386,9 @@ def main(argv: list[str] | None = None) -> int:
               "(pip install -e \".[local]\"), then re-run.", file=sys.stderr)
         return 2
 
-    # Point the HF / TabPFN caches into checkpoints/ before any download.
-    _configure_cache_env(checkpoints)
+    if _offline():
+        print("Offline mode. Only locally available weights will be used.")
+    _prepare_directories(checkpoints)
 
     ok: list[str] = []
     failed: list[str] = []
@@ -431,14 +400,15 @@ def main(argv: list[str] | None = None) -> int:
                 out = checkpoints / "talent_assets" / rel / (spec.url_filename or "model.bin")
                 _url_download(spec.url, out)
             for f in spec.hf_files:
-                dest_path = _hf_download(f, dest=spec.dest, checkpoints=checkpoints, token=args.hf_token)
+                dest_path = _hf_download(f, dest=spec.dest, checkpoints=checkpoints)
                 print(f"  [ok] {f.repo_id}:{f.filename}  ({_human(dest_path.stat().st_size)})")
             if spec.key == "tabfm":
                 # tabfm 1.0.0's loader only reads pytorch_model.bin (see above).
                 _convert_tabfm_safetensors(checkpoints)
             ok.append(spec.key)
         except Exception as exc:  # noqa: BLE001
-            print(f"  [FAIL] {spec.key}: {type(exc).__name__}: {exc}")
+            # Provider exceptions can contain signed URLs or request headers.
+            print(f"  [FAIL] {spec.key}: {type(exc).__name__}")
             failed.append(spec.key)
 
     # ---- Summary + next steps -------------------------------------------------
@@ -457,7 +427,8 @@ def dedent_next_steps() -> str:
     return (
         "NEXT STEPS\n"
         "----------\n"
-        "1. Stage the complete checkpoints tree in persistent storage.\n"
+        "1. Stage only reviewed weight files in persistent storage.\n"
+        "   Exclude all credentials and native login files.\n"
         "   Verify file hashes and Hugging Face cache links before using it.\n"
         "2. Preserve the historical runtime. New VSC deployments require an\n"
         "   immutable PROJECT container with the expected Mitra/HyperFast assets.\n"
