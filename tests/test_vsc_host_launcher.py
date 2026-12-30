@@ -31,7 +31,8 @@ def test_doctor_preserves_complete_cache_paths_in_narrow_logs(monkeypatch):
 
 
 @pytest.mark.parametrize("preview", [True, False])
-def test_host_submission_boundary(tmp_path, monkeypatch, preview):
+@pytest.mark.parametrize("profile", ["legacy", "creditarena", "timing"])
+def test_host_submission_boundary(tmp_path, monkeypatch, preview, profile):
     spec = importlib.util.spec_from_file_location("vsc_host", Path(__file__).parents[1] / "scripts/vsc.py")
     host = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(host)
@@ -42,7 +43,15 @@ def test_host_submission_boundary(tmp_path, monkeypatch, preview):
     scratch.mkdir()
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     monkeypatch.setenv("APPTAINERENV_CUDA_CACHE_PATH", "stale")
-    image = project / "runtimes/creditrisktfmbench-runtime-20261029-cli-fixed.sif"
+    if profile == "legacy":
+        image = project / "runtimes/creditrisktfmbench-runtime-20261029-cli-fixed.sif"
+    else:
+        # Both release checks and timed searches need TALENT's full-budget guard.
+        image = project / "runtimes/test-creditarena.sif"
+        lock = repo / "config/vsc/creditarena-runtime.json"
+        lock.parent.mkdir(parents=True)
+        lock.write_text(json.dumps({"image": image.name, "hf_home": "checkpoints/models"}))
+        (project / "checkpoints/models/hub").mkdir(parents=True)
     image.touch()
     job = repo / "scripts/job.slurm"
     job.touch()
@@ -60,6 +69,9 @@ def test_host_submission_boundary(tmp_path, monkeypatch, preview):
             assert command[-1] == "--no-submit"
             assert "--submit" not in command
             env = kwargs["env"]
+            assert Path(env["APPTAINERENV_TABPFN_CONTAINER_IMAGE"]) == image
+            if profile == "timing":
+                assert env["APPTAINERENV_TABPFN_TIMING_COMPARISON"] == "1"
             workspace = Path(env["TABPFN_CACHE_ROOT"]).parent
             assert workspace.is_relative_to(scratch)
             assert command[command.index(str(image)) + 1:][:3] == [
@@ -76,7 +88,10 @@ def test_host_submission_boundary(tmp_path, monkeypatch, preview):
         return subprocess.CompletedProcess(command, 0, "123;wice\n", "")
 
     monkeypatch.setattr(host.subprocess, "run", run)
-    args = ["experiment", "Experiment0", "--no-submit" if preview else "--submit"]
+    experiment = "Experiment1" if profile == "timing" else "Experiment0"
+    args = ["experiment", experiment, "--no-submit" if preview else "--submit"]
+    if profile != "legacy":
+        args.insert(0, f"--{profile}")
     assert host.main(args) == 0
     assert len(calls) == (1 if preview else 2)
     assert not (scratch / "creditrisktfmbench").exists()

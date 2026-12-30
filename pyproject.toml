@@ -32,7 +32,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "TALENT @ git+https://github.com/andreasgoethals/TALENT@c8fed4a6cdc0474acd0ba3e382ea4c7ee31b68af",
+    "TALENT @ git+https://github.com/andreasgoethals/TALENT@df026a2157f0ff71a6e0ee815453e828edcd3286",
 
     # Core scientific stack (TALENT floors)
     "numpy>=1.26.4",

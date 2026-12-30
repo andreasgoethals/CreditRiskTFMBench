@@ -2,11 +2,10 @@
 
 What this module does
 ---------------------
-TALENT now computes the bread-and-butter classification metrics
-(Accuracy, F1, Precision, Recall, balanced accuracy, LogLoss, AUC) **plus
-calibration metrics (Brier, ECE)** for probabilistic classifiers, and tunes the
-decision threshold on the validation split automatically. So this module
-is reduced to credit-risk-specific KPIs that TALENT does not carry:
+For probabilistic classifiers, the PD runner asks TALENT to select the
+decision threshold that maximizes F1 on the validation split. This module
+combines TALENT's classification and calibration scores with additional
+benchmark metrics:
 
 * **Gini coefficient** (`2 * AUC - 1`) -- the standard credit-risk
   discrimination metric.
@@ -17,9 +16,9 @@ is reduced to credit-risk-specific KPIs that TALENT does not carry:
   transparency.
 * **Spearman / Pearson correlations** -- LGD rank-correlation reporting.
 
-TALENT's tuned-threshold metrics are surfaced via :func:`enrich_pd_metrics`
-and :func:`enrich_lgd_metrics`, which take a TALENT ``RunResult`` plus the
-ground-truth labels and return the full credit-risk metric dictionary.
+The functions :func:`enrich_pd_metrics` and :func:`enrich_lgd_metrics`
+take a TALENT ``RunResult`` and the observed outcomes and return the full
+metric dictionary.
 
 Signed bias is the observed mean minus the predicted mean. For PD we use
 positive-class probabilities. For LGD we use the same clipped predictions

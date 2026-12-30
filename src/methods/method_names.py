@@ -93,7 +93,7 @@ _METHOD_CLASSES: dict[str, str] = {
     # ---- Foundation models / in-context learners --------------------------
     **dict.fromkeys(METHOD_VARIANTS, FOUNDATION),
     **{m: FOUNDATION for m in (
-        "tabpfn", "tabpfn_v2", "tabpfn_v2_5", "tabpfn_v3", "tabpfn_real",
+        "tabpfn", "tabpfn_v2", "tabpfn_v2_5", "tabpfn_v2_6", "tabpfn_v3", "tabpfn_real",
         "tabicl", "tabicl_v2", "tabdpt", "mitra", "limix", "hyperfast",
         "tabptm", "tabfm",
         "tabpfn_v3_5", "tabdpt_v1_3", "mitra_v2", "limix_v2", "limix_v2_1016",

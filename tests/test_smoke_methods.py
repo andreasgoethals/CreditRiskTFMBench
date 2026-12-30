@@ -59,21 +59,38 @@ def test_smoke_pd_method(method, tiny_pd_dataset, tmp_path):
     y_test = {"test": y[i2:]}
     info = {"task_type": "binclass", "n_num_features": 4, "n_cat_features": 2}
 
-    import TALENT
-    result = TALENT.run(
-        method,
+    from TALENT.model.lib.threshold import tune_threshold
+
+    from src.methods.method_runner import _run_one_fold
+
+    result = _run_one_fold(
+        1,
         (N_data, C_data, y_data),
         (N_test, C_test, y_test),
         info,
-        save_path=str(tmp_path / "ckpt"),
+        method=method,
+        dataset="synthetic",
+        task="pd",
+        is_regression=False,
+        seed=42,
+        tune=False,
+        n_trials=2,
+        max_epoch=2,
+        batch_size=64,
+        early_stopping=True,
+        early_stopping_patience=1,
+        evaluate_option="best-val",
+        user_overrides={},
+        checkpoint_dir=tmp_path / "ckpt",
     )
-    assert result.predictions is not None
-    assert result.predict_proba is not None
-    assert result.predict_proba.shape[1] == 2
-    assert result.predict_proba.shape[0] == len(y[i2:])
-    # Threshold tuning fires for binclass
-    assert result.threshold is not None
-    assert 0.0 < result.threshold < 1.0
+    assert result.y_prob.shape == (len(y_test["test"]), 2)
+    assert result.val_y_prob.shape == (len(y_data["val"]), 2)
+    np.testing.assert_array_equal(result.val_y_true, y_data["val"])
+    # The benchmark selects the F1 threshold on validation, even without HPO.
+    expected, _ = tune_threshold(y_data["val"], result.val_y_prob, metric="f1")
+    assert result.threshold == pytest.approx(expected)
+    assert result.metrics["Optimal_Threshold"] == pytest.approx(expected)
+    np.testing.assert_array_equal(result.y_pred, result.y_prob[:, 1] >= expected)
 
 
 @pytest.mark.parametrize("method", _SMOKE_METHODS_LGD)

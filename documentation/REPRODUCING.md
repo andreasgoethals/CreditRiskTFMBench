@@ -49,6 +49,8 @@ python -B -m src.utils.dev run --extra dev -- creditrisktfmbench experiment Expe
 
 The [preflight configuration](../config/experiment0/preflight.yaml) limits each check to 256 rows, two folds and two trials for tunable methods. To check LGD instead, use `--method LinearRegression --task lgd` with the prepared LendingClub inputs. These small runs test the integration. Only a separate five-fold Experiment 1 evaluation can supply leaderboard results.
 
+For tunable methods, each fold needs a finite validation score for every trial in the budget (two in Experiment 0 and 20 in Experiment 1). If the search falls short, the run stops before the final fit. Check the first trial error and the time limit, resolve the cause and rerun the affected method.
+
 ## Rebuild the reports
 
 The Experiment 1 notebooks use **CreditArena v1**. Its 924 evaluations cover 4,620 folds. The private inventory identifies the metrics and predictions for each dataset and method. The reader verifies the private release against that inventory and reads one immutable SQLite database per dataset. The [public Parquet files](CREDITARENA.md#use-the-fold-results) reproduce the main scores. Analyses of individual predictions still require private results.

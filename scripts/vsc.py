@@ -72,7 +72,8 @@ def main(arguments=None):
         lock_name = "tfm-runtime.json" if tfm_revision else "revision-runtime.json"
         if versioned:
             lock_name = "curve-runtime.json"
-        if arena:
+        # Timed searches also require the pinned trial-completion check.
+        if arena or timing:
             lock_name = "creditarena-runtime.json"
         lock = json.loads((repo / "config/vsc" / lock_name).read_text())
         image_name = lock["image"]

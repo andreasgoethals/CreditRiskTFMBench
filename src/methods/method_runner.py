@@ -320,6 +320,12 @@ def _build_talent_args(
     overrides.setdefault("seed", seed)
     overrides.setdefault("tune", tune)
     overrides.setdefault("n_trials", n_trials)
+    if tune:
+        from TALENT.model import utils as talent_utils
+
+        if not callable(getattr(talent_utils, "completed_trials", None)):
+            raise RuntimeError("Tuning requires the pinned TALENT version to check the full trial budget")
+        overrides["require_complete_trials"] = True
     # Model-seed repeats per fold. MUST be set explicitly: TALENT's
     # ``build_args`` layers its packaged ``deep_configs.json`` /
     # ``classical_configs.json`` over its own baked-in defaults, and those
@@ -547,6 +553,9 @@ def _run_one_fold(
         args = tune_hyper_parameters(args, space, train_val_data, info)
 
     run_options = {}
+    if not is_regression:
+        # Select the PD decision threshold on validation even when HPO is disabled.
+        run_options.update(tune_threshold=True, threshold_metric="f1")
     if hasattr(TALENT.RunResult, "validation_predict_proba"):
         run_options.update(measure=True, return_validation_predictions=not is_regression)
     run_result = TALENT.run(
