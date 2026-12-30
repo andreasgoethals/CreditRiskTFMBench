@@ -1,7 +1,7 @@
 {
-  "image": "creditrisktfmbench-talent-c5222d2581-creditarena.sif",
-  "sha256": "a2f3f0b3b568d32603991019a4d80d3689b4d7c2ddfa1f35c573a7e15264ba63",
-  "talent_commit": "c5222d2581be123b3254e0afb05d520fff31ad4f",
+  "image": "creditrisktfmbench-talent-044fb48b77-creditarena.sif",
+  "sha256": "09fcdb074efd62e64c896c5565191b6ea9286e5f65b9614359a53c2a7b853f75",
+  "talent_commit": "044fb48b7751b6a44605eaef7a040daf5dd45b9c",
   "parent_profile": "curve-runtime.json",
   "results_dir": "workers/creditarena/output",
   "hf_home": "checkpoints/huggingface-tfm-eb3e67c"
