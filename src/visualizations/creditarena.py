@@ -20,14 +20,13 @@ from src.utils.paper_figures import BY_PANEL
 from src.utils.paths import cache_root, figure_root, writable_results
 from src.visualizations.rendering import INLINE_DPI, PUBLICATION_DPI
 
-SPACE_REVISION = "e2d95820381d599d89577b58abce672c2ccb0b03"
+SPACE_REVISION = "4aa4e0ff7fb58b45bea3fef5ef207d52b7ccdcbd"
 INTERFACE = (
     "analysis.js", "app.js", "brand.svg", "datasets-v1.json", "frontier.js",
-    "index.html", "stats.js", "style.css",
+    "index.html", "release.json", "releases.js", "stats.js", "style.css",
 )
-DISPLAY_FILES = (*INTERFACE, "v1/lgd.json", "v1/pd.json")
-FILES = (*DISPLAY_FILES, "release.json")
-DIGEST = "0f00681b1835480d903efdb2b16ae59c9686e35d62fd150b43bdefbbe89e02df"
+FILES = (*INTERFACE, "v1/lgd.json", "v1/pd.json")
+DIGEST = "0da249e1bb5cefb28a3e985d0b7b86cb22c6ca844043ef1a415f7f9931a2105b"
 ORIGIN = "https://creditarena.invalid/"
 WIDTH = 980
 PAPER_WIDTH = 6.4  # inches
@@ -44,16 +43,18 @@ def _download() -> dict[str, bytes]:
             response = session.get(url, timeout=(5, 30))
             response.raise_for_status()
             files[name] = response.content
-    revision, dataset = public_snapshot("v1")
+    _, dataset = public_snapshot("v1")
     files.update(display_bundle(dataset, "v1"))
-    files["release.json"] = release_manifest("v1", revision)
     return files
 
 
 def _validate(files: dict[str, bytes]) -> None:
-    if files["release.json"] != release_manifest("v1", V1_REVISION):
+    # Keep the release selector and its notes exactly as shown in the paper.
+    manifest = json.loads(files["release.json"])
+    expected = json.loads(release_manifest("v1", V1_REVISION))
+    if not isinstance(manifest, dict) or any(manifest.get(k) != v for k, v in expected.items()):
         raise ValueError("Unexpected CreditArena dataset release")
-    if hashlib.sha256(b"".join(files[name] for name in DISPLAY_FILES)).hexdigest() != DIGEST:
+    if hashlib.sha256(b"".join(files[name] for name in FILES)).hexdigest() != DIGEST:
         raise ValueError("Unexpected CreditArena Space contents")
 
 

@@ -150,16 +150,19 @@ def test_creditarena_reuses_only_verified_snapshots(tmp_path, monkeypatch):
         return files
 
     monkeypatch.setattr(ca, "_download", download)
-    digest = hashlib.sha256(b"".join(files[k] for k in ca.DISPLAY_FILES)).hexdigest()
+    digest = hashlib.sha256(b"".join(files[k] for k in ca.FILES)).hexdigest()
     monkeypatch.setattr(ca, "DIGEST", digest)
     assert ca._snapshot(tmp_path) == ca._snapshot(tmp_path) == files
     assert len(calls) == 1
     cache = tmp_path / (ca.SPACE_REVISION + ".json")
     payload = json.loads(cache.read_bytes())
-    payload["app.js"] = "changed"
-    cache.write_text(json.dumps(payload))
-    assert ca._snapshot(tmp_path) == files
-    assert len(calls) == 2
+    for key in ("app.js", "releases.js", "release.json", "v1/lgd.json"):
+        changed = dict(payload)
+        changed[key] = (json.dumps({**json.loads(payload[key]), "notes": {}})
+                        if key == "release.json" else "changed")
+        cache.write_text(json.dumps(changed))
+        assert ca._snapshot(tmp_path) == files
+    assert len(calls) == 5
 
 
 def test_creditarena_figure_uses_only_display_assets_from_archived_space(monkeypatch):
@@ -167,12 +170,15 @@ def test_creditarena_figure_uses_only_display_assets_from_archived_space(monkeyp
     from src.visualizations import creditarena as ca
 
     requested = []
+    manifest = json.loads(ca.release_manifest("v1", ca.V1_REVISION))
+    manifest.update(notes=arena.release_notes(["v1"]), profiles=["v1"])
 
     def get(self, url, **kwargs):
         from types import SimpleNamespace
 
         requested.append(url.rsplit("/", 1)[1])
-        return SimpleNamespace(content=b"interface", raise_for_status=lambda: None)
+        content = arena.encode(manifest) if requested[-1] == "release.json" else b"interface"
+        return SimpleNamespace(content=content, raise_for_status=lambda: None)
 
     dataset = {"pd/example.parquet": b"scores"}
     monkeypatch.setattr(ca.requests.Session, "get", get)
@@ -190,4 +196,5 @@ def test_creditarena_figure_uses_only_display_assets_from_archived_space(monkeyp
         view = json.loads(files[f"v1/{task}.json"])
         assert view["methods"]["svm"]["name"] == name
         assert view["folds"] == [0.125]
-    assert files["release.json"] == ca.release_manifest("v1", ca.V1_REVISION)
+    assert "releases.js" in requested
+    assert json.loads(files["release.json"]) == manifest

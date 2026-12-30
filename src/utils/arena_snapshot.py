@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 HUB = "AndreasG2001/CreditArena"
-V1_REVISION = "baf7c6dfad22c54c54b91a7a64821a49eb4ca29d"
+V1_REVISION = "a2f091eae51f4022a8e567619207bbf7f1fb742e"
 VERSION = re.compile(r"v[1-9][0-9]*(?:\.[0-9]+)*")
 ALIAS = re.compile(r"[a-z0-9][a-z0-9._-]*")
 PARTITION = re.compile(rf"(pd|lgd)/({ALIAS.pattern})\.parquet")

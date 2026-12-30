@@ -257,6 +257,15 @@ def _read_partition(path, content, task, dataset, catalog):
     return methods
 
 
+def _mask_partial_times(part):
+    """Keep fold measurements in Parquet, but compare costs only on the full task."""
+    for method in part["methods"]:
+        rows = [row for dataset in part["folds"].values() for row in dataset[method]]
+        if any(None in row[-len(TIMES):] for row in rows):
+            for row in rows:
+                row[-len(TIMES):] = [None] * len(TIMES)
+
+
 def bundle(files, version):
     """Build both browser payloads from the public Parquet files alone."""
     catalog = reviewed_catalog(version)
@@ -282,6 +291,9 @@ def bundle(files, version):
         for method in methods:
             part["methods"][method] = catalog["methods"][method]
     check_panel(coverage, version)
+    # Apply before visitors filter datasets, including the single-dataset view.
+    for part in data.values():
+        _mask_partial_times(part)
     return {f"{version}/{task}.json": encode(part) for task, part in data.items()}
 
 

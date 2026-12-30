@@ -15,11 +15,11 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import train_test_split
 
 from src.data.data_feeder import DataFeeder
-from src.data.dataset_registry import canonical_slug
+from src.data.dataset_names import canonical_slug, display_name
 from src.utils.paths import PROJECT_ROOT, find_processed_dir
 
 DATASET = "0003.vehicle_loan"
-CONTROL = "PropLGD1"
+CONTROL = display_name("LGD3")
 SIMULATION_SEED = 20261229
 PILOT_SIZE = 4096
 SIZES = (32, 128, 512, 1024)
@@ -298,7 +298,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     parser.add_argument(
-        "--control", action="store_true", help="Simulate binary outcomes on PropLGD1 predictors"
+        "--control", action="store_true", help=f"Simulate binary outcomes on {CONTROL} predictors"
     )
     parser.add_argument("--output", type=Path)
     parser.add_argument("--weights", type=Path, default=PROJECT_ROOT / "checkpoints/tabpfn")

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from src.data.dataset_names import display_name
+
 
 @dataclass(frozen=True)
 class PaperFigure:
@@ -358,7 +360,7 @@ DIAGNOSTICS = (
     PaperFigure(
         "R7", ("negative_r2",),
         "Why $R^2$ can be negative for a held-out portfolio. Each dot shows AutoInt's sum of squared "
-        "errors on one test fold of PropLGD4 as a percentage of the sum obtained by predicting the "
+        f"errors on one test fold of {display_name('LGD6')} as a percentage of the sum obtained by predicting the "
         "test-fold mean. At 100\\% the two sums are equal and $R^2$ equals zero. Points to the right "
         "give negative $R^2$.",
     ),

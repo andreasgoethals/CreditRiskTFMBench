@@ -50,7 +50,9 @@ The Friedman test uses the Iman–Davenport F approximation. A p-value below 0.0
 
 The **Efficiency frontier** shows the best observed performance within each time budget. Lower left is better. For raw AUC and R², the vertical axis shows one minus the score. In Rank mode it shows the selected mean or median rank. Performance and time have separate aggregation controls. The defaults are mean performance and median time.
 
-Choose hyperparameter optimization (HPO), training or fitting, inference, or total time. The total adds HPO, final fitting or context preparation, and test inference. A skipped tuning step contributes zero. Missing timings are excluded. The logarithmic axis separates zero from positive times.
+Choose hyperparameter optimization (HPO), training or fitting, inference, or total time. The total adds HPO, final fitting or context preparation, and test inference. A skipped tuning step contributes zero. The logarithmic axis separates zero from positive times.
+
+Timing comparisons require complete measurements for every fold of every dataset in the task. This rule applies before you filter datasets. A method measured on just one portfolio still appears in the performance rankings, but its time is shown as a dash.
 
 **Per 1,000 rows** divides each fold’s measured seconds by its number of test rows and multiplies by 1,000 before averaging folds. For training and tuning, this spreads the cost across the predictions made in that fold. It does not estimate runtime for 1,000 training examples.
 
@@ -71,7 +73,7 @@ for task, metric in [("pd", "AUC"), ("lgd", "R2")]:
     print(task, by_dataset.groupby("method").mean().nlargest(5))
 ```
 
-The top scores for v1 round to 0.774 for PD and 0.595 for LGD. For other metrics, check for missing measurements before averaging. A simple mean in pandas skips missing values, whereas the leaderboard requires every selected fold.
+The top scores for v1 round to 0.774 for PD and 0.506 for LGD. For other metrics, check for missing measurements before averaging. A simple mean in pandas skips missing values, whereas the leaderboard requires every selected fold.
 
 ## Rebuild the Space from a public release
 

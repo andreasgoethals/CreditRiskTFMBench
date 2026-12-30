@@ -131,6 +131,8 @@ CreditArena compares methods for two credit risk prediction tasks. This Dataset 
 
 The [v1 release](https://huggingface.co/datasets/AndreasG2001/CreditArena/tree/v1) contains **21 Parquet files**, one per dataset, under `pd/` and `lgd/`. All methods use the same test folds within a dataset. The columns `task`, `dataset`, `method` and `fold` (1–5) uniquely identify a row. The [catalog](https://huggingface.co/datasets/AndreasG2001/CreditArena/blob/v1/catalog.json) maps dataset and method identifiers to display names and method families.
 
+**PropLGD5 update.** For the revised paper, we reran all 40 methods on the original five folds with 216 predictors after removing outcome-related and forward-looking fields. If you have an earlier copy of v1, refresh `lgd/proplgd5.parquet`. The other 20 Parquet files are unchanged.
+
 ## Reproduce the headline scores
 
 Install `datasets` and `pandas`. The two configurations each have one split, `test`. Average the five folds within each dataset first. Then average the dataset scores, giving each dataset equal weight.
@@ -164,7 +166,9 @@ See the [metric implementation](https://github.com/andreasgoethals/CreditRiskTFM
 
 ## Compare computation times
 
-All times are in seconds per fold. `total_time` adds hyperparameter optimization (`hpo_time`), final training (`fit_time`) and inference on the entire test fold (`predict_time`). A skipped search takes zero seconds. Timing is unavailable for 399 of the 924 method–dataset pairs. Exclude missing times from timing comparisons and report the resulting coverage. Hardware and fold sizes vary, so these measurements describe the benchmark setup.
+All times are in seconds per fold. `total_time` adds hyperparameter optimization (`hpo_time`), final training or context setup (`fit_time`) and inference on the entire test fold (`predict_time`). A skipped search takes zero seconds. Null means unmeasured.
+
+The files retain all recorded timings. For comparable costs, CreditArena includes a method only when every fold of every dataset in the task has complete timing, even if you select a single dataset. This leaves 26 PD methods and 23 LGD methods in v1. All methods remain eligible for performance comparisons.
 
 ## Cite this release
 

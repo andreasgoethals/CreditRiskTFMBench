@@ -4491,23 +4491,31 @@ def _fold_costs(panel, phase_order=PHASE_ORDER):
 
 
 def _timing_phases(df: pd.DataFrame, keys=("fit_time", "predict_time", "hpo_time")) -> pd.DataFrame:
-    """Keep native timing for foundation models, boosted trees and the linear baselines."""
+    """Use only methods with native measurements for the entire comparison."""
     phases = pd.DataFrame(index=df.index)
     measured = df.get("timing_source", pd.Series("", index=df.index)).eq("talent_phases")
-    methods = df["method"]
-    task = df.get("task")
-    logistic = methods.eq("LogReg")
-    linear = methods.eq("LinearRegression")
-    if task is not None:
-        logistic &= task.str.lower().eq("pd")
-        linear &= task.str.lower().eq("lgd")
-    measured &= methods.map(_method_class).isin((FOUNDATION, BOOSTING)) | logistic | linear
-    for key in keys:
+    tasks = ["task"] if "task" in df else []
+    groups = [df[key] for key in (*tasks, "method")]
+    for key in dict.fromkeys((*keys, *PHASE_ORDER)):
         column = key if key in df else key + "_mean"
         values = pd.to_numeric(df.get(column, pd.Series(np.nan, index=df.index)), errors="coerce")
         valid = values.gt(0) if key == "hpo_time" else values.ge(0)
         phases[key] = values.where(measured & np.isfinite(values) & valid)
-    return phases
+    valid = phases[["fit_time", "predict_time"]].notna().all(axis=1)
+    if "used_hpo" in df:
+        valid &= df.used_hpo.eq(False) | (df.used_hpo.eq(True) & phases.hpo_time.notna())
+    if "dataset" in df:
+        expected = (df.groupby(tasks).dataset.transform("nunique") if tasks
+                    else df.dataset.nunique())
+        valid &= df.dataset.groupby(groups).transform("nunique").eq(expected)
+        if "fold_id" in df:
+            # Compare fold identities even when a missing observation left no row.
+            by_dataset = [*tasks, "dataset"]
+            n_folds = df.groupby(by_dataset).fold_id.transform("nunique")
+            observed = df.groupby([*by_dataset, "method"]).fold_id.transform("nunique")
+            valid &= df.fold_id.notna() & observed.eq(n_folds)
+    complete = valid.fillna(False).groupby(groups).transform("all")
+    return phases[list(keys)].where(complete, axis=0)
 
 
 def _unmeasured_time_figure(task_name, stem, out_dir):

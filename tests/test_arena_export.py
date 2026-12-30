@@ -122,6 +122,28 @@ def _pack(table):
     return buf.getvalue()
 
 
+@pytest.mark.parametrize("missing", [[None] * 4, [1.0, 2.0, None, None]])
+def test_partial_times_stay_in_parquet_but_never_enter_a_browser_comparison(partitions, missing):
+    path = "lgd/proplgd1.parquet"
+    original = pq.read_table(pa.BufferReader(partitions[path]))
+    values = [[record[k] for k in original.schema.names[4:]] for record in original.to_pylist()]
+    for dataset in ("proplgd1", "proplgd2"):
+        partial = [row.copy() for row in values]
+        if dataset == "proplgd2":
+            partial[-1][-4:] = missing
+        partitions[f"lgd/{dataset}.parquet"] = arena._partition(
+            "lgd", dataset, {"catboost": values, "mlp": partial},
+        )
+    before = partitions.copy()
+    panels = arena.bundle(partitions, "v2")
+    assert partitions == before
+    for methods in json.loads(panels["v2/lgd.json"])["folds"].values():
+        assert methods["catboost"] == values
+        assert methods["mlp"] == [row[:-4] + [None] * 4 for row in values]
+    pd = json.loads(panels["v2/pd.json"])
+    assert pd["folds"]["german"]["catboost"][0][-4:] == [1, 2, 0, 3]
+
+
 @pytest.mark.parametrize(
     ("key", "value"),
     [

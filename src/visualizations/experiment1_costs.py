@@ -26,19 +26,22 @@ from src.visualizations.experiment_plots import (
 
 
 def load_cost_panel(task, datasets, root, *, expected_folds=5):
-    """Use only the native timings in the same release as the performance scores."""
+    """Require complete native timing across the task before selecting datasets."""
     index = release(root)
+    full_task = {d for t, d, _ in index if t == task}
     methods = sorted({m for (t, _, m), pair in index.items() if t == task and pair.timed},
                      key=display_name)
     datasets = sorted(set(datasets), key=sort_key)
+    if not set(datasets) <= full_task:
+        raise ValueError(f"Unknown dataset in the {task} timing selection")
     columns = ["dataset", "method", "fold_id", "hardware", "used_hpo", "timing_source",
                "fit_time", "predict_time", "hpo_time", VALIDATION_PHASE, "seconds_per_1000",
                "metric.AUC", "metric.R2"]
     data = []
-    for dataset in datasets:
+    for dataset in sorted(full_task, key=sort_key):
         for method in methods:
-            pair = index[task, dataset, method]
-            if not pair.timed:
+            pair = index.get((task, dataset, method))
+            if pair is None or not pair.timed:
                 continue
             path = pair.metrics
             folds = json.loads(path.read_text(encoding="utf-8")).get("folds", {})
@@ -48,6 +51,10 @@ def load_cost_panel(task, datasets, root, *, expected_folds=5):
             for fold_id, fold in folds.items():
                 phases = _native_timing(fold)
                 if phases["fit_time"] is None or phases["predict_time"] is None:
+                    break
+                if type(fold.get("used_hpo")) is not bool or (
+                    fold["used_hpo"] and phases["hpo_time"] is None
+                ):
                     break
                 seeds = fold["measurements"]["seeds"]
                 devices = {s.get("cuda_device_name") or s.get("configured_device") or "unknown" for s in seeds}
@@ -62,6 +69,9 @@ def load_cost_panel(task, datasets, root, *, expected_folds=5):
             if len(rows) == expected_folds:
                 data.extend(rows)
     panel = pd.DataFrame(data, columns=columns)
+    complete = panel.groupby("method").dataset.nunique().eq(len(full_task))
+    methods = [method for method in methods if complete.get(method, False)]
+    panel = panel[panel.method.isin(methods) & panel.dataset.isin(datasets)].reset_index(drop=True)
     grouped = panel.groupby("method")
     coverage = pd.DataFrame(index=pd.Index(methods, name="method"))
     coverage["Timed datasets"] = grouped.dataset.nunique().reindex(methods, fill_value=0)

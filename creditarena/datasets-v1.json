@@ -165,10 +165,10 @@
     "proplgd5": {
       "paper": "LGD7",
       "rows": 594,
-      "numeric": 179,
-      "categorical": 77,
+      "numeric": 151,
+      "categorical": 65,
       "rate": 33.01,
-      "missing": 1058
+      "missing": 929
     }
   }
 }

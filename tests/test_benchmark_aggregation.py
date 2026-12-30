@@ -1,10 +1,14 @@
 """Use skewed inputs so the order of the two reductions matters."""
 
+import json
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from src.utils.result_summary import benchmark_medians, dataset_averages
+from src.visualizations import experiment1_costs as costs
 from src.visualizations import experiment_plots as plots
 from src.visualizations.experiment1_costs import timing_summary
 from src.visualizations.revision_curves import _paired_gap
@@ -64,6 +68,57 @@ def test_total_is_formed_before_reducing_and_missing_times_stay_missing():
     assert row.seconds_per_1000 == 3
     panel.loc[3, ["used_hpo", "hpo_time"]] = [True, np.nan]
     assert pd.isna(timing_summary(panel).loc["catboost", "total"])
+
+
+@pytest.mark.parametrize("gap", ["dataset", "fold", "hpo", "inference"])
+def test_timing_eligibility_precedes_dataset_filtering(tmp_path, monkeypatch, gap):
+    results = {}
+    for dataset in ("german", "hmeq"):
+        for method in ("catboost", "mlp"):
+            path = tmp_path / f"{dataset}-{method}.json"
+            folds = {
+                str(i): {
+                    "metrics": {"AUC": 0.7}, "used_hpo": True, "hpo_time": 3.0,
+                    "measurements": {"seeds": [
+                        {"fit_seconds": 1.0, "predict_seconds": 0.1, "query_rows": 100}
+                    ]},
+                } for i in range(1, 6)
+            }
+            partial = dataset == "hmeq" and method == "mlp"
+            if partial and gap == "fold":
+                del folds["5"]
+            if partial and gap == "hpo":
+                folds["4"]["hpo_time"] = 0.0
+            if partial and gap == "inference":
+                del folds["2"]["measurements"]["seeds"][0]["predict_seconds"]
+            path.write_text(json.dumps({"folds": folds}))
+            results["pd", dataset, method] = SimpleNamespace(
+                metrics=path, timed=not (partial and gap == "dataset")
+            )
+    monkeypatch.setattr(costs, "release", lambda _: results)
+    for selected in (["german"], ["german", "hmeq"]):
+        panel, coverage = costs.load_cost_panel("pd", selected, tmp_path)
+        assert set(panel.method) == {"catboost"}
+        assert set(panel.dataset) == set(selected)
+        assert len(panel) == 5 * len(selected)
+        assert coverage["Timed datasets"].tolist() == [len(selected)]
+
+
+@pytest.mark.parametrize("gap", ["time", "fold", "dataset"])
+def test_plots_exclude_incomplete_times_without_hiding_scores(gap):
+    full = _panel()
+    partial = full.assign(method="mlp")
+    if gap == "time":
+        partial.loc[3:, ["fit_time", "predict_time"]] = np.nan
+    elif gap == "fold":
+        partial = partial.drop(index=5)
+    else:
+        partial = partial[partial.dataset != "b"]
+    panel = pd.concat([full, partial], ignore_index=True)
+    phases = plots._timing_phases(panel)
+    assert phases.loc[panel.method == "catboost", "fit_time"].notna().all()
+    assert phases.loc[panel.method == "mlp"].isna().all().all()
+    assert panel["metric.AUC"].notna().all()
 
 
 def test_bars_summary_and_frontier_use_mean_scores_and_median_times(monkeypatch):

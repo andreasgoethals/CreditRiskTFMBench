@@ -18,11 +18,11 @@ In Experiment 1, TFMs use labeled examples as context while keeping their weight
 | | Causilo 1.5 | CatBoost | Regression baseline |
 | --- | --- | --- | --- |
 | **PD**, mean AUC | 0.774 | 0.755 | 0.716 (logistic) |
-| **LGD**, mean R² | 0.595 | 0.489 | 0.319 (linear) |
+| **LGD**, mean R² | 0.506 | 0.437 | 0.269 (linear) |
 | Median time per fold, PD | 16 s on one GPU | 194 s on CPU | 2.6 s on CPU |
-| Median time per fold, LGD | 2.5 s on one GPU | 311 s on CPU | 0.1 s on CPU |
+| Median time per fold, LGD | 3.2 s on one GPU | 244 s on CPU | 0.1 s on CPU |
 
-- **Performance varies between TFMs.** Causilo 1.5 leads on both tasks. TFMs achieve the 16 highest mean AUCs and the 15 highest mean R² values, but several earlier models score below CatBoost, the strongest conventional method.
+- **Performance varies between TFMs.** Causilo 1.5 leads on both tasks. TFMs achieve the 16 highest scores on each task, but several earlier models score below CatBoost, the strongest conventional method.
 - **The lead holds with few labels.** The three TFMs selected for each task outperform CatBoost and the linear baseline at every training size from 50 rows upward. CatBoost uses its default settings in Experiments 2 and 3.
 - **The gap widens as defaults become rarer.** Causilo 1.5 leads CatBoost by 0.014 in mean AUC at a 15% default rate and by 0.076 at 0.25%.
 

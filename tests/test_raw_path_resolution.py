@@ -17,11 +17,41 @@ clone with no datasets at all.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from src.utils import paths
+
+
+def test_stale_predictor_cache_fails_before_reading_arrays(monkeypatch, tmp_path):
+    from src.data import preprocessing
+
+    def reject(task, dataset, info):
+        assert (task, dataset, info["numerical_cols"]) == ("lgd", "demo", ["retired"])
+        raise ValueError("Rebuild the predictor cache")
+
+    (tmp_path / "info.json").write_text(json.dumps({"numerical_cols": ["retired"]}))
+    monkeypatch.setattr(preprocessing, "find_processed_dir", lambda *_: tmp_path)
+    monkeypatch.setattr(preprocessing, "_private", SimpleNamespace(validate_cached_predictors=reject))
+    with pytest.raises(ValueError, match="Rebuild the predictor cache"):
+        preprocessing._load_or_preprocess("lgd", "demo")
+
+
+@pytest.mark.parametrize("provider", [None, SimpleNamespace()])
+def test_cached_data_without_a_private_validator(monkeypatch, tmp_path, provider):
+    from src.data import preprocessing
+
+    (tmp_path / "info.json").write_text("{}")
+    np.save(tmp_path / "y.npy", [0.2, 0.7])
+    monkeypatch.setattr(preprocessing, "find_processed_dir", lambda *_: tmp_path)
+    monkeypatch.setattr(preprocessing, "_private", provider)
+    n, c, y, info = preprocessing._load_or_preprocess("lgd", "demo")
+    assert n is None and c is None and info == {}
+    np.testing.assert_array_equal(y, [0.2, 0.7])
 
 
 def test_raw_file_for_appends_rather_than_replaces():

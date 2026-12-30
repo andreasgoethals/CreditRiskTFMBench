@@ -32,8 +32,11 @@ import pandas as pd
 from src.utils.paths import find_processed_dir, processed_write_dir
 
 try:
-    from src.data.dataset_preprocessing import preprocess_dataset_specific
+    import src.data.dataset_preprocessing as _private
+
+    preprocess_dataset_specific = _private.preprocess_dataset_specific
 except ModuleNotFoundError as exc:
+    _private = None
     _PRIVATE_PREPROCESSING_IMPORT_ERROR = exc
 
     def preprocess_dataset_specific(*_args, **_kwargs):
@@ -78,11 +81,15 @@ def _load_or_preprocess(task: str, dataset: str) -> tuple[np.ndarray | None, np.
     cached_dir = find_processed_dir(task, dataset)
     if cached_dir is not None:
         logger.info(f"  Using cached dataset: {cached_dir.name}")
+        with open(cached_dir / "info.json") as f:
+            info = json.load(f)
+        # A cached table can outlive a change in the permitted predictors.
+        validate = getattr(_private, "validate_cached_predictors", None)
+        if validate is not None:
+            validate(task, dataset, info)
         N = np.load(cached_dir / "N.npy") if (cached_dir / "N.npy").exists() else None
         C = np.load(cached_dir / "C.npy") if (cached_dir / "C.npy").exists() else None
         y = np.load(cached_dir / "y.npy")
-        with open(cached_dir / "info.json") as f:
-            info = json.load(f)
         return N, C, y, info
 
     # ----------------------------------------------------------

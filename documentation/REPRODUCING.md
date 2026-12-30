@@ -60,7 +60,7 @@ output/experiment1/
 └── summaries/v1/
 ```
 
-Each partition stores the original metrics and prediction bytes for all methods added to a dataset in that version. Later versions reference unchanged results without copying them. The 399 evaluations without comparable timing have empty time fields. [`load_method`](../src/utils/result_io.py) returns `None` for missing optional fields. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
+Each partition stores the original metrics and prediction bytes for all methods added to a dataset in that version. Later versions reference unchanged results without copying them. [`load_method`](../src/utils/result_io.py) returns `None` for missing optional fields. The cost analyses require native fit and inference times for every fold of every dataset in the task, plus measured search time whenever tuning was used. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
 
 With the private results and prepared datasets in place, verify the release and run the 14 offline notebooks that read existing results without fitting models. Run these commands from the checkout root.
 
@@ -96,7 +96,7 @@ Rerunning these checks requires private inputs. The paired runs are stored separ
 
 ## Reproduce the CreditArena figure
 
-[Figure S35](../notebooks/paper/Supplement_CreditArena.ipynb) uses the [archived interface](https://huggingface.co/spaces/AndreasG2001/CreditArena/tree/e2d95820381d599d89577b58abce672c2ccb0b03) shown in the paper. The live controls may change over time. The first run retrieves the archived display assets, rebuilds both task views from the public v1 Parquet files and verifies the result against the paper snapshot. Later runs reuse the verified cache. To run just this notebook, install Chromium once or use the Chrome option below.
+[Figure S35](../notebooks/paper/Supplement_CreditArena.ipynb) uses the [archived interface](https://huggingface.co/spaces/AndreasG2001/CreditArena/tree/4aa4e0ff7fb58b45bea3fef5ef207d52b7ccdcbd) shown in the paper. The live controls may change over time. The first run retrieves the archived display assets, rebuilds both task views from the public v1 Parquet files and verifies the result against the paper snapshot. Later runs reuse the verified cache. To run just this notebook, install Chromium once or use the Chrome option below.
 
 ```bash
 python -B -m src.utils.dev run --extra dev -- python -m playwright install chromium
