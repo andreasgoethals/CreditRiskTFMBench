@@ -98,7 +98,7 @@ Rerunning these checks requires private inputs. The paired runs are stored separ
 
 ## Reproduce the CreditArena figure
 
-[Figure S35](../notebooks/paper/Supplement_CreditArena.ipynb) uses the [archived interface](https://huggingface.co/spaces/AndreasG2001/CreditArena/tree/4aa4e0ff7fb58b45bea3fef5ef207d52b7ccdcbd) shown in the paper. The live controls may change over time. The first run retrieves the archived display assets, rebuilds both task views from the public v1 Parquet files and verifies the result against the paper snapshot. Later runs reuse the verified cache. To run just this notebook, install Chromium once or use the Chrome option below.
+[Figure S35](../notebooks/paper/Supplement_CreditArena.ipynb) uses the [archived interface](https://huggingface.co/spaces/AndreasG2001/CreditArena/tree/b34e384f5c960e6c0fd40b43922a8a49b0afe22a) shown in the paper. The live controls may change over time. The first run retrieves the archived display assets, rebuilds both task views from the public v1 Parquet files and verifies the result against the paper snapshot. Later runs reuse the verified cache. To run just this notebook, install Chromium once or use the Chrome option below.
 
 ```bash
 python -B -m src.utils.dev run --extra dev -- python -m playwright install chromium

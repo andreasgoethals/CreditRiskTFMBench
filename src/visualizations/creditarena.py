@@ -20,13 +20,13 @@ from src.utils.paper_figures import BY_PANEL
 from src.utils.paths import cache_root, figure_root, writable_results
 from src.visualizations.rendering import INLINE_DPI, PUBLICATION_DPI
 
-SPACE_REVISION = "4aa4e0ff7fb58b45bea3fef5ef207d52b7ccdcbd"
+SPACE_REVISION = "b34e384f5c960e6c0fd40b43922a8a49b0afe22a"
 INTERFACE = (
     "analysis.js", "app.js", "brand.svg", "datasets-v1.json", "frontier.js",
     "index.html", "release.json", "releases.js", "stats.js", "style.css",
 )
 FILES = (*INTERFACE, "v1/lgd.json", "v1/pd.json")
-DIGEST = "0da249e1bb5cefb28a3e985d0b7b86cb22c6ca844043ef1a415f7f9931a2105b"
+DIGEST = "2f5e0a810916acdbfe43c4f20db5e18c6ccefd4538d5fe95f634ac9b39da88fd"
 ORIGIN = "https://creditarena.invalid/"
 WIDTH = 980
 PAPER_WIDTH = 6.4  # inches
