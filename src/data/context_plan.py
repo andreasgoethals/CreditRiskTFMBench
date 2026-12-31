@@ -1,4 +1,4 @@
-"""Reproducible row selections for the Experiment 2 labelled-context curves."""
+"""Reproducible row selections for the Experiment 2 labeled-context curves."""
 
 from pathlib import Path
 

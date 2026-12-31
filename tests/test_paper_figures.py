@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from src.utils.generate_captions import generate_captions, latex_caption_block
-from src.utils.paper_figures import BY_PANEL, DIAGNOSTICS, FIGURES, panel_caption
+from src.utils.paper_figures import BY_PANEL, DIAGNOSTICS, FIGURES, RESPONSES, panel_caption
 from src.visualizations.revision_curves import _axis
 
 
@@ -62,6 +62,18 @@ def test_diagnostic_captions_follow_the_notebook_and_stay_out_of_the_paper_index
         inline = panel_caption(stem)
         assert inline.startswith(f"**Figure {figure.number}.**")
         assert "$" not in inline and "\\" not in inline
+
+
+def test_response_captions_have_their_own_numbering(tmp_path):
+    root = tmp_path / "output"
+    directory = root / "figures" / "paper" / "Response_letter"
+    directory.mkdir(parents=True)
+    for figure in RESPONSES:
+        (stem,) = figure.panels
+        (directory / f"{stem}.pdf").touch()
+    assert generate_captions(root) == []
+    entries = json.loads((directory / "_figures.json").read_text("utf-8"))
+    assert [entry["figure"] for entry in entries] == ["R3", "R4", "R5", "R6"]
 
 
 def test_partial_paper_run_does_not_claim_missing_panels(tmp_path):

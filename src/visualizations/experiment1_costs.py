@@ -91,7 +91,7 @@ def common_cost_panel(panel, metric):
 
 
 def inference_cost_heatmap(panel, task_name, out_dir):
-    """Fold-mean batch prediction time per 1,000 test rows, one cell per method and dataset."""
+    """Fold-mean inference time per 1,000 test observations, one cell per method and dataset."""
     from matplotlib.ticker import FixedLocator, FuncFormatter
 
     from src.visualizations.experiment_plots import _color_foundation_ticks
@@ -111,7 +111,7 @@ def inference_cost_heatmap(panel, task_name, out_dir):
     ax.set_facecolor("#e6e6e6")
     sns.heatmap(table, cmap="YlGnBu", norm=norm, annot=labels, fmt="", linewidths=.4,
                 linecolor="white", annot_kws={"fontsize": 7.6}, xticklabels=columns, yticklabels=True,
-                cbar_kws={"label": "Prediction time per 1,000 rows", "pad": .015, "aspect": 40}, ax=ax)
+                cbar_kws={"label": "Inference time per 1,000 observations", "pad": .015, "aspect": 40}, ax=ax)
     cbar = ax.collections[0].colorbar
     if norm is not None:
         ticks = [t for t in (1e-4, 1e-3, .01, .1, 1, 10, 60, 600) if norm.vmin <= t <= norm.vmax]
@@ -120,7 +120,7 @@ def inference_cost_heatmap(panel, task_name, out_dir):
         cbar.ax.minorticks_off()
     cbar.ax.tick_params(labelsize=9)
     cbar.set_label("Five-fold mean time" + (" (log scale)" if norm is not None else ""), fontsize=10, fontweight="normal")
-    ax.set_title(f"{task_name} · Prediction time per 1,000 test rows", fontsize=13, fontweight="bold", pad=8)
+    ax.set_title(f"{task_name} · Inference time per 1,000 test observations", fontsize=13, fontweight="bold", pad=8)
     ax.set(xlabel="", ylabel="")
     ax.tick_params(axis="both", length=0, labelsize=9.5)
     ax.tick_params(axis="y", rotation=0)
@@ -133,10 +133,10 @@ def inference_cost_heatmap(panel, task_name, out_dir):
 # ---------------------------------------------------------------------------
 #  Where does a deployment's compute budget actually go?
 # ---------------------------------------------------------------------------
-# Show elapsed seconds and stage shares separately so that large differences
-# in total cost do not obscure which stage dominates each method.
+# Show elapsed seconds and phase shares separately so that large differences
+# in total cost do not obscure which phase dominates each method.
 
-#: One colour per cost stage, reused by every cost figure in the project.
+#: One color per phase, reused by every cost figure in the project.
 # An ordinal teal ramp for the steps of one pipeline, with purple for the extra
 # validation pass. Both stay clear of the model-class palette.
 PHASE_COLORS = {
@@ -146,14 +146,14 @@ PHASE_COLORS = {
     VALIDATION_PHASE: "#9886B8",
     "total": "#262626",
 }
-#: Text colour that stays readable on each stage colour.
+#: Text color that stays readable on each phase color.
 PHASE_INK = {"hpo_time": "white", "fit_time": "white", "predict_time": "#1d1d1d",
              VALIDATION_PHASE: "#1d1d1d", "total": "white"}
 PHASE_LABELS = {
-    "hpo_time": "Hyperparameter search",
-    "fit_time": "Final fit / context setup",
-    "predict_time": "Held-out inference",
-    VALIDATION_PHASE: "Validation inference",
+    "hpo_time": "HPO",
+    "fit_time": "Train/Fit",
+    "predict_time": "Inference",
+    VALIDATION_PHASE: "Inference (validation)",
 }
 
 
@@ -169,14 +169,14 @@ def phase_summary(panel, statistic="median"):
 
 
 def timing_summary(panel):
-    """Report the same total and per-1,000-row times used for the frontiers."""
+    """Report the same total and times per 1,000 observations used for the frontiers."""
     summary = phase_summary(panel)
     prediction = benchmark_medians(panel, panel[["seconds_per_1000"]])
     return summary.join(prediction)
 
 
 def pooled_phase_budget(panel):
-    """Show shares of actual seconds spent alongside the usual median runtime and fold count."""
+    """Show shares of actual seconds spent alongside the usual median time and fold count."""
     phases = _comparison_phases(panel)
     costs = _fold_costs(panel, phases)
     complete = costs.loc[costs["total"].notna()].groupby(panel["method"])
@@ -206,7 +206,7 @@ def _fmt_seconds(value):
 
 
 def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
-    """Dataset medians of fold-averaged stage durations and total times."""
+    """Dataset medians of fold-averaged phase durations and total times."""
     from matplotlib.patches import Patch
 
     from src.visualizations.experiment_plots import _color_foundation_ticks
@@ -251,7 +251,7 @@ def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
     ax.set_ylim(-.6, len(methods) - .4)
     ax.grid(axis="y", visible=False)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.set_title(f"{task_name} · Runtime by evaluation stage", fontsize=13, fontweight="bold")
+    ax.set_title(f"{task_name} · Compute time by phase", fontsize=13, fontweight="bold")
     ax.set_xlabel("Median time per fold (log scale)", fontsize=10.5)
     handles = [Patch(color=PHASE_COLORS[p], label=PHASE_LABELS.get(p, "Total time"))
                for p in phases]
@@ -263,7 +263,7 @@ def cost_phase_bars(panel, task_name, out_dir, *, legend_columns=3):
 
 
 def cost_composition_bars(panel, task_name, out_dir):
-    """Stage shares of pooled wall time, alongside the median dataset time and fold count."""
+    """Phase shares of pooled wall time, alongside the median dataset time and fold count."""
     from matplotlib.patches import Patch
 
     from src.visualizations.experiment_plots import _color_foundation_ticks
@@ -312,7 +312,7 @@ def cost_composition_bars(panel, task_name, out_dir):
     _color_foundation_ticks(ax, axis="y")
     ax.set_ylim(-.6, len(methods) - .4)
     ax.tick_params(labelsize=9.5, length=0)
-    ax.set_xlabel("Share of pooled runtime (%)", fontsize=10.5)
+    ax.set_xlabel("Share of total time (%)", fontsize=10.5)
     fig.suptitle(f"{task_name} · Where evaluation time is spent", fontsize=13, fontweight="bold")
     ax.grid(False)
     ax.spines[["top", "right"]].set_visible(False)

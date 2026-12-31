@@ -43,7 +43,7 @@ from src.utils.paths import (  # noqa: E402
 from src.utils.releases import published  # noqa: E402
 
 # Training examples, paired diagnostics and browser captures have extra requirements.
-RUN_SKIP = {"Individual_Method_Runner", "Benchmark_diagnostics", "Supplement_CreditArena"}
+RUN_SKIP = {"Individual_Method_Runner", "Benchmark_diagnostics", "Response_letter", "Supplement_CreditArena"}
 # Opt in by explicit path after review. The general PD notebook also fits HMEQ
 # controls, even though its other plots only read recorded predictions.
 ANALYSIS_ONLY = frozenset({
@@ -455,7 +455,7 @@ def _experiments_of(targets: Sequence[Path]) -> list[str]:
     """The ``experimentN`` result folders the target notebooks read from."""
     experiments = {f"experiment{m.group(1)}"
                    for p in targets if p.stem != "Experiment0" and (m := _EXP_STEM_RE.match(p.stem))}
-    if any(p.stem == "Benchmark_diagnostics" for p in targets):
+    if any(p.stem in {"Benchmark_diagnostics", "Response_letter"} for p in targets):
         experiments.add("experiment1")
     return sorted(experiments)
 
@@ -684,7 +684,7 @@ def run(targets: list[Path], *, py: Path | None, do_clear: bool, do_execute: boo
     On failure the tail of nbconvert's output is shown so the error is visible.
     ``jobs > 1`` runs that many notebooks concurrently (each is its own kernel
     subprocess); completion lines then appear in finish order, and on a failure
-    without ``--continue-on-error`` the queued notebooks are cancelled while the
+    without ``--continue-on-error`` the queued notebooks are canceled while the
     already-running ones finish.
     """
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -767,7 +767,7 @@ def run(targets: list[Path], *, py: Path | None, do_clear: bool, do_execute: boo
                     steps, block, dt = fut.result()
                 except CancelledError:
                     cancelled.append(stem)
-                    print(f"{prefix}-- cancelled (earlier failure)")
+                    print(f"{prefix}-- canceled (earlier failure)")
                     continue
                 except subprocess.CalledProcessError as exc:
                     print(f"{prefix}{M_FAIL}  (exit {exc.returncode})")
@@ -815,7 +815,7 @@ def run(targets: list[Path], *, py: Path | None, do_clear: bool, do_execute: boo
     if failed:
         summary += f", {len(failed)} FAILED: {', '.join(failed)}"
     if cancelled:
-        summary += f", {len(cancelled)} cancelled"
+        summary += f", {len(cancelled)} canceled"
     print(summary)
     return 1 if failed else 0
 

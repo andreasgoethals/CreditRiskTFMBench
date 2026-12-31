@@ -49,7 +49,7 @@ def test_analysis_only_excludes_training_diagnostics_and_network(capsys):
     assert all(runner._notebook_key(p) in printed for p in approved)
     assert {p.stem for p in runner.discover_notebooks(include_exempt=True) if p not in approved} == {
         "Experiment0", "Individual_Method_Runner", "Experiment1.1-PD",
-        "Benchmark_diagnostics", "Supplement_CreditArena",
+        "Benchmark_diagnostics", "Response_letter", "Supplement_CreditArena",
     }
     for args in (["--all"], ["general"], ["Experiment1.1-PD"]):
         with pytest.raises(SystemExit):

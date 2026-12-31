@@ -39,9 +39,9 @@ const labels = {
   Explained_Variance: 'Explained variance',
   Pearson_Corr: 'Pearson correlation',
   Spearman_Corr: 'Spearman correlation',
-  fit_time: 'Training / fit time',
+  fit_time: 'Train/Fit time',
   predict_time: 'Inference time',
-  total_time: 'Total compute time',
+  total_time: 'Total time',
   hpo_time: 'HPO time',
 };
 const timeKeys = ['total_time', 'hpo_time', 'fit_time', 'predict_time'];
@@ -662,7 +662,7 @@ function details(id, only) {
           ? 'These ranks compare only the four representatives. The selection step uses all eligible methods.'
           : 'Ranks compare five-fold means among the methods in this comparison. Scroll across to see all folds.',
       ) +
-      `<h3>Compute ${scale ? 'per 1,000 test rows' : 'per fold'}</h3><div class="cards">${timeKeys.map((k) => card(label(k), secs(times(source, only ? [only] : sets, id, k, timing, scale)))).join('')}</div>` +
+      `<h3>Compute ${scale ? 'per 1,000 test observations' : 'per fold'}</h3><div class="cards">${timeKeys.map((k) => card(label(k), secs(times(source, only ? [only] : sets, id, k, timing, scale)))).join('')}</div>` +
       note(
         `${only || single() ? 'Mean of five folds' : (timing.startsWith('median') ? 'Median' : 'Mean') + ' across selected datasets'}. Missing times appear as dashes.`,
       ) +
@@ -1189,11 +1189,11 @@ function efficiency() {
   const canScale = sets.every((d) => Number.isInteger(profile?.[d]?.rows) && profile[d].rows >= 5);
   if (!canScale) perThousand = false;
   const timing = single() ? 'mean' : costAgg;
-  const unit = perThousand ? 'per 1,000 test rows' : 'per fold';
+  const unit = perThousand ? 'per 1,000 test observations' : 'per fold';
   const measure = label(clock);
   const title =
     (timing === 'mean' ? 'Mean ' : 'Median ') +
-    (clock === 'hpo_time' ? measure : measure.toLowerCase()) +
+    (['hpo_time', 'fit_time'].includes(clock) ? measure : measure.toLowerCase()) +
     ' ' +
     unit;
   const timed = rows
@@ -1207,9 +1207,9 @@ function efficiency() {
     'perThousand',
     'Time unit',
     'Per fold',
-    'Per 1,000 rows',
+    'Per 1,000 observations',
     canScale
-      ? 'Divide each fold’s time by its test rows and multiply by 1,000. For HPO and training, this spreads the cost across the predictions made in that fold.'
+      ? 'Divide each fold’s time by its number of test observations and multiply by 1,000. For HPO and Train/Fit, this spreads the cost across the predictions made in that fold.'
       : 'This release lacks verified test sizes for one or more selected datasets.',
   );
   const zero = timed.some((r) => r.cost === 0);
@@ -1277,9 +1277,9 @@ function efficiency() {
   const allZero = timed.every((r) => r.cost === 0);
   const timeNotes = {
     total_time:
-      'Total compute time includes HPO (hyperparameter optimization), final fitting or context preparation, and test inference.',
+      'Total time is the sum of HPO (hyperparameter optimization), Train/Fit and Inference.',
     fit_time:
-      'This measures the final model fit or context preparation. HPO and test inference are timed separately.',
+      'Train/Fit measures the final fit with the selected settings or, for a TFM, preparation of the labeled context. It excludes time spent tuning.',
     predict_time: perThousand
       ? ''
       : 'Inference time covers the entire test fold. Fold sizes vary across datasets.',
@@ -1289,7 +1289,7 @@ function efficiency() {
     (timeNotes[clock] ? note(timeNotes[clock]) : '') +
     (perThousand
       ? note(
-          'Times are scaled to 1,000 test rows within each fold before averaging. This measures cost per 1,000 predictions at the observed batch sizes.',
+          'Times are scaled to 1,000 test observations within each fold before averaging. This measures cost per 1,000 predictions at the observed batch sizes.',
         )
       : '') +
     (zero && axis === 'log'
@@ -1547,11 +1547,11 @@ $('guide').onclick = () =>
     'How to read CreditArena',
     `<h3>1 · Choose a prediction task</h3><p>PD predicts whether a borrower defaults. LGD estimates the share lost following default. AUC and R² are the primary scores. Arrows mark which direction is better.</p>
 <h3>2 · Choose how to compare</h3><p>Use Release next to the logo to see which methods and datasets were evaluated together. Use Model versions to filter the methods within that release.</p>
-<p>Each dataset contributes the mean of five held-out folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
+<p>Each dataset contributes the mean of five test folds. Summarize those means or their within-dataset ranks by mean or median. The best rank is 1. Ties share the average of their rank positions. Each fold contributes one win, divided equally among methods tied for best.</p>
 <p>Normalized scores put each dataset on a scale from 0 (worst) to 1 (best). Equal-score datasets contribute no normalized value. Signed bias is ranked and scaled by distance from zero. Change families or versions to recompute ranks, normalized scores, wins and tests for those methods. Search only hides rows. Latest only keeps the newest generation tested for each model, including its variants.</p>
 <h3>3 · Explore datasets and methods</h3><p>The Datasets tab summarizes the full release, independent of filters. Choose Columns to compare dataset structure, missing values and the range of scores.</p><p>Performance by dataset compares methods within each dataset. The win/loss matrix compares each pair across datasets. Select a cell there to open Head to head. A method wins only when its five-fold mean is strictly better.</p>
 <h3>4 · Read the efficiency frontier</h3><p>Each point represents a method. Farther left means less time, and lower means better performance. With raw AUC or R² scores, the vertical axis shows one minus the score. The default uses mean performance and median time across datasets. Select Frontier detail to zoom in, or Locate to highlight any method.</p>
-<p>Total compute time includes hyperparameter optimization (HPO), final fitting or context preparation, and test inference. A fold without tuning has zero HPO time. Select Per 1,000 rows to spread the chosen cost across the test predictions in each fold.</p>
+<p>Total time is the sum of three phases: HPO (hyperparameter optimization), Train/Fit and Inference. Train/Fit measures the final fit with the selected settings or, for a TFM, preparation of the labeled context. It excludes time spent tuning. Inference is the time to predict the test fold. A fold without tuning has zero HPO time. Select Per 1,000 observations to spread the chosen cost across the test predictions in each fold.</p>
 <h3>5 · Inspect the evidence</h3><p>Select a method to see its five fold scores per dataset. A dash in the timing summary means the method lacks complete timings across the task. This rule applies even when you select a single dataset.</p>
 <p>Statistical tests compare mean ranks across datasets. The family comparison selects one method from each of three families, adds a fixed regression baseline and reranks the four. Selection on the same datasets makes this comparison exploratory.</p><p>TFM stands for tabular foundation model. Use the results for research comparisons. Performance on a particular lending portfolio may differ.</p>${link(docs + 'CREDITARENA.md', 'User guide')} · ${link(repo, 'Benchmark protocol')} · ${link($('source').href, 'Fold data')}`,
   );

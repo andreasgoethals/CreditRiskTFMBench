@@ -91,7 +91,7 @@ def _validate_row(path, point, protocol, task, axis, metric):
     setting = point[axis]
     if protocol == "fixed_context":
         if type(setting) is not int or setting < 1:
-            raise ValueError("Invalid labelled-context size.")
+            raise ValueError("Invalid labeled-context size.")
         name = f"context-{setting}"
     elif type(setting) not in (int, float) or not 0 < setting < 1:
         raise ValueError("Invalid default prevalence.")

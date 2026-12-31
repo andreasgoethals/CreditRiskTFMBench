@@ -78,7 +78,7 @@ def notebook_report(
     sections: Sequence[Section],
     echo: bool = True,
 ) -> str:
-    """Print (and return) ONE labelled text report for a whole notebook.
+    """Print (and return) ONE labeled text report for a whole notebook.
 
     Args:
         title: Report title, e.g. ``"Experiment 1 - PD"``.
@@ -124,7 +124,7 @@ __all__ = ["Section", "capture", "section", "notebook_report"]
 def preview(value: Any, *, label: str | None = None) -> None:
     """Render ``value`` in the notebook without printing it.
 
-    Falls back to no-op-safe behaviour outside IPython (e.g. under pytest), so
+    Falls back to no-op-safe behavior outside IPython (e.g. under pytest), so
     calling it from a plain Python process is harmless.
     """
     try:

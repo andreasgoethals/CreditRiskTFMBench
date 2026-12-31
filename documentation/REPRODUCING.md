@@ -62,7 +62,7 @@ output/experiment1/
 └── summaries/v1/
 ```
 
-Each partition stores the original metrics and prediction bytes for all methods added to a dataset in that version. Later versions reference unchanged results without copying them. [`load_method`](../src/utils/result_io.py) returns `None` for missing optional fields. The cost analyses require native fit and inference times for every fold of every dataset in the task, plus measured search time whenever tuning was used. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
+Each partition stores the original metrics and prediction bytes for all methods added to a dataset in that version. Later versions reference unchanged results without copying them. [`load_method`](../src/utils/result_io.py) returns `None` for missing optional fields. The cost analyses require native Train/Fit and Inference times for every fold of every dataset in the task, plus the HPO time whenever tuning was used. Individual outcomes, validation arrays, predictions and the private inventory stay out of public releases.
 
 With the private results and prepared datasets in place, verify the release and run the 14 offline notebooks that read existing results without fitting models. Run these commands from the checkout root.
 
@@ -75,11 +75,11 @@ The runner saves each completed notebook in place under `notebooks/`, with table
 
 For a separate validation run, set `TABPFN_ANALYSIS_ROOT` to the complete result tree and `TABPFN_OUTPUT_ROOT` to an empty report directory. Pass `--output-only` to keep the tracked notebooks unchanged. Diagnostic notebooks go to `notebook-checks/` under the benchmark cache. The development launcher keeps that cache, Ruff, pytest and Jupyter scratch outside the checkout.
 
-Experiments 2 and 3 use separate row plans and [curve databases](../src/utils/curve_store.py). Each `points.sqlite3` holds all settings, folds and draws for one dataset and method. The analysis reads the scores without loading the held-out predictions.
+Experiments 2 and 3 use separate row plans and [curve databases](../src/utils/curve_store.py). Each `points.sqlite3` holds all settings, folds and draws for one dataset and method. The analysis reads the scores without loading the test-fold predictions.
 
 Use `--list` to preview a selection. The default run adds two notebooks that can train models. Experiment 0 runs a small preflight and the [general PD analysis](../notebooks/general/Experiment1.1-PD.ipynb) fits HMEQ controls when the inputs are available.
 
-To run **all 19**, including the [XGBoost example](../notebooks/general/Individual_Method_Runner.ipynb), [paired diagnostics](../notebooks/paper/Benchmark_diagnostics.ipynb) and [CreditArena capture](#reproduce-the-creditarena-figure), prepare the [diagnostic inputs](#reproduce-the-paired-diagnostics) and use the command below. The capture needs a browser and internet access on the first run.
+To run **all 20**, first prepare the [paired diagnostics](#reproduce-the-paired-diagnostics) and the [learning curves for the response figures](#reproduce-the-response-figures). The full run also trains the [XGBoost example](../notebooks/general/Individual_Method_Runner.ipynb) and captures [CreditArena](#reproduce-the-creditarena-figure). The capture needs a browser and internet access on the first run.
 
 ```bash
 python -B -m src.utils.dev run --extra dev -- python -m src.utils.run_notebooks --all
@@ -92,9 +92,24 @@ In Python, call `run_all_notebooks()` from `src.utils.run_notebooks` in the proj
 The [diagnostics notebook](../notebooks/paper/Benchmark_diagnostics.ipynb) contains the executed figures and the commands for the additional fits. These checks are independent of the frozen v1 scores and do not enter CreditArena.
 
 - **Vehicle Loan.** Compare two checkpoints on identical samples and measure the gain from 96 additional labels. Repeat with newly simulated outcomes on private predictors. Both tasks use the same checkpoint versions and runtime.
-- **HMEQ.** Verify the ordering of held-out pairs, check repeated predictors and compare refits with and without debt-to-income and with shuffled labels.
+- **HMEQ.** Verify the ordering of test pairs, check repeated predictors and compare refits with and without debt-to-income and with shuffled labels.
 
 Rerunning these checks requires private inputs. The paired runs are stored separately under `output/experiment1/diagnostics/paired/`. The general PD notebook reads the paired Vehicle Loan run when available and can also read the earlier standalone run. Keep predictions and split indices private.
+
+## Reproduce the response figures
+
+The [response notebook](../notebooks/paper/Response_letter.ipynb) draws all figures in the response to the reviewers. It repeats the efficiency frontiers of the paper and adds the figures that appear only in the letter.
+
+One figure needs extra fits. [`exposure_curves.py`](../src/utils/exposure_curves.py) repeats Experiment 2 on Vehicle Loan with TabPFNv2 and Real-TabPFN. It reuses the planned rows after checking that the data and the selection are unchanged. Run it in an environment with a CUDA build of PyTorch. Use `--parts` and `--part` to divide the work between processes.
+
+```bash
+python -m src.utils.exposure_curves
+python -B -m src.utils.dev run --extra dev -- python -m src.utils.run_notebooks paper/Response_letter -j 1 --no-md
+```
+
+The diagnostic plan and fits live under `experiment1/diagnostics/exposure_curves/` in the results tree (by default, `output/`). The notebook reads both checkpoints from the same analysis tree as the main results. It requires all 1,825 fits per checkpoint, with matching row plans. If these files are already available, run only the notebook command.
+
+Figure R5 compares both checkpoints at 76 training sizes. The dashed line estimates the gain from 100 additional labels using the mean TabPFNv2 learning curve. The notebook interpolates between measured sizes on the log scale. The earlier 96-label diagnostic above uses separate paired fits and a different test panel.
 
 ## Reproduce the CreditArena figure
 

@@ -364,7 +364,7 @@ def _packed_shard_paths(out_dir: Path, method_base: str) -> list[Path]:
 
     Experiment 2/3 split a single cell's sweep points across MANY array tasks
     so they run in parallel; each task writes its OWN ``<method>__shard_<id>.json``
-    (sole writer, no lock). Skip-checks, resubmit gap-scans and the summariser
+    (sole writer, no lock). Skip-checks, resubmit gap-scans and the summarizer
     therefore read the UNION across these shard files plus any legacy unsharded
     ``<method>.json`` (older runs / local single-process runs).
     """
@@ -395,7 +395,7 @@ def save_packed_point(
     run in parallel -- each shard file has a single writer, so this
     read-modify-write never races another writer. ``shard=None`` writes the
     legacy single ``<method_base>.json`` (local single-process runs). Written
-    atomically. Skip / summarise / resubmit all read the union across shards.
+    atomically. Skip / summarize / resubmit all read the union across shards.
     """
     writable_results(base)
     if published(base, experiment):
@@ -555,7 +555,7 @@ def parse_method_name(filename_stem: str) -> dict[str, Any]:
     """Inverse of :func:`build_method_name`.
 
     Returns ``{"method": <base>, "sweep": {axis: value, ...}}``. Unknown
-    suffixes are returned verbatim as strings (the summariser keeps them).
+    suffixes are returned verbatim as strings (the summarizer keeps them).
     """
     parts = filename_stem.split(_SWEEP_SEPARATOR)
     base = parts[0]

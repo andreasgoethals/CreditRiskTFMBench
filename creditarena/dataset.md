@@ -122,7 +122,7 @@ configs:
 
 [Explore the leaderboard](https://huggingface.co/spaces/AndreasG2001/CreditArena) · [Read the paper](https://arxiv.org/abs/2605.18147) · [View the code](https://github.com/andreasgoethals/CreditRiskTFMBench) · [Suggest a method or dataset](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/documentation/CONTRIBUTING.md)
 
-CreditArena compares methods for two credit risk prediction tasks. This Dataset contains the **held-out fold results from Experiment 1**. Each row describes one method on one test fold of one dataset. The release includes summary measures only. Borrower records and individual predictions stay private.
+CreditArena compares methods for two credit risk prediction tasks. This Dataset contains the **test fold results from Experiment 1**. Each row describes one method on one test fold of one dataset. The release includes summary measures only. Borrower records and individual predictions stay private.
 
 | Configuration | Primary measure | Datasets | Methods per dataset | Folds | Rows |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -164,9 +164,9 @@ Compare these results with the [v1 tables](https://github.com/andreasgoethals/Cr
 
 See the [metric implementation](https://github.com/andreasgoethals/CreditRiskTFMBench/blob/main/src/methods/method_metrics.py) for details. Null means unavailable or undefined. For example, 1,190 PD folds have no recorded H-measure.
 
-## Compare computation times
+## Compare compute times
 
-All times are in seconds per fold. `total_time` adds hyperparameter optimization (`hpo_time`), final training or context setup (`fit_time`) and inference on the entire test fold (`predict_time`). A skipped search takes zero seconds. Null means unmeasured.
+All times are in seconds per fold. `total_time` is the sum of three phases: HPO (hyperparameter optimization, `hpo_time`), Train/Fit (`fit_time`) and Inference on the entire test fold (`predict_time`). Train/Fit measures the final fit with the selected settings or, for a TFM, preparation of the labeled context. It excludes time spent tuning. HPO takes zero seconds for methods without tuning. Null means unmeasured.
 
 The files retain all recorded timings. For comparable costs, CreditArena includes a method only when every fold of every dataset in the task has complete timing, even if you select a single dataset. This leaves 26 PD methods and 23 LGD methods in v1. All methods remain eligible for performance comparisons.
 

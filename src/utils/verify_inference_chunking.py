@@ -14,7 +14,7 @@ This script verifies exactly that, on a dataset small enough that a single
 unchunked pass fits comfortably: it fits once, then scores the same split
 whole and in chunks, and reports the largest disagreement. A clean run is
 evidence that chunked inference on the large datasets is a memory
-optimisation and not a change of model.
+optimization and not a change of model.
 
 Run it on a GPU node, e.g.::
 

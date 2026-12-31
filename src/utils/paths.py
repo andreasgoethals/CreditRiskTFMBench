@@ -256,7 +256,7 @@ def processed_task_dirs(task: str) -> list[Path]:
 def results_root() -> Path:
     """Where result JSON/npz + summary CSVs are written.
 
-    Honours ``$TABPFN_RESULTS_ROOT`` (the SLURM scripts point it at project
+    Honors ``$TABPFN_RESULTS_ROOT`` (the SLURM scripts point it at project
     storage); otherwise defaults to ``<staging>/results`` when project storage
     exists, else the repo-local ``output/`` for laptop runs. The container
     profile requires a destination beneath its explicit PROJECT directory.
@@ -348,7 +348,7 @@ def logs_root() -> Path:
 def cache_root() -> Path:
     """Root for regenerable caches (joblib folds cache, TALENT scratch).
 
-    Honours ``$TABPFN_CACHE_ROOT``. Otherwise prefers ``$VSC_SCRATCH`` -- the
+    Honors ``$TABPFN_CACHE_ROOT``. Otherwise prefers ``$VSC_SCRATCH`` -- the
     cluster's temporary filesystem. Use the same external cache in a registered
     workstation checkout with or without the launcher. Unregistered checkouts
     retain the local ``.cache`` fallback.

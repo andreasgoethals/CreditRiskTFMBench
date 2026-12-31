@@ -14,7 +14,7 @@ Three views:
   the model beats the best constant decision and >1 that it does not.
 
 * :func:`profit_curve` -- profit as a function of decision threshold,
-  parametrised by per-prediction cost / benefit. Returns the optimal
+  parametrized by per-prediction cost / benefit. Returns the optimal
   threshold (max profit) and a thresholds-array suitable for plotting.
 
 * :func:`cost_sensitive_summary` -- one-shot dict containing both of the
@@ -60,7 +60,7 @@ DEFAULT_COSTS = CostMatrix()
 
 
 # ============================================================================
-#  Expected loss (cost-normalised)
+#  Expected loss (cost-normalized)
 # ============================================================================
 
 def expected_loss(
@@ -72,7 +72,7 @@ def expected_loss(
 
     With ``r = cost_ratio`` (false negative over false positive cost), an
     applicant is rejected when the predicted probability is at least
-    ``1 / (1 + r)`` (Elkan 2001). The normalised cost is
+    ``1 / (1 + r)`` (Elkan 2001). The normalized cost is
 
     .. math::
         L = \\frac{(r \\cdot FN + FP) / n}{\\min(r \\cdot P(D=1), P(D=0))}
@@ -121,7 +121,7 @@ def profit_curve(
     profits : (n_points,) ndarray
         Total profit at each threshold (sum over the full population).
     optimal_threshold : float
-        Threshold that maximises profit.
+        Threshold that maximizes profit.
     optimal_profit : float
         Profit at the optimal threshold.
 

@@ -79,7 +79,8 @@ def test_discover_runs_results_checking_but_skips_opt_in_notebooks(tmp_path):
     assert "Individual_Method_Runner" not in stems
     # ...but Results_Checking is never collected into All_Results.md.
     assert "Results_Checking" in rn.NO_COLLECT and "Individual_Method_Runner" in rn.NO_COLLECT
-    assert {"Individual_Method_Runner", "Benchmark_diagnostics", "Supplement_CreditArena"} == rn.RUN_SKIP
+    assert {"Individual_Method_Runner", "Benchmark_diagnostics", "Response_letter",
+            "Supplement_CreditArena"} == rn.RUN_SKIP
     assert rn.RUN_SKIP <= rn.NO_COLLECT
     assert rn.resolve_targets(["Benchmark_diagnostics"], nbdir) == [
         nbdir / "Benchmark_diagnostics.ipynb"
@@ -328,7 +329,7 @@ def test_csv_only_analysis_does_not_require_release(tmp_path, monkeypatch):
 # changes, so with `-j N` a notebook read/write can fail with a transient
 # OSError -- observed on Windows as
 # "OSError: [Errno 22] Invalid argument: '<notebook>.ipynb'", which killed a
-# 12-notebook run at notebook 7 and cancelled the 5 behind it.
+# 12-notebook run at notebook 7 and canceled the 5 behind it.
 
 
 class TestTransientIoIsRetried:

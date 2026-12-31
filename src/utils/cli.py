@@ -98,7 +98,7 @@ def cmd_context_plan(
     task: str | None = typer.Option(None, help="Limit planning to pd or lgd."),
     out_dir: Path | None = typer.Option(None, help="Directory for the per-dataset row plans."),
 ) -> None:
-    """Prepare the labelled-context Experiment 2 samples without fitting any models."""
+    """Prepare the labeled-context Experiment 2 samples without fitting any models."""
     from src.data.context_plan import write_context_plans
     destination = out_dir or _results_root() / "experiment2" / "manifests" / "context"
     for path in write_context_plans(destination, task):
@@ -1061,7 +1061,7 @@ def cmd_slurm_task(
     # Unique-per-array-task shard id so Experiment 2/3 cells split across many
     # tasks each write their OWN packed shard file (sole writer, no lock). The
     # array job id namespaces it across partitions/resubmissions so replicated
-    # or re-submitted tasks never collide on a file; skip / summarise read the
+    # or re-submitted tasks never collide on a file; skip / summarize read the
     # union across all shards.
     _job = (os.environ.get("SLURM_ARRAY_JOB_ID") or os.environ.get("SLURM_JOB_ID") or "").strip()
     shard = f"{_job}_{array_id}" if _job else str(array_id)

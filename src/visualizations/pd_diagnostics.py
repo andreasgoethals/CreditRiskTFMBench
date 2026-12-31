@@ -34,7 +34,7 @@ def vehicle_results(folder=OUTPUT):
                         raise ValueError("Vehicle Loan test panels differ")
                     support = run["support"]
                     if len(support) != size + (HEAD_START if bonus else 0):
-                        raise ValueError("Unexpected labelled context size")
+                        raise ValueError("Unexpected labeled context size")
                     if base is not None and not np.array_equal(support[:size], base):
                         raise ValueError("Models did not share the same base context")
                     base = support[:size]
@@ -47,8 +47,8 @@ def vehicle_results(folder=OUTPUT):
 def plot_vehicle(frame, out_dir):
     """Compare continued pretraining with extra labels on Vehicle Loan.
 
-    Left: mean held-out AUC against the number of labelled loans for TabPFN v2,
-    the same model given 96 extra labelled loans (a known head start), and
+    Left: mean AUC against the number of labeled loans for TabPFN v2,
+    the same model given 96 extra labeled loans (a known head start), and
     Real-TabPFN, whose pretraining included Vehicle Loan. Right: the paired
     gain over TabPFNv2 on the same loans, fold by fold. Continued pretraining
     involved many tables, so the gap cannot be attributed to Vehicle Loan alone.
@@ -64,7 +64,7 @@ def plot_vehicle(frame, out_dir):
     styles = {
         "TabPFNv2": dict(color="#4D4D4D", marker="o", ls="-", label="TabPFNv2 on the base sample"),
         "TabPFNv2 + extra labels": dict(color="#2e9e44", marker="s", ls="--",
-                                        label=f"TabPFNv2 with {HEAD_START} additional labeled loans"),
+                                        label=f"TabPFNv2 with {HEAD_START} additional labeled observations"),
         "Real-TabPFN": dict(color="#0072B2", marker="D", ls="-",
                             label="Real-TabPFN on the base sample after continued pretraining on real tables"),
     }
@@ -104,12 +104,12 @@ def plot_vehicle(frame, out_dir):
         ax.xaxis.set_minor_locator(NullLocator())
         ax.set_xticklabels([f"{n:,}" for n in sizes])
         ax.set_xlim(sizes[0] / 1.6, sizes[-1] * 1.45)
-        ax.set_xlabel("Base training labels (log scale)", fontsize=9.2)
+        ax.set_xlabel("Base training observations (log scale)", fontsize=9.2)
         ax.tick_params(labelsize=8.8)
         ax.grid(True, color="#e6e6e6", lw=.6)
         ax.grid(False, which="minor")
         ax.spines[["top", "right"]].set_visible(False)
-    left.set_ylabel("Mean held-out AUC", fontsize=9.6, fontweight="bold")
+    left.set_ylabel("Mean AUC", fontsize=9.6, fontweight="bold")
     right.set_ylabel("AUC difference from TabPFNv2", fontsize=9.6, fontweight="bold")
     left.set_title("A · Discrimination", fontsize=10.2, fontweight="bold", loc="left")
     right.set_title("B · Paired differences (dots show folds)", fontsize=10.2, fontweight="bold", loc="left")
@@ -166,12 +166,12 @@ _FOUNDATION_BLUE, _BOOSTING_ORANGE, _BASELINE_GREY = "#0072B2", "#E69F00", "#6b6
 
 
 def plot_hmeq(scores, out_dir):
-    """Is HMEQ's near-perfect AUC an artefact of leakage, or real signal?
+    """Is HMEQ's near-perfect AUC an artifact of leakage, or real signal?
 
     Four blocks, each answering one question. (A) Is TabPFN-3.5 alone? The
     benchmark models on the same test folds. (B) Do near-duplicate rows or the
     debt-to-income field drive it? The same TabPFN-3.5 predictions scored on
-    restricted test rows. (C) Where is the signal? A boosting model refitted
+    restricted test observations. (C) Where is the signal? A boosting model refitted
     with information removed or labels shuffled. (D) Paired TabPFN refits,
     when available. Dots are folds; the diamond and printed value are the mean.
     """
@@ -182,8 +182,8 @@ def plot_hmeq(scores, out_dir):
             ("tabpfn_v3_5", "TabPFN-3.5", _FOUNDATION_BLUE),
             ("catboost", "CatBoost", _BOOSTING_ORANGE),
             ("LogReg", "Logistic regression", _BASELINE_GREY)]),
-        ("B · Same TabPFN-3.5 predictions, restricted test rows", [
-            ("TabPFN-3.5: near matches excluded", "Near-duplicate rows removed", _FOUNDATION_BLUE),
+        ("B · Same TabPFN-3.5 predictions, restricted test observations", [
+            ("TabPFN-3.5: near matches excluded", "Near-duplicate observations removed", _FOUNDATION_BLUE),
             ("TabPFN-3.5: DEBTINC present", "Debt-to-income recorded", _FOUNDATION_BLUE),
             ("TabPFN-3.5: DEBTINC missing", "Debt-to-income missing", _FOUNDATION_BLUE)]),
         ("C · Boosting refitted with altered inputs", [
@@ -235,7 +235,7 @@ def plot_hmeq(scores, out_dir):
                  fontweight="bold", va="center")
     left = min(.4, np.floor((scores.auc.min() - .02) * 10) / 10)
     axes[-1].set_xlim(left, 1.02)
-    axes[-1].set_xlabel("Held-out AUC", fontsize=10)
+    axes[-1].set_xlabel("AUC", fontsize=10)
     fig.suptitle("HMEQ · Robustness of the observed AUC", fontsize=12.5, fontweight="bold")
     handles = [Line2D([], [], ls="", marker="o", mec="#4d4d4d", mfc="white", ms=5, label="One fold"),
                Line2D([], [], ls="", marker="D", color="#4d4d4d", ms=5, label="Mean of five folds"),

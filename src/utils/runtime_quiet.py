@@ -1,4 +1,4 @@
-"""Centralised suppression of high-volume, non-actionable log noise.
+"""Centralized suppression of high-volume, non-actionable log noise.
 
 Calling :func:`configure_quiet_runtime` once early in a process silences the
 chatter observed on the cluster (tens of thousands of lines per run):

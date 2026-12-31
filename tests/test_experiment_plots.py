@@ -553,7 +553,7 @@ class TestClassLegendPlacement:
         assert legend is not None
         # One row: ncol == the number of classes present.
         assert legend._ncols == len(legend.legend_handles) == 4
-        # Anchored to the horizontal CENTRE of the axes, just above it -- the
+        # Anchored to the horizontal CENTER of the axes, just above it -- the
         # old placement was bbox_to_anchor=(0.0, 1.01), i.e. left-aligned.
         anchor = legend.get_bbox_to_anchor().transformed(ax.transAxes.inverted())
         assert anchor.x0 == pytest.approx(0.5, abs=1e-6)

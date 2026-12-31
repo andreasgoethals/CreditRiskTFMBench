@@ -38,7 +38,7 @@ KNOWN = [
 
 def test_known_stems_are_recognised():
     bad = [s for s in KNOWN if caption_for(s)[0][0] == S_FALLBACK]
-    assert not bad, f"unrecognised stems: {bad}"
+    assert not bad, f"unrecognized stems: {bad}"
 
 
 def test_display_names_and_multitoken_metrics_parse():

@@ -22,7 +22,7 @@ Public surface
 * :func:`plot_processed_dataset_overview_slide` -- slide-wide rows/features/imbalance overview
 * :func:`plot_lgd_target_hists`    -- LGD target histograms (one per dataset)
 * :func:`plot_correlation_heatmap` -- per-dataset feature correlation heatmap
-* :func:`plot_pca_2d`              -- 2D PCA scatter coloured by target
+* :func:`plot_pca_2d`              -- 2D PCA scatter colored by target
 * :func:`save_or_show`             -- consistent figure saving
 """
 
@@ -195,7 +195,7 @@ def raw_dataset_summary_table(task: str) -> pd.DataFrame:
                 "columns_preview": ", ".join(head.columns[:6].tolist()) + ("..." if head.shape[1] > 6 else ""),
             })
         except Exception as exc:
-            logger.warning("Failed to summarise %s: %s", path.name, exc)
+            logger.warning("Failed to summarize %s: %s", path.name, exc)
     return pd.DataFrame(rows)
 
 
@@ -222,7 +222,7 @@ def processed_dataset_summary_table(task: str) -> pd.DataFrame:
                 "target_max": float(np.max(y)),
             })
         except Exception as exc:
-            logger.warning("Failed to summarise %s: %s", dataset, exc)
+            logger.warning("Failed to summarize %s: %s", dataset, exc)
     return _with_display_columns(pd.DataFrame(rows))
 
 
@@ -279,7 +279,7 @@ def lgd_target_distribution_table() -> pd.DataFrame:
                 "pct_ones": round(100 * one_rate, 2),
             })
         except Exception as exc:
-            logger.warning("Failed to summarise LGD %s: %s", path.name, exc)
+            logger.warning("Failed to summarize LGD %s: %s", path.name, exc)
     return _with_display_columns(pd.DataFrame(rows))
 
 
@@ -315,7 +315,7 @@ def save_or_show(
 ) -> Path | None:
     """Save ``fig`` to ``<out_path>.pdf`` (PDF only) AND display it inline.
 
-    Behaviour
+    Behavior
     ---------
     * **Save**: only PDF (no PNG). The extension on ``out_path`` is
       forced to ``.pdf`` so callers can pass a path with or without one.
@@ -344,7 +344,7 @@ def save_or_show(
     return pdf_path
 
 
-# PD light blue, LGD dark orange: the task colours used in every notebook.
+# PD light blue, LGD dark orange: the task colors used in every notebook.
 _TASK_COLORS = {"pd": "#2B7BBA", "lgd": "#D55E00"}
 _TASK_LABELS = {"pd": "Probability of default (PD)", "lgd": "Loss given default (LGD)"}
 _INK = "#333333"
@@ -398,7 +398,7 @@ def plot_dataset_size_bar(
     out_path: Path | None = None,
     figsize: tuple[float, float] = (7.4, 4.6),
 ) -> Path | None:
-    """Compare labelled observation counts on a logarithmic horizontal axis."""
+    """Compare labeled observation counts on a logarithmic horizontal axis."""
     df = processed_dataset_summary_table(task)
     if df.empty or "rows" not in df.columns:
         logger.warning("plot_dataset_size_bar(%s): no datasets to plot", task)
@@ -410,7 +410,7 @@ def plot_dataset_size_bar(
     ax.set_yticks(y, [_ds_name(d) for d in df["dataset"]], fontsize=10.5)
     _clean_axis(ax)
     ax.set_ylim(-.6, len(df) - .4)
-    ax.set_xlabel("Labeled rows (log scale)", fontsize=12)
+    ax.set_xlabel("Labeled observations (log scale)", fontsize=12)
     ax.set_title(f"{task.upper()} · Sample sizes by dataset", fontsize=14)
     return save_or_show(fig, out_path)
 
@@ -441,7 +441,7 @@ def plot_target_balance(
 
 
 def _lgd_means() -> dict:
-    """Mean realised LGD of each processed LGD dataset (skipping any that fail to load)."""
+    """Mean realized LGD of each processed LGD dataset (skipping any that fail to load)."""
     means = {}
     for path in list_processed_datasets("lgd"):
         try:
@@ -480,7 +480,7 @@ def plot_processed_dataset_overview_slide(
         ("Rows (log scale)", "Columns (log scale)", "Rows × columns\n(log scale)", "Percent"), strict=False,
     ):
         if col == "positive_rate":
-            # PD rows: share of defaults. LGD rows: mean realised loss.
+            # PD rows: share of defaults. LGD rows: mean realized loss.
             lgd_means = _lgd_means()
             vals = pd.Series(np.where(overview["task"].eq("pd"), overview["dataset"].map(rates),
                                       overview["dataset"].map(lgd_means)),
@@ -516,7 +516,7 @@ def plot_lgd_target_hists(
     figsize_per_panel: tuple[float, float] = (3.75, 2.05),
     bins: int = 40,
 ) -> Path | None:
-    """Grid of realised-LGD histograms, one panel per dataset.
+    """Grid of realized-LGD histograms, one panel per dataset.
 
     Bars give the share of loans in each of ``bins`` equal intervals, so panels
     with very different sizes read on the same scale. Each panel states the
@@ -576,7 +576,7 @@ def plot_lgd_target_hists(
         ax.grid(axis="y", color="#e6e6e6", lw=.6)
         ax.spines[["top", "right"]].set_visible(False)
         if idx % ncols == 0:
-            ax.set_ylabel("Loans (%)", fontsize=9.5, fontweight="normal")
+            ax.set_ylabel("Observations (%)", fontsize=9.5, fontweight="normal")
     for idx, ax in enumerate(axes.ravel()):
         # The bottom panel of each column carries the x label and ticks.
         below = idx + ncols
@@ -584,7 +584,7 @@ def plot_lgd_target_hists(
             ax.set_xlabel("Realized LGD", fontsize=9.5, fontweight="normal")
             ax.xaxis.set_tick_params(labelbottom=True)
     handles = [
-        Patch(color=C_BAR, alpha=.9, label=f"Loans per {1 / bins:g} interval"),
+        Patch(color=C_BAR, alpha=.9, label=f"Observations per {1 / bins:g} interval"),
         Line2D([0], [0], color=C_KDE, lw=1.4, label="Kernel density"),
         Line2D([0], [0], color=C_MEAN, lw=1.6, label="Mean"),
         Line2D([0], [0], color=C_MEDIAN, lw=1.4, ls=(0, (3, 2)), label="Median"),
@@ -640,7 +640,7 @@ def plot_pca_2d(
     figsize: tuple[int, int] = (7, 6),
     sample: int | None = 5000,
 ) -> Path | None:
-    """2D PCA scatter, coloured by target. Silently skips on load error."""
+    """2D PCA scatter, colored by target. Silently skips on load error."""
     from sklearn.decomposition import PCA
     from sklearn.preprocessing import StandardScaler
 

@@ -50,12 +50,12 @@ def plot_sampling_design(protocol, task, plans, *, out_dir, figsize=(8.0, 3.8)):
         ax.tick_params(which="minor", bottom=False)
         ax.set_yticks(sorted(set(repeats)))
         ax.set_ylim(0, max(repeats) + 1)
-        ax.set_xlabel("Labeled training rows (log scale)")
+        ax.set_xlabel("Labeled training observations (log scale)")
         ax.set_ylabel("Draws per training fold")
         ax.set_title(f"{task.upper()} · Nested sampling schedule")
         test = plan["panels"][0]
         report = (f"{len(plans)} datasets, {len(settings)} training sizes from {settings[0]:,} to "
-                  f"{settings[-1]:,} rows. Each of {plan['folds']} folds has a fixed test panel of {test:,} rows.")
+                  f"{settings[-1]:,} observations. Each of {plan['folds']} folds has a fixed test panel of {test:,} observations.")
     else:
         order = sorted(plans, key=lambda d: plans[d]["defaults"][0].mean())
         counts = [plans[d]["defaults"][0] for d in order]
@@ -86,7 +86,7 @@ def _compact_rows(value):
 
 
 def _axis(ax, protocol, settings, *, compact=False):
-    """Logarithmic x axis for the labelled-row sizes, which span three orders of
+    """Logarithmic x axis for the labeled-row sizes, which span three orders of
     magnitude, and a linear axis for the default rates, which do not."""
     low, high = float(settings[0]), float(settings[-1])
     if protocol == "fixed_context":
@@ -153,7 +153,7 @@ def curve_table(protocol, task, plans, scores):
     if frame is None:
         return "The planned dataset panel is incomplete."
     frame = frame.rename(columns=display_name)
-    frame.index.name = "Training rows" if protocol == "fixed_context" else "Target prevalence"
+    frame.index.name = "Training observations" if protocol == "fixed_context" else "Target prevalence"
     return frame.to_string(float_format="{:.6f}".format, na_rep="—")
 
 
@@ -233,7 +233,7 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
         "normalized": " on a common scale",
     }[view]
     fig.suptitle(f"{task.upper()} · {comparison}", fontweight="bold", fontsize=12.5)
-    xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and test sets"
+    xlabel = "Labeled training observations (log scale)" if context else "Target default rate in training and test sets"
     # Label the x axis on the axes (the middle bottom panel), not the figure, so
     # the legend below the plot never collides with it.
     used = list(axes.flat)[:len(frames)]
@@ -242,7 +242,7 @@ def plot_performance(protocol, task, plans, scores, *, out_dir, view, figsize=No
     bottom[len(bottom) // 2].set_xlabel(xlabel, fontsize=10.5)
     fig.supylabel({"relative": f"Mean {metric} (% of own peak)",
                    "normalized": f"Mean normalized {metric}"}
-                  .get(view, f"Mean held-out {metric}" if not panels else f"Held-out {metric}"), fontsize=10.5)
+                  .get(view, f"Mean {metric}"), fontsize=10.5)
     fig.legend(handles=[legend[m] for m in methods if m in legend], loc="outside lower center",
                ncol=min(5, len(legend)), frameon=False, fontsize=10)
     _save(fig, out_dir, f"{task}_{protocol}_{view}")
@@ -281,7 +281,7 @@ def plot_performance_gaps(protocol, task, plans, scores, *, out_dir, figsize=Non
         figsize=figsize or (4.9 * len(comparators) + 0.5, 4.0),
         layout="constrained",
     )
-    xlabel = "Labeled training rows (log scale)" if context else "Target default rate in training and test sets"
+    xlabel = "Labeled training observations (log scale)" if context else "Target default rate in training and test sets"
     for ax, comp in zip(axes.flat, comparators, strict=False):
         gap = _paired_gap(scores, leader, comp).reindex(settings).where(frame[[leader, comp]].notna().all(axis=1))
         ax.axhline(0.0, color="#666666", lw=0.95, ls="--", zorder=1)

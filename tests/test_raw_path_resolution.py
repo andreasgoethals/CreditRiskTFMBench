@@ -59,7 +59,7 @@ def test_raw_file_for_appends_rather_than_replaces():
     stem = Path("/somewhere/data/raw/pd/0001.gmsc")
     assert paths.raw_file_for(stem, ".csv").name == "0001.gmsc.csv"
     assert stem.with_suffix(".csv").name == "0001.csv", (
-        "pathlib's behaviour changed; the comment in raw_file_for needs revisiting")
+        "pathlib's behavior changed; the comment in raw_file_for needs revisiting")
 
 
 @pytest.mark.parametrize("dataset", ["0001.gmsc", "0012.home_credit", "0008.german"])

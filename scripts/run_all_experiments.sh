@@ -7,7 +7,7 @@
 # jobs immediately. Check pending and running jobs and result identities
 # before starting another campaign.
 #
-# Default behaviour (no arguments) -- run Experiments 1 to 3 in sequence,
+# Default behavior (no arguments) -- run Experiments 1 to 3 in sequence,
 # each waiting on the previous via SLURM ``--dependency=afterok``:
 #
 #     bash scripts/run_all_experiments.sh

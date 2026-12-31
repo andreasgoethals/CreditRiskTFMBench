@@ -2,7 +2,7 @@
 
 A cell's sweep points may now be split across many array tasks (intra-cell
 parallelism); each task writes its OWN ``<method>__shard_<id>.json`` and the
-skip-check / resubmit gap-scan / summariser read the UNION across shards.
+skip-check / resubmit gap-scan / summarizer read the UNION across shards.
 """
 from __future__ import annotations
 

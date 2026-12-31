@@ -50,11 +50,11 @@ The Friedman test uses the Iman–Davenport F approximation. A p-value below 0.0
 
 The **Efficiency frontier** shows the best observed performance within each time budget. Lower left is better. For raw AUC and R², the vertical axis shows one minus the score. In Rank mode it shows the selected mean or median rank. Performance and time have separate aggregation controls. The defaults are mean performance and median time.
 
-Choose hyperparameter optimization (HPO), training or fitting, inference, or total time. The total adds HPO, final fitting or context preparation, and test inference. A skipped tuning step contributes zero. The logarithmic axis separates zero from positive times.
+Choose HPO (hyperparameter optimization), Train/Fit, Inference or total time. Total time is the sum of these three phases. Train/Fit measures the final fit with the selected settings or, for a TFM, preparation of the labeled context. It excludes time spent tuning. Inference is the time to predict the test fold. A method without tuning has zero HPO time. The logarithmic axis separates zero from positive times.
 
 Timing comparisons require complete measurements for every fold of every dataset in the task. This rule applies before you filter datasets. A method measured on just one portfolio still appears in the performance rankings, but its time is shown as a dash.
 
-**Per 1,000 rows** divides each fold’s measured seconds by its number of test rows and multiplies by 1,000 before averaging folds. For training and tuning, this spreads the cost across the predictions made in that fold. It does not estimate runtime for 1,000 training examples.
+**Per 1,000 observations** divides each fold’s measured seconds by its number of test observations and multiplies by 1,000 before averaging folds. For HPO and Train/Fit, this spreads the cost across the predictions made in that fold. It does not estimate runtime for 1,000 training examples.
 
 Select a point to see its folds. Zoom with the wheel, pinch or +/−. After zooming in, drag or use the arrow keys to pan. **Frontier detail** zooms to the leading methods and **Fit all** resets the view. **Locate** highlights a method and **SVG** downloads the chart. With the keyboard, use Tab to reach the chart and its points, Enter to open a point and Home to reset the view.
 

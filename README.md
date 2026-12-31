@@ -38,7 +38,7 @@ Open the notebooks below in GitHub or VS Code to see the figures alongside the a
 
 | Research question | PD | LGD |
 | --- | --- | --- |
-| **1.** How do predictive performance, calibration and computation time compare? | [PD benchmark](notebooks/general/Experiment1.1-PD.ipynb) | [LGD benchmark](notebooks/general/Experiment1.4-LGD.ipynb) |
+| **1.** How do predictive performance, calibration and compute time compare? | [PD benchmark](notebooks/general/Experiment1.1-PD.ipynb) | [LGD benchmark](notebooks/general/Experiment1.4-LGD.ipynb) |
 | How consistent are the differences across datasets? | [All methods](notebooks/general/Experiment1.2-PD-Stat.ipynb) · [Family comparison](notebooks/general/Experiment1.3-PD-FamilyStat.ipynb) | [All methods](notebooks/general/Experiment1.5-LGD-Stat.ipynb) · [Family comparison](notebooks/general/Experiment1.6-LGD-FamilyStat.ipynb) |
 | **2.** How much do additional labeled observations help? | [PD learning curves](notebooks/general/Experiment2.1-PD.ipynb) | [LGD learning curves](notebooks/general/Experiment2.2-LGD.ipynb) |
 | **3.** How does default prediction change as defaults become rarer? | [Default prevalence](notebooks/general/Experiment3.ipynb) | — |
@@ -47,9 +47,9 @@ Open the notebooks below in GitHub or VS Code to see the figures alongside the a
 
 ### Reading the results
 
-Methods share the same held-out observations within each dataset and fold. For rank comparisons, we rank the five-fold means within each dataset before averaging ranks across datasets. In Experiments 2 and 3, we first average repeated samples within each fold.
+Methods share the same test observations within each dataset and fold. For rank comparisons, we rank the five-fold means within each dataset before averaging ranks across datasets. In Experiments 2 and 3, we first average repeated samples within each fold.
 
-Computation time is the median of the dataset means. It covers tuning, fitting or context setup, and prediction. Comparable timings exist for 26 PD and 23 LGD methods. TFMs ran on a GPU and the other timed methods on CPUs, so compare times across the two groups with care.
+For each fold, we add the times for three phases: hyperparameter optimization (HPO), Train/Fit and Inference. Train/Fit measures the final fit with the selected settings or, for a TFM, preparation of the labeled context. It excludes time spent tuning. Inference is the time to predict the test fold. We average the fold totals within each dataset and report the median across datasets. Comparable timings exist for 26 PD and 23 LGD methods. TFMs ran on a GPU and the other timed methods on CPUs, so compare times across the two groups with care.
 
 ## Data and reproducibility
 

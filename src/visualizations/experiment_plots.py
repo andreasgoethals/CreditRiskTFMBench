@@ -9,7 +9,7 @@ curves, the HPO-effect bars and the cost/quality scatter (see ``__all__``).
 
 A plot helper saves a PDF only when the caller passes ``out_dir`` (the
 notebooks pass an experiment-specific figure path), returning the saved path or
-``None``. Any extension is normalised to ``.pdf``. The figure is also
+``None``. Any extension is normalized to ``.pdf``. The figure is also
 rendered inline -- a PNG pushed through ``IPython.display.Image`` via
 ``rendering.display_inline`` -- then closed
 to keep memory in check across long notebook loops. Dependencies are kept
@@ -108,7 +108,7 @@ logger = logging.getLogger(__name__)
 TITLE_FS  = 16   # panel title (every figure)
 LABEL_FS  = 14   # x / y axis titles
 TICK_FS   = 12   # tick labels: method names, dataset names, numeric ticks
-LEGEND_FS = 12   # legend / colour-index entries
+LEGEND_FS = 12   # legend / color-index entries
 VALUE_FS  = 11   # numbers printed on/above bars and inside heatmap cells
 NOTE_FS   = 11   # call-out boxes + per-point (dataset) labels
 ANNOT_FS  = VALUE_FS  # backwards-compatible alias (heatmap cell numbers)
@@ -171,7 +171,7 @@ DEFAULT_RC = {
     "grid.alpha": 0.3,
 }
 
-# Well-known baselines worth labelling in an otherwise-crowded scatter (the
+# Well-known baselines worth labeling in an otherwise-crowded scatter (the
 # foundation models are always added on top of this at call time). Listed in a
 # few likely spellings so the match is robust to registry naming.
 NOTABLE_METHODS = {
@@ -181,12 +181,12 @@ NOTABLE_METHODS = {
     "NaiveBayes", "ftt", "FTTransformer", "resnet", "tabnet", "node",
 }
 
-# One colour code for every figure that names a handful of methods (learning
+# One color code for every figure that names a handful of methods (learning
 # and prevalence curves, calibration, prediction densities, Bayesian and cost
 # panels). The hue always gives the model CLASS, exactly as in the many-method
 # bar charts: foundation models blue, gradient boosting orange, deep networks
 # green, the regression baseline grey. The methods that recur across figures
-# have a fixed shade, so each keeps its colour whichever peers it appears with.
+# have a fixed shade, so each keeps its color whichever peers it appears with.
 # Other methods take the first shade of their class that is still free.
 CLASS_SHADES = {
     FOUNDATION: ("#0B3C78", "#8E44AD", "#29A3C9", "#5B7FD6", "#B39DDB"),
@@ -199,14 +199,14 @@ METHOD_SHADES = {
     "catboost": "#E69F00", "xgboost": "#B5651D", "lightgbm": "#F4C266",
     "LogReg": "#4D4D4D", "LinearRegression": "#4D4D4D",
 }
-#: Task colours: PD light blue, LGD dark orange (data exploration, overviews).
+#: Task colors: PD light blue, LGD dark orange (data exploration, overviews).
 TASK_COLORS = {"pd": "#2B7BBA", "lgd": "#D55E00"}
 
 
 def _sweep_colors(methods) -> dict:
-    """Class-coded colour per method; shades separate members of one class.
+    """Class-coded color per method; shades separate members of one class.
 
-    Methods in :data:`METHOD_SHADES` always have the same colour. The others
+    Methods in :data:`METHOD_SHADES` always have the same color. The others
     take the unused shades of their class in alphabetical order, so the result
     never depends on call order.
     """
@@ -228,7 +228,7 @@ def apply_style(rc: dict | None = None, sns_style: str = "whitegrid") -> None:
 
 
 # ---------------------------------------------------------------------------
-#  Shared styling helpers -- one colour code + one bar style everywhere
+#  Shared styling helpers -- one color code + one bar style everywhere
 # ---------------------------------------------------------------------------
 
 def _best_to_worst_colors(n: int):
@@ -244,8 +244,8 @@ def _best_to_worst_colors(n: int):
 
 
 def method_class_colors(methods) -> list:
-    """Per-bar colours keyed on MODEL CLASS (foundation / boosting / deep /
-    classical) -- the standard colour code for every many-method bar chart."""
+    """Per-bar colors keyed on MODEL CLASS (foundation / boosting / deep /
+    classical) -- the standard color code for every many-method bar chart."""
     return [_method_class_color(m) for m in methods]
 
 
@@ -259,8 +259,8 @@ def method_class_legend(ax, methods, *, loc: str | None = None,
     """Add a model-class legend covering exactly the classes present in
     ``methods``, in the canonical class order. Returns the legend (or None).
 
-    By default the legend is one horizontal row **centred above the axes**: it
-    is a colour key for the whole chart, not a data series, so it belongs
+    By default the legend is one horizontal row **centered above the axes**: it
+    is a color key for the whole chart, not a data series, so it belongs
     outside the plotting area, and centring keeps it from crowding the tall
     left-hand bars (every chart here is sorted best-first). Callers that set the
     title afterwards should pass ``pad=CLASS_LEGEND_TITLE_PAD``; this helper
@@ -517,7 +517,7 @@ def _matrix_geometry(k: int, *, n_chars: int = 4, n_rows: int | None = None,
     # Row height: square cells, but never tighter than the ROW LABELS need.
     # For a wide, few-row matrix square cells collapse the rows and the labels
     # sit on top of each other, so the pitch floor wins. Non-square cells are
-    # fine on a labelled matrix; illegible labels are not.
+    # fine on a labeled matrix; illegible labels are not.
     row_h_in = max(axes_w_in / max(k, 1), _MIN_ROW_PITCH * tick_fs / 72.0)
     # Room for the 45-degree column labels, the axis titles and the title. Being
     # GENEROUS is free: ``_save``/``_finish`` write with ``bbox_inches="tight"``,
@@ -654,7 +654,7 @@ def _method_bar(
     figsize: tuple[float, float] | None = None,
     y_floor: float | None = None,
 ) -> Path | None:
-    """Draw method estimates with the same colours and labels as the score matrices."""
+    """Draw method estimates with the same colors and labels as the score matrices."""
     names = list(series.index)
     n = len(names)
     values = series.to_numpy(dtype=float)
@@ -664,7 +664,7 @@ def _method_bar(
     if value_fmt is None:
         value_fmt = "{:.3f}" if np.max(np.abs(values)) < 10 else "{:.1f}"
     # Diagonal value labels, anchored at the bar top: easy to read, and parallel
-    # neighbours never touch even with 40 bars.
+    # neighbors never touch even with 40 bars.
     diagonal = n > 12
     for i, value in enumerate(values):
         text = value_fmt.format(value)
@@ -696,7 +696,7 @@ def _method_bar(
     ax.grid(axis="x", visible=False)
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_ylabel(ylabel, fontsize=12, fontweight="bold")
-    # Model-class legend: a horizontal strip CENTRED above the axes, with the
+    # Model-class legend: a horizontal strip CENTERED above the axes, with the
     # title padded to clear it. Inside the axes it covered the tallest bars and
     # their value labels (both on the left after the best-first sort).
     method_class_legend(ax, names, fontsize=10, handlelength=1.4, columnspacing=1.4)
@@ -1078,7 +1078,7 @@ def calibration_bias_table(
 def _obs_pred_legend(ax, *, headroom: float = 0.18):
     """Neutral observed-vs-predicted key for the ONE panel it describes.
 
-    Colour encodes the METHOD everywhere in the project, so observed vs
+    Color encodes the METHOD everywhere in the project, so observed vs
     predicted is carried by the fill (solid vs hatched) and explained in grey.
     The key is attached to the axes it applies to -- NOT to the figure -- because
     only the observed/predicted panel shows both series; a figure-level legend
@@ -1135,7 +1135,7 @@ def selected_method_calibration_summary(
     numbers are printed by :func:`calibration_summary_text` into
     ``output/All_Results.md``.
 
-    Styling follows the project conventions: one colour per METHOD (same map as
+    Styling follows the project conventions: one color per METHOD (same map as
     the decile curve and the sweep figures), observed vs predicted by
     solid/hatched fill with a single neutral key at the figure bottom,
     45-degree display names with foundation models in crimson, y grid at 0.25.
@@ -1298,8 +1298,8 @@ def selected_method_calibration_summary(
     )
     for patch, (color, is_pred) in zip(box["boxes"], specs, strict=False):
         if is_pred:
-            # Hatch takes the EDGE colour in matplotlib, so an edge in the
-            # method colour keeps "one colour = one method" true here too.
+            # Hatch takes the EDGE color in matplotlib, so an edge in the
+            # method color keeps "one color = one method" true here too.
             patch.set_facecolor("white")
             patch.set_edgecolor(color)
             patch.set_linewidth(1.4)
@@ -1406,7 +1406,7 @@ def calibration_decile_curve(
 
     Rank observations within each fold and average each bin's predicted
     and observed means over folds. Plot the mean of each coordinate
-    across datasets. One line per method in the shared sweep colours,
+    across datasets. One line per method in the shared sweep colors,
     so ten bins per method stay readable; the dashed diagonal marks perfect
     calibration.
     """
@@ -1650,7 +1650,7 @@ def per_dataset_calibration_grid(
 
     * **x** = the mean PREDICTED value inside that bin, and
     * **y** = the mean ACTUAL outcome of the same loans (for PD, the observed
-      default *rate* in the bin; for LGD, the mean realised LGD),
+      default *rate* in the bin; for LGD, the mean realized LGD),
 
     with the dot AREA proportional to the bin's share of the dataset. Binning
     is what makes a binary PD outcome plottable on a y axis: individual actuals
@@ -1744,7 +1744,7 @@ def per_dataset_calibration_grid(
         fig.suptitle(
             f"{task_name}: predicted versus actual per dataset{page_note}\n"
             f"each dot = one of {n_bins} equal-count prediction bins "
-            f"(area = share of loans); dashed = perfect calibration",
+            f"(area = share of observations); dashed = perfect calibration",
             fontsize=TITLE_FS, fontweight="bold",
         )
         # Reserve a FIXED 0.62 in for the two-line suptitle. A fraction of the
@@ -2155,8 +2155,8 @@ def performance_heatmap(
     """Methods x datasets matrix of ``metric`` (mean across folds).
 
     Rows are sorted best -> worst by the method's mean over its datasets; the
-    colour map runs red (poor) to green (good) whichever way the metric points.
-    Normalized scores use a fixed 0-1 scale and R2 a scale centred on zero.
+    color map runs red (poor) to green (good) whichever way the metric points.
+    Normalized scores use a fixed 0-1 scale and R2 a scale centered on zero.
     """
     mean_col = _resolve_mean_column(df, metric)
     pivot = _order_datasets_index(
@@ -2185,7 +2185,7 @@ def performance_heatmap(
     return _method_matrix(
         pivot, labels=labels, title=title,
         cbar_label=(f"{pm} (0 = worst, 1 = best on the dataset)" if normalized
-                    else f"Held-out {pm}"),
+                    else f"Mean {pm}"),
         stem=f"{task_name.lower()}_heatmap_{metric.lower()}", out_dir=out_dir, cmap=cmap,
         figsize=figsize, **scale)
 
@@ -2248,7 +2248,7 @@ def normalized_score_plot(scores, metric, *, task_name, out_dir):
 def normalized_dataset_dots(scores, metric, *, task_name, out_dir):
     """Every normalized dataset score per method, in the order of the mean bars.
 
-    One row per method (best mean on top). Dots are datasets, coloured by model
+    One row per method (best mean on top). Dots are datasets, colored by model
     class; the grey band spans the middle half of the datasets and the black
     diamond marks the mean that the bar chart reports. A method that lacks
     some datasets states how many it has.
@@ -2333,7 +2333,7 @@ def per_dataset_bars(
     ax.set_title(f"{task_name} per-dataset {_pretty_metric(metric)}",
                  fontsize=TITLE_FS, fontweight="bold")
     ax.legend(loc="upper right", bbox_to_anchor=(1.18, 1.0), fontsize=LEGEND_FS)
-    leg = ax.get_legend()                                  # standardise method names
+    leg = ax.get_legend()                                  # standardize method names
     if leg is not None:
         for t in leg.get_texts():
             t.set_text(_display_name(t.get_text()))
@@ -2519,7 +2519,7 @@ def _sweep_curve(
             _format_sweep_axis(inset, sweep_axis)
     pm = _pretty_metric(metric)
     ax.set_xlabel(xlabel, fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel(f"{pm} (% of own best)" if relative else f"Mean held-out {pm}",
+    ax.set_ylabel(f"{pm} (% of own best)" if relative else f"Mean {pm}",
                   fontsize=LABEL_FS, fontweight="bold")
     ax.set_title(title, fontsize=TITLE_FS, fontweight="bold",
                  pad=10)
@@ -2565,10 +2565,10 @@ def _sweep_curve_combined(
 ) -> Path | None:
     """Pooled sweep curve overlaying EVERY raw point with its moving average.
 
-    One colour per method: small transparent dots are the raw pooled sweep
+    One color per method: small transparent dots are the raw pooled sweep
     points (their transparency scales with the sweep density, so a 1 200-point
     sweep reads as a soft ribbon while a 300-point sweep keeps visible dots)
-    and a solid, slightly thinner line is the centred moving average. This view
+    and a solid, slightly thinner line is the centered moving average. This view
     intentionally has no zoom inset; the detail panel belongs to the raw curve.
     """
     from matplotlib.ticker import MaxNLocator
@@ -2584,7 +2584,7 @@ def _sweep_curve_combined(
         return None
 
     # ---- pass 1: compute every method's series ------------------------------
-    # The fixed map keeps a method's colour identical in every sweep view
+    # The fixed map keeps a method's color identical in every sweep view
     # (base / smooth / relative / per-dataset / combined).
     colors = _sweep_colors(sorted(grp["method"].unique()))
     series = []
@@ -2620,7 +2620,7 @@ def _sweep_curve_combined(
     pm = _pretty_metric(metric)
     ax.xaxis.set_major_locator(MaxNLocator(nbins=8, steps=[1, 2, 2.5, 5, 10]))
     ax.set_xlabel(xlabel, fontsize=LABEL_FS, fontweight="bold")
-    ax.set_ylabel(f"Mean held-out {pm}", fontsize=LABEL_FS, fontweight="bold")
+    ax.set_ylabel(f"Mean {pm}", fontsize=LABEL_FS, fontweight="bold")
     ax.set_title(title, fontsize=TITLE_FS, fontweight="bold", pad=10)
     best_first = sorted(series, key=lambda s: -s["final"])
     ax.legend(handles=[handles[s["method"]] for s in best_first],
@@ -2655,7 +2655,7 @@ def learning_curve(
     return _sweep_curve(
         df, sweep_axis="row_limit", metric=metric,
         title=f"{task_name} learning curve",
-        xlabel="Dataset size before splitting (rows)", figsize=figsize, out_dir=out_dir,
+        xlabel="Dataset size before splitting (observations)", figsize=figsize, out_dir=out_dir,
         relative=relative, smooth=smooth, zoom=zoom, zoom_limit=zoom_limit,
         zoom_title="Low-data range", logx=logx, smooth_window=smooth_window,
         plot_name=f"{task_name.lower()}_learning_curve_{metric.lower()}",
@@ -2672,12 +2672,12 @@ def learning_curve_moving_average_with_dots(
     out_dir: Path | None = None,
 ) -> Path | None:
     """Experiment 2 combined view: transparent raw pooled points plus a
-    centred moving-average line. The zoomed inset belongs to
+    centered moving-average line. The zoomed inset belongs to
     :func:`learning_curve` with ``zoom=True``."""
     return _sweep_curve_combined(
         df, sweep_axis="row_limit", metric=metric,
         title=f"{task_name} learning curve",
-        xlabel="Dataset size before splitting (rows)", figsize=figsize, out_dir=out_dir,
+        xlabel="Dataset size before splitting (observations)", figsize=figsize, out_dir=out_dir,
         smooth_window=smooth_window,
         plot_name=f"{task_name.lower()}_learning_curve_{metric.lower()}",
     )
@@ -2723,7 +2723,7 @@ def imbalance_curve_moving_average_with_dots(
     out_dir: Path | None = None,
 ) -> Path | None:
     """Experiment 3 combined view: transparent raw pooled points plus a
-    centred moving-average line. The zoomed inset belongs to
+    centered moving-average line. The zoomed inset belongs to
     :func:`imbalance_curve` with ``zoom=True``."""
     return _sweep_curve_combined(
         df, sweep_axis="minority_proportion", metric=metric,
@@ -2783,7 +2783,7 @@ def learning_curve_milestones(df, metric, *, task_name, out_dir):
     ax.grid(axis="y", visible=False)
     ax.margins(x=.07)
     _format_sweep_axis(ax, "row_limit")
-    ax.set_xlabel("Dataset size before splitting (rows)")
+    ax.set_xlabel("Dataset size before splitting (observations)")
     ax.set_title(f"{task_name} · When does each method reach 95% of its best {_pretty_metric(metric)}?",
                  fontweight="bold")
     handles = [
@@ -2824,7 +2824,7 @@ def prevalence_precision(df, *, out_dir):
     ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
     ax.set_ylim(bottom=0)
     ax.set_xlabel("Target default rate in the sampled dataset")
-    ax.set_ylabel("Mean held-out average precision")
+    ax.set_ylabel("Mean average precision")
     ax.set_title("PD · Average precision as defaults become rarer", fontweight="bold")
     fig.legend(*ax.get_legend_handles_labels(), loc="outside lower center", ncol=min(4, len(colours)),
                frameon=False, fontsize=11)
@@ -2868,13 +2868,13 @@ def sweep_dataset_grid(df, metric, *, sweep_axis, task_name, out_dir):
         ax.tick_params(labelsize=10)
     for ax in list(grid.flat)[len(datasets):]:
         ax.set_visible(False)
-    xlabel = "Dataset size before splitting (rows)" if sweep_axis == "row_limit" else "Target default rate"
+    xlabel = "Dataset size before splitting (observations)" if sweep_axis == "row_limit" else "Target default rate"
     for j in range(ncols):
         last = j + ((len(datasets) - 1 - j) // ncols) * ncols
         grid.flat[last].tick_params(labelbottom=True)
         if j == (ncols - 1) // 2:
             grid.flat[last].set_xlabel(xlabel, x=.5 if ncols % 2 else 1.07, fontsize=12)
-    fig.supylabel(f"Mean held-out {_pretty_metric(metric)}")
+    fig.supylabel(f"Mean {_pretty_metric(metric)}")
     fig.suptitle(f"{task_name} · {_pretty_metric(metric)} across datasets", fontweight="bold")
     fig.legend(handles=[handles[m] for m in methods], loc="outside lower center",
                ncol=min(4, len(methods)), frameon=False)
@@ -3130,9 +3130,9 @@ def compute_time_bars(
     hpo_methods: Sequence[str] | None = None,
     n_trials: int = 1,
 ) -> Path | None:
-    """Compare median recorded fit, prediction and search time per fold."""
-    phases = _timing_phases(df, [key for key in ("fit_time", "predict_time", "hpo_time") if key in df])
-    phases = phases.reindex(columns=["fit_time", "predict_time", "hpo_time"])
+    """Compare the median HPO, Train/Fit and Inference time per fold."""
+    phases = _timing_phases(df, [key for key in PHASE_ORDER if key in df])
+    phases = phases.reindex(columns=list(PHASE_ORDER))
     medians = benchmark_medians(df, phases).dropna(how="all")
     stem = f"{task_name.lower()}_bar_compute_time"
     if medians.empty:
@@ -3142,8 +3142,8 @@ def compute_time_bars(
                              layout="constrained")
     positions = np.arange(len(medians))
     for ax, key, title, color in zip(
-        axes, medians.columns, ("Fit / setup", "Test inference", "HPO search"),
-        ("#416c83", "#a85b20", "#577946"), strict=True,
+        axes, medians.columns, ("HPO", "Train/Fit", "Inference"),
+        ("#577946", "#416c83", "#a85b20"), strict=True,
     ):
         values = medians[key]
         present = values.notna()
@@ -3158,11 +3158,11 @@ def compute_time_bars(
             measured = phases.notna().any(axis=1)
             no_search = (key == "hpo_time" and "used_hpo" in df
                          and df.loc[measured, "used_hpo"].eq(False).fillna(False).all())
-            ax.text(.5, .5, "No search run" if no_search else "No measurement",
+            ax.text(.5, .5, "No HPO run" if no_search else "No measurement",
                     transform=ax.transAxes, ha="center", va="center")
             ax.set_xticks([])
     axes[0].set_yticks(positions, [_display_name(method) for method in medians.index])
-    fig.suptitle(f"{task_name} · Median fold time by stage")
+    fig.suptitle(f"{task_name} · Median compute time per fold by phase")
     return _save(fig, out_dir, stem)
 
 
@@ -3173,7 +3173,7 @@ def compute_time_boxplot(
     figsize: tuple[int, int] | None = None,
     out_dir: Path | None = None,
 ) -> Path | None:
-    """Distribution of measured fit/setup plus held-out prediction time per fold."""
+    """Distribution of the measured Train/Fit plus Inference time per fold."""
     total = _timing_phases(df)[["fit_time", "predict_time"]].sum(axis=1, min_count=2)
     work = df[["method", "dataset"]].assign(t=total).dropna()
     if work.empty:
@@ -3189,9 +3189,9 @@ def compute_time_boxplot(
         ax.set_yscale("log")
     _style_method_axis(ax, connect=True)
     unit = "s, log scale" if log_scale else "s"
-    ax.set_ylabel(f"Fit/setup + test inference ({unit})", fontsize=LABEL_FS, fontweight="bold")
+    ax.set_ylabel(f"Train/Fit + Inference ({unit})", fontsize=LABEL_FS, fontweight="bold")
     ax.set_xlabel("")
-    ax.set_title(f"{task_name} compute-time distribution (fit + predict, fastest left)",
+    ax.set_title(f"{task_name} compute-time distribution (Train/Fit + Inference, fastest left)",
                  fontsize=TITLE_FS, fontweight="bold")
     plt.tight_layout()
     return _save(fig, out_dir, f"{task_name.lower()}_box_compute_time")
@@ -3285,7 +3285,7 @@ def format_duration(seconds: float, *, space: bool = False) -> str:
 
 
 def _duration_axis(ax, axis="x", *, dense: bool = False):
-    """Log time axis labelled in milliseconds, seconds and minutes."""
+    """Log time axis labeled in milliseconds, seconds and minutes."""
     from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, NullFormatter
 
     target = ax.xaxis if axis == "x" else ax.yaxis
@@ -3408,7 +3408,7 @@ def runtime_performance_scatter(
 ) -> Path | None:
     """Predictive quality against compute on matched datasets, with the Pareto frontier.
 
-    The panels show total time per fold and prediction time per 1,000 test rows
+    The panels show total time per fold and inference time per 1,000 test observations
     when available. Times and scores are averaged over folds within a dataset,
     then summarized across datasets by median time and mean score.
     When ``normalized_scores`` is supplied, the vertical axis
@@ -3433,11 +3433,11 @@ def runtime_performance_scatter(
                       score=df[_resolve_mean_column(df, metric)]).copy()
     cost_axes = []
     if include_total:
-        cost_axes.append(("total_seconds", "Median time per fold", "Total measured time"))
+        cost_axes.append(("total_seconds", "Median time per fold", "Total time"))
     if include_inference and "seconds_per_1000" in timed:
         timed["seconds_per_1000"] = timed.seconds_per_1000.where(phases.predict_time.notna())
-        cost_axes.append(("seconds_per_1000", "Median prediction time per 1,000 test rows",
-                          "Test inference only"))
+        cost_axes.append(("seconds_per_1000", "Median inference time per 1,000 test observations",
+                          "Inference time"))
     if not cost_axes:
         return _unmeasured_time_figure(task_name, stem, out_dir)
     cols = [key for key, _, _ in cost_axes]
@@ -3621,7 +3621,7 @@ def runtime_performance_scatter(
 
     fig.suptitle(
         f"{task_name} · Normalized {pm} gap and compute time" if normalized
-        else f"{task_name} · Predictive performance and runtime",
+        else f"{task_name} · Predictive performance and compute time",
         fontsize=13.5, fontweight="bold",
     )
     present = [c for c in METHOD_CLASS_ORDER if any(_method_class(m) == c for m in y_values.index)]
@@ -3680,7 +3680,7 @@ def _place_point_labels(ax, xy, texts, *, fontsize=9, colors=None, weights=None,
     methods) are placed first so they keep adjacent spots. Candidate positions
     are rejected if their box overlaps any marker, any placed label, or a
     protected artist in ``avoid``, or leaves the axes; candidates whose leader
-    line would cross an existing leader line or label box are penalised so
+    line would cross an existing leader line or label box are penalized so
     crossing-free layouts win. Call after axis limits and scales are final.
     """
     from matplotlib.font_manager import FontProperties
@@ -3795,7 +3795,7 @@ def _declutter_labels(ax, xy, texts, *, fontsize: int = 9, color: str = "0.30", 
                         avoid=[ax.get_legend(), *avoid])
 
 
-#: Win/loss colours for head-to-head figures (colour-blind safe green / vermillion).
+#: Win/loss colors for head-to-head figures (color-blind safe green / vermillion).
 WIN_COLOR, LOSS_COLOR = "#2e9e44", "#D55E00"
 
 
@@ -3913,7 +3913,7 @@ def foundation_vs_baseline_size_trend(
         return _available_pair_scores(
             scores, metric, task_name, figsize, out_dir,
             f"{task_name.lower()}_available_size_{fnd_method}_vs_{base_method}_{metric.lower()}",
-            coordinate=sizes, xlabel="Dataset size (rows, log scale)", log_scale=True,
+            coordinate=sizes, xlabel="Dataset size (observations, log scale)", log_scale=True,
         )
 
     x = np.array([sizes[d] for d in piv.index], dtype=float)
@@ -3937,7 +3937,7 @@ def foundation_vs_baseline_size_trend(
         xs = np.linspace(lx.min(), lx.max(), 100)
         trend, = ax.plot(10 ** xs, np.polyval(coef, xs), color="#4d4d4d", lw=1.4, zorder=2,
                          label=f"Fitted slope: {coef[0]:+.2f} {'pp' if relative else 'units'} per tenfold increase")
-    _gain_axes(ax, "Dataset size (rows, log scale)", ylabel,
+    _gain_axes(ax, "Dataset size (observations, log scale)", ylabel,
                f"{task_name} · {fnd_disp} versus {base_disp} by dataset size")
     _declutter_labels(ax, [(xi, yi) for xi, yi in zip(x, y, strict=False) if np.isfinite(yi)],
                       [_ds_name(d) for d, yi in zip(piv.index, y, strict=False) if np.isfinite(yi)],
@@ -4126,7 +4126,7 @@ def foundation_vs_baseline_scatter(
 ) -> Path | None:
     """Per-dataset head-to-head: y = ``fnd_method``'s metric, x = ``base_method``'s,
     with the **y = x diagonal** (equal performance). One point per dataset, green
-    above the line (foundation model wins) and red below; labelled. Shows at a
+    above the line (foundation model wins) and red below; labeled. Shows at a
     glance on which datasets the two methods diverge most."""
     fnd_disp, base_disp = _display_name(fnd_method), _display_name(base_method)
     mean_col = _resolve_mean_column(df, metric)
@@ -4205,8 +4205,8 @@ def _summary_text(df: pd.DataFrame, *, task_name: str, metric_order, sort_by, hi
     scores = dataset_averages(df, df[list(labels_by_column)])
     table = scores.groupby(level="method").mean().rename(columns=labels_by_column)
     table = table.dropna(axis=1, how="all")   # drop metrics this task never emits
-    labels = {"fit_time": "Fit/setup (s)", "parameter_training_time": "Parameter training (s)",
-              "predict_time": "Test inference (s)", "hpo_time": "HPO search (s)"}
+    labels = {"hpo_time": "HPO (s)", "fit_time": "Train/Fit (s)", "predict_time": "Inference (s)",
+              "parameter_training_time": "Parameter training (s)"}
     phases = _timing_phases(df, [key for key in labels if key in df])
     phase_medians = benchmark_medians(df, phases) if len(phases.columns) else {}
     for key in phase_medians:
@@ -4371,7 +4371,7 @@ def calibration_summary_text(
     }).sort_values("abs_bias_mean")
 
     def _pivot(values: str) -> pd.DataFrame:
-        """Per-dataset pivot in paper order, labelled with display names."""
+        """Per-dataset pivot in paper order, labeled with display names."""
         out = _order_datasets_index(
             bias_table.pivot_table(index="dataset", columns="method",
                                    values=values, aggfunc="mean")
@@ -4554,7 +4554,7 @@ def style_method_labels(fig: plt.Figure) -> None:
 def _save(fig: plt.Figure, out_dir: Path | None, stem: str) -> Path | None:
     """Save ``fig`` to ``{out_dir}/{stem}.pdf`` AND display inline in Jupyter.
 
-    Behaviour
+    Behavior
     ---------
     * Saves a single PDF (no PNG).
     * Encodes a PNG into memory and ``IPython.display.Image``-s it so

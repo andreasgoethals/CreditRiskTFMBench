@@ -343,7 +343,7 @@ def relabel(space, version):
 
 
 def display_bundle(files, version):
-    """Build the same labelled fold data for the live Space and the paper capture."""
+    """Build the same labeled fold data for the live Space and the paper capture."""
     payload = bundle(files, version)
     relabel(payload, version)
     return payload

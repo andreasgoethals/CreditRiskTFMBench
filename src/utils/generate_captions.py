@@ -243,7 +243,7 @@ _VIEW = {"heatmap": 0, "bar_mean": 1, "box": 2, "rank_matrix": 3, "ranking": 4, 
 def _fixed_curve_caption(task, protocol, view):
     metric = "AUC" if task == "pd" else "$R^2$"
     if protocol == "fixed_context":
-        design = ("Training size varies on a logarithmic scale with test rows fixed in each fold. "
+        design = ("Training size varies on a logarithmic scale with test observations fixed in each fold. "
                   "Scores average training draws within folds and then the five folds.")
     else:
         design = ("Training and test sets retain all non-defaults as the default rate varies. "
@@ -261,9 +261,9 @@ def _fixed_curve_caption(task, protocol, view):
 
 
 def _frontier_caption(task, normalized, metric, inference):
-    timing = ("Times refer to prediction per 1,000 test rows." if inference else
-              "The upper panels use total measured time and the lower panels use prediction "
-              "time per 1,000 test rows.")
+    timing = ("Inference times are per 1,000 test observations." if inference else
+              "The upper panels use total time and the lower panels use inference "
+              "time per 1,000 test observations.")
     scale = " Scores are scaled between the worst and best methods on each dataset." if normalized else ""
     return (f"{task.upper()} efficiency by {METRIC_DISPLAY[metric]} on datasets shared by all timed methods."
             f"{scale} We average folds first, then take mean scores and median times across datasets. "
@@ -297,7 +297,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
 
     R.append((
         r"^(pd|lgd)_sweep_grid_(row_limit|minority_proportion)_(auc|r2|ap_adjusted)$",
-        lambda g: ((S_PERDS, -1, 0), f"Mean held-out {METRIC_DISPLAY[g[2]]} by "
+        lambda g: ((S_PERDS, -1, 0), f"Mean {METRIC_DISPLAY[g[2]]} by "
                    + ("dataset size before splitting (linear row scale)" if g[1] == "row_limit"
                       else "target default rate in the sampled dataset")
                    + f" for {TASK_NAME[g[0]]}. Each panel is one dataset. Endpoints show observed fold means. Dense lines average "
@@ -321,9 +321,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
     ))
     R.append((
         r"^pd_prevalence_endpoints_auc$",
-        lambda g: ((S_PERDS, -1, 1), "Change in held-out AUC from the rarest to the highest observed "
+        lambda g: ((S_PERDS, -1, 1), "Change in mean AUC from the rarest to the highest observed "
                    "default prevalence within each dataset. Positive differences indicate lower "
-                   "discrimination at the rarest prevalence. Each colour identifies one method."),
+                   "discrimination at the rarest prevalence. Each color identifies one method."),
     ))
     R.append((
         r"^(pd|lgd)_sweep_milestones_(auc|r2)$",
@@ -336,7 +336,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
     R.append((
         r"^pd_prevalence_precision$",
         lambda g: ((S_CURVE, 1, _metric_rank("ap_adjusted"), -1),
-                   "Average precision at each target default rate. Curves average the held-out fold scores within "
+                   "Average precision at each target default rate. Curves average the test fold scores within "
                    "each dataset and take the mean across datasets. The dashed line shows the mean observed default rate in the "
                    "test folds, the population reference for a ranking independent of default."),
     ))
@@ -344,9 +344,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         (r"^(pd|lgd)_fixed_context_design$", lambda g: ((S_PERDS, 2, 0),
             f"Training samples per fold for {TASK_NAME[g[0]]}. Dots mark the evaluated sample sizes. "
             f"Samples are nested within each draw. Each fold keeps the same {6000 if g[0] == 'pd' else 927:,} "
-            "test rows across sizes and methods.")),
+            "test observations across sizes and methods.")),
         (r"^pd_fixed_prevalence_design$", lambda g: ((S_PERDS, 3, 0),
-            "Held-out default counts at the lowest target prevalence (0.25%). Bars give the five-fold mean. "
+            "Test-fold default counts at the lowest target prevalence (0.25%). Bars give the five-fold mean. "
             "Labels give the count when identical across folds, or the minimum and maximum. "
             "Every non-default remains in its assigned fold.")),
         (r"^(pd|lgd)_(fixed_context|fixed_prevalence)_(average|relative|normalized|datasets|gaps)$", lambda g: (
@@ -391,7 +391,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_target_hists$",
         lambda g: (
             (S_DATA, 1, g[0]),
-            "Realized loss given default (LGD) by dataset. Bars give the share of loans in bins of width "
+            "Realized loss given default (LGD) by dataset. Bars give the share of observations in bins of width "
             "0.025, including LGD of one in the last bin. The kernel density estimate is on the same scale. "
             "Solid and dashed vertical lines mark the mean and median, respectively.",
         ),
@@ -502,7 +502,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_inference_per_1000$",
         lambda g: (
             (S_COMPUTE, 3, 0),
-            f"Prediction time for {TASK_NAME[g[0]]}. Each test batch is scaled to 1,000 rows before "
+            f"Inference time for {TASK_NAME[g[0]]}. Each test batch is scaled to 1,000 observations before "
             "averaging over five folds. Rows follow median time across datasets. Darker cells indicate "
             "longer times (s = seconds, m = minutes).",
         ),
@@ -511,8 +511,8 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_bar_compute_time$",
         lambda g: (
             (S_COMPUTE, 0, 0),
-            f"Median across datasets of the fold-averaged time for {TASK_NAME[g[0]]}. Panels show the full fit or setup call, "
-            "held-out test prediction and completed hyperparameter search on independent seconds scales. "
+            f"Median across datasets of the fold-averaged time for {TASK_NAME[g[0]]}. Panels show HPO, Train/Fit "
+            "and Inference on independent seconds scales. "
             "Only folds with native phase measurements contribute.",
         ),
     ))
@@ -521,8 +521,8 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_COMPUTE, 1, 0),
             _with_foundation_note(
-                f"Distribution of fit and prediction time in seconds per {TASK_NAME[g[0]]} evaluation fold. "
-                "Each point is one fold with both phases measured. Hyperparameter search is excluded."
+                f"Distribution of Train/Fit plus Inference time in seconds per {TASK_NAME[g[0]]} test fold. "
+                "Each point is one fold with both phases measured. HPO is excluded."
             ),
         ),
     ))
@@ -531,9 +531,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         r"^(pd|lgd)_cost_by_phase$",
         lambda g: (
             (S_COMPUTE, 0, 1),
-            f"Runtime by stage for {TASK_NAME[g[0]]}. We sum times within each fold before averaging "
-            "over folds and taking medians across datasets. The stage medians need not sum to the "
-            "median total. The label \\emph{none} indicates a skipped search.",
+            f"Compute time by phase for {TASK_NAME[g[0]]}. We sum times within each fold before averaging "
+            "over folds and taking medians across datasets. The phase medians need not sum to the "
+            "median total. The label \\emph{none} indicates that a method is not tuned.",
         ),
     ))
     R.append((
@@ -541,8 +541,8 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
         lambda g: (
             (S_COMPUTE, 0, 2),
             _with_foundation_note(
-                f"Stage shares for {TASK_NAME[g[0]]}. Each segment divides the total time spent in a "
-                "stage by the total time across all measured folds. The adjacent columns report the median "
+                f"Phase shares for {TASK_NAME[g[0]]}. Each segment divides the total time spent in a "
+                "phase by the total time across all measured folds. The adjacent columns report the median "
                 "across datasets of mean time per fold and the number of folds pooled."
             ),
         ),
@@ -559,14 +559,14 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
 
     # ---- foundation-vs-baseline head-to-head ----
     R.append((r"^pd_vehicle_context_checks$", lambda g: ((S_HEAD, 8, 0),
-        "Vehicle Loan learning curves. Each fold uses the same 1,024 held-out loans at all four "
-        "base training sizes. We compare TabPFNv2 with Real-TabPFN on the same labeled loans and "
+        "Vehicle Loan learning curves. Each fold uses the same 1,024 test observations at all four "
+        "base training sizes. We compare TabPFNv2 with Real-TabPFN on the same labeled observations and "
         "with TabPFNv2 given 96 additional labels. Panel A shows five-fold mean AUC. Panel B shows "
         "paired gains over TabPFNv2, with dots for folds and lines for means. Labels mark the mean "
-        "gains at 32 base loans.")))
+        "gains at 32 base observations.")))
     R.append((r"^pd_hmeq_audit$", lambda g: ((S_HEAD, 8, 1),
         "HMEQ test AUC across five folds. Panel A compares benchmark methods. Panel B scores the same "
-        "TabPFN-3.5 predictions on subsets of test loans. Panel C checks how boosting depends on recorded "
+        "TabPFN-3.5 predictions on subsets of test observations. Panel C checks how boosting depends on recorded "
         "values, missingness and training labels. Panel D shows the paired TabPFN refits when available. "
         "Circles show folds and diamonds show their mean.")))
     R.append((
@@ -650,7 +650,7 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             "the bin's mean predicted value against "
             + ("the observed default rate" if g[0] == "pd"
                else "the mean realized LGD")
-            + " of the same loans, with dot area proportional to the bin's share "
+            + " of the same observations, with dot area proportional to the bin's share "
             "of the dataset. Vertical distance from the dashed diagonal is the "
             "calibration error in that risk band; axis limits are shared within "
             "a row.",
@@ -665,9 +665,9 @@ def _rules() -> list[tuple[re.Pattern, Callable]]:
             + _page_suffix(f"{g[0]}_per_dataset_prediction_density", g[1])
             + ". "
             + ("Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its "
-               "own peak. Dashed lines mark observed default rates. Densities use up to 20,000 loans per outcome."
+               "own peak. Dashed lines mark observed default rates. Densities use up to 20,000 observations per outcome."
                if g[0] == "pd" else
-               "Darker shading marks higher joint density among up to 20,000 held-out loans per panel. "
+               "Darker shading marks higher joint density among up to 20,000 test observations per panel. "
                "Above the diagonal, realized losses exceed predictions."),
         ),
     ))
@@ -809,7 +809,7 @@ def _curve_caption(g) -> str:
     learning = g[1] == "learning_curve"
     sweep = "dataset size before splitting" if learning else "target default rate in the sampled dataset"
     notes = [f"{METRIC_DISPLAY[g[2]]} versus {sweep} for {TASK_NAME[g[0]]}. "
-             "Curves average scores over evaluation folds within datasets, then take the mean across datasets."]
+             "Curves average scores over test folds within datasets, then take the mean across datasets."]
     if g[3]:
         notes.append("Each mean score is a percentage of that method's largest positive mean in the sweep (100%). Negative scores retain their sign.")
     smooth_variant = _smooth_variant(g[4])
@@ -962,9 +962,9 @@ def _paper_caption_block(figure) -> str:
 
 def _paper_section(directory: Path, stems: list[str], dry_run: bool) -> list[str]:
     """One block per numbered figure, even if it is composed of multiple panels."""
-    from src.utils.paper_figures import DIAGNOSTICS, FIGURES
+    from src.utils.paper_figures import DIAGNOSTICS, FIGURES, RESPONSES
 
-    figures = DIAGNOSTICS if directory.name == "Benchmark_diagnostics" else FIGURES
+    figures = {"Benchmark_diagnostics": DIAGNOSTICS, "Response_letter": RESPONSES}.get(directory.name, FIGURES)
     available = set(stems)
     out = [f"### Paper · {directory.name}\n"]
     entries = []
@@ -1045,7 +1045,7 @@ def generate_captions(
                 rel = nb_dir.relative_to(grouped_root)
                 if rel.parts[:2] == ("general", "Experiment0"):
                     continue
-                if rel.parts[:2] == ("paper", "Benchmark_diagnostics"):
+                if rel.parts[:2] in {("paper", "Benchmark_diagnostics"), ("paper", "Response_letter")}:
                     # Keep the local caption manifest current, outside the manuscript index.
                     if not dry_run:
                         _paper_section(nb_dir, _ordered_stems(nb_dir), dry_run=False)

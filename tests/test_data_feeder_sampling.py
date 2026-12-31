@@ -9,7 +9,7 @@ keeping a PREFIX of a single fixed-seed permutation of the minority indices.
 
 These tests pin that contract: nesting, monotonicity, correct achieved
 proportion, determinism, and the no-op edge cases. They import only the static
-mask helper's behaviour via the class, so they do not need TALENT installed.
+mask helper's behavior via the class, so they do not need TALENT installed.
 """
 
 from __future__ import annotations

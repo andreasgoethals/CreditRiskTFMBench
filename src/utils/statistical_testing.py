@@ -996,7 +996,7 @@ def _adjusted_p_heatmap(ax, apv_table, methods, procedure, alpha, title,
     if not ax.texts:
         return
 
-    # Fit the type to the final tiles, after the colour bar and method names take their space.
+    # Fit the type to the final tiles, after the color bar and method names take their space.
     cell_w, cell_h = ax.get_position().size * fig.get_size_inches() * 72 / len(methods)
     luminance = relative_luminance(ax.collections[0].get_facecolors()).reshape(p.shape)
     glyphs = TextToPath()
@@ -1062,10 +1062,10 @@ def plot_percent_of_max_bars(
     t = percent_of_max(matrix, higher_is_better=higher_is_better)
     nm = _pretty_metric(metric_name)
     n = len(t)
-    # Same look as the experiment bar plots: best-first (top), bars coloured by
+    # Same look as the experiment bar plots: best-first (top), bars colored by
     # MODEL CLASS + black border (the percentage is printed on every bar, so a
     # value gradient would be redundant). Data reversed for barh so index[0]
-    # sits on top; colours reversed with it to stay aligned.
+    # sits on top; colors reversed with it to stay aligned.
     colors = method_class_colors(t.index)[::-1]
     fig, ax = plt.subplots(figsize=_hbar_figsize(n))
     ax.set_axisbelow(True)
@@ -1082,7 +1082,7 @@ def plot_percent_of_max_bars(
     for y, v in enumerate(t["PctOfMax_%"][::-1]):
         ax.text(v + 0.4, y, f"{v:.1f}", va="center", fontsize=VALUE_FS,
                 fontweight="bold", color="0.15")
-    method_class_legend(ax, t.index)      # centred strip above; bar colour = model class
+    method_class_legend(ax, t.index)      # centered strip above; bar color = model class
     fig.tight_layout()
     return _finish(fig, out_path)
 
@@ -1112,11 +1112,11 @@ def plot_pama_bars(
         return None
     fm = set(foundation_methods or [])
     n = len(t)
-    # Same look as the experiment bar plots: best-first (top), bars coloured by
+    # Same look as the experiment bar plots: best-first (top), bars colored by
     # MODEL CLASS + black border (the percentage is printed on every bar, so a
     # value gradient would be redundant ink). Foundation models are ALSO flagged
     # by their crimson NAME, as in every other figure. Data is reversed for barh
-    # so index[0] sits on top; colours reversed with it to stay aligned.
+    # so index[0] sits on top; colors reversed with it to stay aligned.
     colors = method_class_colors(t.index)[::-1]
     fig, ax = plt.subplots(figsize=figsize or _hbar_figsize(n))
     ax.set_axisbelow(True)
@@ -1140,7 +1140,7 @@ def plot_pama_bars(
     ax.tick_params(labelsize=TICK_FS)
     # Foundation-model names in the shared crimson, like every other figure.
     _color_foundation_ticks(ax, axis="y")
-    method_class_legend(ax, t.index)      # centred strip above; bar colour = model class
+    method_class_legend(ax, t.index)      # centered strip above; bar color = model class
     if fm:
         group_wins = math.fsum(full.loc[full.index.isin(fm), "wins"])
         # Leave space for the badge if one long bar fills the bottom row.
@@ -1172,7 +1172,7 @@ def plot_win_percentage_matrix(
     compact: bool = False,
     out_path: Path | None = None,
 ):
-    """Show whole-number strict win percentages on a fixed 0–100 colour scale."""
+    """Show whole-number strict win percentages on a fixed 0–100 color scale."""
     import seaborn as sns
 
     order = average_ranks(matrix, higher_is_better=higher_is_better).index

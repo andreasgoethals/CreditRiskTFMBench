@@ -39,7 +39,7 @@ the train context to be KV-cached (``use_cache``). Scoring the split in
 row-chunks and concatenating therefore reproduces the single-pass result.
 ``src/utils/verify_inference_chunking.py`` checks that empirically.
 
-DEFAULT IS UNCHANGED BEHAVIOUR
+DEFAULT IS UNCHANGED BEHAVIOR
 ------------------------------
 One pass, exactly as before, so every split that already fits reproduces
 bit-identically. Chunking engages only when
@@ -90,7 +90,7 @@ def is_cuda_oom(exc: BaseException) -> bool:
     """True iff ``exc`` is a CUDA out-of-memory error.
 
     torch >= 2.5 raises ``torch.OutOfMemoryError``; older builds raise a plain
-    ``RuntimeError``. Both are recognised.
+    ``RuntimeError``. Both are recognized.
     """
     try:
         import torch
@@ -170,7 +170,7 @@ class ChunkedInference:
         n = len(X)
         width = int(getattr(X, "shape", (n, 0))[1] or 0)
         requested = self._chunk_size
-        # An explicit request is honoured verbatim, bounded only by the split.
+        # An explicit request is honored verbatim, bounded only by the split.
         # _MIN_PREDICT_CHUNK is the floor of the OOM ladder below, NOT a minimum
         # on what the caller may ask for -- clamping here would silently ignore a
         # small chunk size on a small split, which is exactly the setup

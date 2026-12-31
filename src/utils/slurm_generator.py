@@ -158,7 +158,7 @@ def pack_work_items(
     its OWN array task -- one dataset per GPU, each with the full walltime. This
     is what you want for an expensive in-context method (e.g. TabFM) whose
     per-dataset cost is hard to estimate: isolate each dataset so a slow one
-    can't drag the others past the wall. Honoured on a best-effort basis -- if
+    can't drag the others past the wall. Honored on a best-effort basis -- if
     ``max_slots`` is too small to give every cell its own slot, the leftover
     cells pack into the least-loaded slots.
 
@@ -203,7 +203,7 @@ def pack_work_items(
     counts = [0] * n_slots
     for gi in sorted(range(len(group_list)), key=lambda j: group_est[j], reverse=True):
         # Prefer slots still under the per-slot cell cap; if every slot is at the
-        # cap (max_slots too small to honour it), fall back to the least loaded.
+        # cap (max_slots too small to honor it), fall back to the least loaded.
         candidates = [j for j in range(n_slots) if cap_cells is None or counts[j] < cap_cells]
         if not candidates:
             candidates = list(range(n_slots))
@@ -712,7 +712,7 @@ def generate_scripts_for_experiment(
     # Optional per-slot cell cap -> finer parallelism than time-packing alone.
     # e.g. TABPFN_MAX_CELLS_PER_SLOT=1 runs one (dataset, method) cell per array
     # task (one dataset per GPU), so a slow dataset can't drag others past the
-    # wall. Unset = pure time-packing (unchanged default behaviour).
+    # wall. Unset = pure time-packing (unchanged default behavior).
     if max_cells_per_slot is None:
         _mcps_env = os.environ.get("TABPFN_MAX_CELLS_PER_SLOT")
         max_cells_per_slot = int(_mcps_env) if _mcps_env else None
@@ -882,7 +882,7 @@ def _replicate_small_data(by_partition: dict, *, log) -> bool:
 
     Every replica array runs the same points; each point is skipped at RUN
     time when its result already exists, so whichever queue starts first does
-    the work and the others skip through. To minimise duplicate compute the
+    the work and the others skip through. To minimize duplicate compute the
     replicas traverse the work in different orders (rotation + reversal), so
     queues eat the list from different ends and meet in the middle. Races on
     the same point are harmless: result writes are atomic, a lost packed

@@ -26,7 +26,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`lgd_target_hists.pdf`**
 ```latex
-\caption{Realized loss given default (LGD) by dataset. Bars give the share of loans in bins of width 0.025, including LGD of one in the last bin. The kernel density estimate is on the same scale. Solid and dashed vertical lines mark the mean and median, respectively.}
+\caption{Realized loss given default (LGD) by dataset. Bars give the share of observations in bins of width 0.025, including LGD of one in the last bin. The kernel density estimate is on the same scale. Solid and dashed vertical lines mark the mean and median, respectively.}
 \label{fig:general-data-exploration-lgd-target-hists}
 ```
 
@@ -100,31 +100,31 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`pd_cost_by_phase.pdf`**
 ```latex
-\caption{Runtime by stage for probability of default (PD). We sum times within each fold before averaging over folds and taking medians across datasets. The stage medians need not sum to the median total. The label \emph{none} indicates a skipped search.}
+\caption{Compute time by phase for probability of default (PD). We sum times within each fold before averaging over folds and taking medians across datasets. The phase medians need not sum to the median total. The label \emph{none} indicates that a method is not tuned.}
 \label{fig:general-experiment1-1-pd-pd-cost-by-phase}
 ```
 
 **`pd_cost_composition.pdf`**
 ```latex
-\caption{Stage shares for probability of default (PD). Each segment divides the total time spent in a stage by the total time across all measured folds. The adjacent columns report the median across datasets of mean time per fold and the number of folds pooled. Red method labels identify tabular foundation models (TFMs).}
+\caption{Phase shares for probability of default (PD). Each segment divides the total time spent in a phase by the total time across all measured folds. The adjacent columns report the median across datasets of mean time per fold and the number of folds pooled. Red method labels identify tabular foundation models (TFMs).}
 \label{fig:general-experiment1-1-pd-pd-cost-composition}
 ```
 
 **`pd_inference_per_1000.pdf`**
 ```latex
-\caption{Prediction time for probability of default (PD). Each test batch is scaled to 1,000 rows before averaging over five folds. Rows follow median time across datasets. Darker cells indicate longer times (s = seconds, m = minutes).}
+\caption{Inference time for probability of default (PD). Each test batch is scaled to 1,000 observations before averaging over five folds. Rows follow median time across datasets. Darker cells indicate longer times (s = seconds, m = minutes).}
 \label{fig:general-experiment1-1-pd-pd-inference-per-1000}
 ```
 
 **`pd_cost_quality_auc.pdf`**
 ```latex
-\caption{PD efficiency by \(\mathrm{AUC}\) on datasets shared by all timed methods. We average folds first, then take mean scores and median times across datasets. The upper panels use total measured time and the lower panels use prediction time per 1,000 test rows. Outlined methods form the frontier. The right panels enlarge the dashed regions.}
+\caption{PD efficiency by \(\mathrm{AUC}\) on datasets shared by all timed methods. We average folds first, then take mean scores and median times across datasets. The upper panels use total time and the lower panels use inference time per 1,000 test observations. Outlined methods form the frontier. The right panels enlarge the dashed regions.}
 \label{fig:general-experiment1-1-pd-pd-cost-quality-auc}
 ```
 
 **`pd_cost_quality_normalized_auc.pdf`**
 ```latex
-\caption{PD efficiency by \(\mathrm{AUC}\) on datasets shared by all timed methods. Scores are scaled between the worst and best methods on each dataset. We average folds first, then take mean scores and median times across datasets. The upper panels use total measured time and the lower panels use prediction time per 1,000 test rows. Outlined methods form the frontier. The right panels enlarge the dashed regions.}
+\caption{PD efficiency by \(\mathrm{AUC}\) on datasets shared by all timed methods. Scores are scaled between the worst and best methods on each dataset. We average folds first, then take mean scores and median times across datasets. The upper panels use total time and the lower panels use inference time per 1,000 test observations. Outlined methods form the frontier. The right panels enlarge the dashed regions.}
 \label{fig:general-experiment1-1-pd-pd-cost-quality-normalized-auc}
 ```
 
@@ -160,13 +160,13 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`pd_vehicle_context_checks.pdf`**
 ```latex
-\caption{Vehicle Loan learning curves. Each fold uses the same 1,024 held-out loans at all four base training sizes. We compare TabPFNv2 with Real-TabPFN on the same labeled loans and with TabPFNv2 given 96 additional labels. Panel A shows five-fold mean AUC. Panel B shows paired gains over TabPFNv2, with dots for folds and lines for means. Labels mark the mean gains at 32 base loans.}
+\caption{Vehicle Loan learning curves. Each fold uses the same 1,024 test observations at all four base training sizes. We compare TabPFNv2 with Real-TabPFN on the same labeled observations and with TabPFNv2 given 96 additional labels. Panel A shows five-fold mean AUC. Panel B shows paired gains over TabPFNv2, with dots for folds and lines for means. Labels mark the mean gains at 32 base observations.}
 \label{fig:general-experiment1-1-pd-pd-vehicle-context-checks}
 ```
 
 **`pd_hmeq_audit.pdf`**
 ```latex
-\caption{HMEQ test AUC across five folds. Panel A compares benchmark methods. Panel B scores the same TabPFN-3.5 predictions on subsets of test loans. Panel C checks how boosting depends on recorded values, missingness and training labels. Panel D shows the paired TabPFN refits when available. Circles show folds and diamonds show their mean.}
+\caption{HMEQ test AUC across five folds. Panel A compares benchmark methods. Panel B scores the same TabPFN-3.5 predictions on subsets of test observations. Panel C checks how boosting depends on recorded values, missingness and training labels. Panel D shows the paired TabPFN refits when available. Circles show folds and diamonds show their mean.}
 \label{fig:general-experiment1-1-pd-pd-hmeq-audit}
 ```
 
@@ -178,25 +178,25 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`pd_per_dataset_prediction_density_p1.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 4. Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its own peak. Dashed lines mark observed default rates. Densities use up to 20,000 loans per outcome.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 4. Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its own peak. Dashed lines mark observed default rates. Densities use up to 20,000 observations per outcome.}
 \label{fig:general-experiment1-1-pd-pd-per-dataset-prediction-density-p1}
 ```
 
 **`pd_per_dataset_prediction_density_p2.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 4. Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its own peak. Dashed lines mark observed default rates. Densities use up to 20,000 loans per outcome.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 4. Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its own peak. Dashed lines mark observed default rates. Densities use up to 20,000 observations per outcome.}
 \label{fig:general-experiment1-1-pd-pd-per-dataset-prediction-density-p2}
 ```
 
 **`pd_per_dataset_prediction_density_p3.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 3 of 4. Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its own peak. Dashed lines mark observed default rates. Densities use up to 20,000 loans per outcome.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 3 of 4. Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its own peak. Dashed lines mark observed default rates. Densities use up to 20,000 observations per outcome.}
 \label{fig:general-experiment1-1-pd-pd-per-dataset-prediction-density-p3}
 ```
 
 **`pd_per_dataset_prediction_density_p4.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 4 of 4. Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its own peak. Dashed lines mark observed default rates. Densities use up to 20,000 loans per outcome.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 4 of 4. Out-of-fold default probabilities are grouped by outcome. Each ridge is scaled to its own peak. Dashed lines mark observed default rates. Densities use up to 20,000 observations per outcome.}
 \label{fig:general-experiment1-1-pd-pd-per-dataset-prediction-density-p4}
 ```
 
@@ -358,31 +358,31 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`lgd_cost_by_phase.pdf`**
 ```latex
-\caption{Runtime by stage for loss given default (LGD). We sum times within each fold before averaging over folds and taking medians across datasets. The stage medians need not sum to the median total. The label \emph{none} indicates a skipped search.}
+\caption{Compute time by phase for loss given default (LGD). We sum times within each fold before averaging over folds and taking medians across datasets. The phase medians need not sum to the median total. The label \emph{none} indicates that a method is not tuned.}
 \label{fig:general-experiment1-4-lgd-lgd-cost-by-phase}
 ```
 
 **`lgd_cost_composition.pdf`**
 ```latex
-\caption{Stage shares for loss given default (LGD). Each segment divides the total time spent in a stage by the total time across all measured folds. The adjacent columns report the median across datasets of mean time per fold and the number of folds pooled. Red method labels identify tabular foundation models (TFMs).}
+\caption{Phase shares for loss given default (LGD). Each segment divides the total time spent in a phase by the total time across all measured folds. The adjacent columns report the median across datasets of mean time per fold and the number of folds pooled. Red method labels identify tabular foundation models (TFMs).}
 \label{fig:general-experiment1-4-lgd-lgd-cost-composition}
 ```
 
 **`lgd_inference_per_1000.pdf`**
 ```latex
-\caption{Prediction time for loss given default (LGD). Each test batch is scaled to 1,000 rows before averaging over five folds. Rows follow median time across datasets. Darker cells indicate longer times (s = seconds, m = minutes).}
+\caption{Inference time for loss given default (LGD). Each test batch is scaled to 1,000 observations before averaging over five folds. Rows follow median time across datasets. Darker cells indicate longer times (s = seconds, m = minutes).}
 \label{fig:general-experiment1-4-lgd-lgd-inference-per-1000}
 ```
 
 **`lgd_cost_quality_r2.pdf`**
 ```latex
-\caption{LGD efficiency by \(R^2\) on datasets shared by all timed methods. We average folds first, then take mean scores and median times across datasets. The upper panels use total measured time and the lower panels use prediction time per 1,000 test rows. Outlined methods form the frontier. The right panels enlarge the dashed regions.}
+\caption{LGD efficiency by \(R^2\) on datasets shared by all timed methods. We average folds first, then take mean scores and median times across datasets. The upper panels use total time and the lower panels use inference time per 1,000 test observations. Outlined methods form the frontier. The right panels enlarge the dashed regions.}
 \label{fig:general-experiment1-4-lgd-lgd-cost-quality-r2}
 ```
 
 **`lgd_cost_quality_normalized_r2.pdf`**
 ```latex
-\caption{LGD efficiency by \(R^2\) on datasets shared by all timed methods. Scores are scaled between the worst and best methods on each dataset. We average folds first, then take mean scores and median times across datasets. The upper panels use total measured time and the lower panels use prediction time per 1,000 test rows. Outlined methods form the frontier. The right panels enlarge the dashed regions.}
+\caption{LGD efficiency by \(R^2\) on datasets shared by all timed methods. Scores are scaled between the worst and best methods on each dataset. We average folds first, then take mean scores and median times across datasets. The upper panels use total time and the lower panels use inference time per 1,000 test observations. Outlined methods form the frontier. The right panels enlarge the dashed regions.}
 \label{fig:general-experiment1-4-lgd-lgd-cost-quality-normalized-r2}
 ```
 
@@ -418,13 +418,13 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`lgd_per_dataset_prediction_density_p1.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 2. Darker shading marks higher joint density among up to 20,000 held-out loans per panel. Above the diagonal, realized losses exceed predictions.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 1 of 2. Darker shading marks higher joint density among up to 20,000 test observations per panel. Above the diagonal, realized losses exceed predictions.}
 \label{fig:general-experiment1-4-lgd-lgd-per-dataset-prediction-density-p1}
 ```
 
 **`lgd_per_dataset_prediction_density_p2.pdf`**
 ```latex
-\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 2. Darker shading marks higher joint density among up to 20,000 held-out loans per panel. Above the diagonal, realized losses exceed predictions.}
+\caption{Prediction density per dataset (rows) and compared method (columns), page 2 of 2. Darker shading marks higher joint density among up to 20,000 test observations per panel. Above the diagonal, realized losses exceed predictions.}
 \label{fig:general-experiment1-4-lgd-lgd-per-dataset-prediction-density-p2}
 ```
 
@@ -538,37 +538,37 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`pd_fixed_context_design.pdf`**
 ```latex
-\caption{Training samples per fold for probability of default (PD). Dots mark the evaluated sample sizes. Samples are nested within each draw. Each fold keeps the same 6,000 test rows across sizes and methods.}
+\caption{Training samples per fold for probability of default (PD). Dots mark the evaluated sample sizes. Samples are nested within each draw. Each fold keeps the same 6,000 test observations across sizes and methods.}
 \label{fig:general-experiment2-1-pd-pd-fixed-context-design}
 ```
 
 **`pd_fixed_context_average.pdf`**
 ```latex
-\caption{PD performance by AUC. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. Each dataset has equal weight.}
+\caption{PD performance by AUC. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. Each dataset has equal weight.}
 \label{fig:general-experiment2-1-pd-pd-fixed-context-average}
 ```
 
 **`pd_fixed_context_relative.pdf`**
 ```latex
-\caption{PD performance by AUC. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. Each method's mean is expressed as a percentage of its own peak over the full grid.}
+\caption{PD performance by AUC. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. Each method's mean is expressed as a percentage of its own peak over the full grid.}
 \label{fig:general-experiment2-1-pd-pd-fixed-context-relative}
 ```
 
 **`pd_fixed_context_normalized.pdf`**
 ```latex
-\caption{PD performance by AUC. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. Before averaging across datasets, we scale each dataset from its worst score (0) to its best (1) across all methods and settings.}
+\caption{PD performance by AUC. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. Before averaging across datasets, we scale each dataset from its worst score (0) to its best (1) across all methods and settings.}
 \label{fig:general-experiment2-1-pd-pd-fixed-context-normalized}
 ```
 
 **`pd_fixed_context_datasets.pdf`**
 ```latex
-\caption{PD performance by AUC. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. Vertical scales vary by dataset.}
+\caption{PD performance by AUC. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. Vertical scales vary by dataset.}
 \label{fig:general-experiment2-1-pd-pd-fixed-context-datasets}
 ```
 
 **`pd_fixed_context_gaps.pdf`**
 ```latex
-\caption{PD performance by AUC. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. We subtract each baseline score from the leading TFM's score on the same dataset before averaging across datasets. Positive differences favor the TFM.}
+\caption{PD performance by AUC. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. We subtract each baseline score from the leading TFM's score on the same dataset before averaging across datasets. Positive differences favor the TFM.}
 \label{fig:general-experiment2-1-pd-pd-fixed-context-gaps}
 ```
 
@@ -576,37 +576,37 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`lgd_fixed_context_design.pdf`**
 ```latex
-\caption{Training samples per fold for loss given default (LGD). Dots mark the evaluated sample sizes. Samples are nested within each draw. Each fold keeps the same 927 test rows across sizes and methods.}
+\caption{Training samples per fold for loss given default (LGD). Dots mark the evaluated sample sizes. Samples are nested within each draw. Each fold keeps the same 927 test observations across sizes and methods.}
 \label{fig:general-experiment2-2-lgd-lgd-fixed-context-design}
 ```
 
 **`lgd_fixed_context_average.pdf`**
 ```latex
-\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. Each dataset has equal weight.}
+\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. Each dataset has equal weight.}
 \label{fig:general-experiment2-2-lgd-lgd-fixed-context-average}
 ```
 
 **`lgd_fixed_context_relative.pdf`**
 ```latex
-\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. Each method's mean is expressed as a percentage of its own peak over the full grid.}
+\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. Each method's mean is expressed as a percentage of its own peak over the full grid.}
 \label{fig:general-experiment2-2-lgd-lgd-fixed-context-relative}
 ```
 
 **`lgd_fixed_context_normalized.pdf`**
 ```latex
-\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. Before averaging across datasets, we scale each dataset from its worst score (0) to its best (1) across all methods and settings.}
+\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. Before averaging across datasets, we scale each dataset from its worst score (0) to its best (1) across all methods and settings.}
 \label{fig:general-experiment2-2-lgd-lgd-fixed-context-normalized}
 ```
 
 **`lgd_fixed_context_datasets.pdf`**
 ```latex
-\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. Vertical scales vary by dataset.}
+\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. Vertical scales vary by dataset.}
 \label{fig:general-experiment2-2-lgd-lgd-fixed-context-datasets}
 ```
 
 **`lgd_fixed_context_gaps.pdf`**
 ```latex
-\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test rows fixed in each fold. Scores average training draws within folds and then the five folds. We subtract each baseline score from the leading TFM's score on the same dataset before averaging across datasets. Positive differences favor the TFM.}
+\caption{LGD performance by $R^2$. Training size varies on a logarithmic scale with test observations fixed in each fold. Scores average training draws within folds and then the five folds. We subtract each baseline score from the leading TFM's score on the same dataset before averaging across datasets. Positive differences favor the TFM.}
 \label{fig:general-experiment2-2-lgd-lgd-fixed-context-gaps}
 ```
 
@@ -614,7 +614,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 
 **`pd_fixed_prevalence_design.pdf`**
 ```latex
-\caption{Held-out default counts at the lowest target prevalence (0.25\%). Bars give the five-fold mean. Labels give the count when identical across folds, or the minimum and maximum. Every non-default remains in its assigned fold.}
+\caption{Test-fold default counts at the lowest target prevalence (0.25\%). Bars give the five-fold mean. Labels give the count when identical across folds, or the minimum and maximum. Every non-default remains in its assigned fold.}
 \label{fig:general-experiment3-pd-fixed-prevalence-design}
 ```
 
@@ -683,7 +683,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `lgd_target_hists.pdf`
 
 ```latex
-\caption{Realized LGD in seven portfolios. Bars show the share of loans in bins of width 0.025. The last bin includes losses of 100\%. The kernel density estimate uses the same scale. Solid and dashed vertical lines mark the mean and median.}
+\caption{Realized LGD in seven portfolios. Bars show the share of observations in bins of width 0.025. The last bin includes losses of 100\%. The kernel density estimate uses the same scale. Solid and dashed vertical lines mark the mean and median.}
 \label{fig:paper-1}
 ```
 
@@ -731,7 +731,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_pama_min2wins.pdf`
 
 ```latex
-\caption{Share of first places by AUC across 70 held-out PD folds (PAMA). Tied leaders split one win equally. Parentheses give credited wins. The red box includes TFMs below the two-win display threshold.}
+\caption{Share of first places by AUC across 70 PD test folds (PAMA). Tied leaders split one win equally. Parentheses give credited wins. The red box includes TFMs below the two-win display threshold.}
 \label{fig:paper-5}
 ```
 
@@ -740,7 +740,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `lgd_pama_min2wins.pdf`
 
 ```latex
-\caption{Share of first places by $R^2$ across 35 held-out LGD folds (PAMA). Tied leaders split one win equally. Parentheses give credited wins. The red box includes TFMs below the two-win display threshold.}
+\caption{Share of first places by $R^2$ across 35 LGD test folds (PAMA). Tied leaders split one win equally. Parentheses give credited wins. The red box includes TFMs below the two-win display threshold.}
 \label{fig:paper-6}
 ```
 
@@ -917,7 +917,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_per_dataset_prediction_density_p1.pdf`
 
 ```latex
-\caption{Out-of-fold default probabilities for Bank Loan Status, Cobranded, German Credit and GMSC. Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. Dashed lines mark observed default rates.}
+\caption{Out-of-fold default probabilities for Bank Loan Status, Cobranded, German Credit and GMSC. Each ridge is scaled to its own peak and uses up to 20,000 observations per outcome. Dashed lines mark observed default rates.}
 \label{fig:paper-s16}
 ```
 
@@ -926,7 +926,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_per_dataset_prediction_density_p2.pdf`
 
 ```latex
-\caption{Out-of-fold default probabilities for HackerEarth, HMEQ, Home Credit and LendingClub. Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. Dashed lines mark observed default rates.}
+\caption{Out-of-fold default probabilities for HackerEarth, HMEQ, Home Credit and LendingClub. Each ridge is scaled to its own peak and uses up to 20,000 observations per outcome. Dashed lines mark observed default rates.}
 \label{fig:paper-s17}
 ```
 
@@ -935,7 +935,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_per_dataset_prediction_density_p3.pdf`
 
 ```latex
-\caption{Out-of-fold default probabilities for Loan Default Prediction, MicroFinance, Myhom and Taiwan Credit Card. Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. Dashed lines mark observed default rates.}
+\caption{Out-of-fold default probabilities for Loan Default Prediction, MicroFinance, Myhom and Taiwan Credit Card. Each ridge is scaled to its own peak and uses up to 20,000 observations per outcome. Dashed lines mark observed default rates.}
 \label{fig:paper-s18}
 ```
 
@@ -944,7 +944,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_per_dataset_prediction_density_p4.pdf`
 
 ```latex
-\caption{Out-of-fold default probabilities for Thomas and Vehicle Loan. Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. Dashed lines mark observed default rates.}
+\caption{Out-of-fold default probabilities for Thomas and Vehicle Loan. Each ridge is scaled to its own peak and uses up to 20,000 observations per outcome. Dashed lines mark observed default rates.}
 \label{fig:paper-s19}
 ```
 
@@ -953,7 +953,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `lgd_per_dataset_prediction_density_p1.pdf`
 
 ```latex
-\caption{Out-of-fold predictions for the four largest LGD datasets. Shading shows the joint density of predicted and realized losses, estimated from up to 20,000 loans per panel. Above the diagonal, realized losses exceed predictions.}
+\caption{Out-of-fold predictions for the four largest LGD datasets. Shading shows the joint density of predicted and realized losses, estimated from up to 20,000 observations per panel. Above the diagonal, realized losses exceed predictions.}
 \label{fig:paper-s20}
 ```
 
@@ -971,7 +971,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_cost_by_phase.pdf`
 
 ```latex
-\caption{PD runtime by stage. Bars show medians across datasets of five-fold means. Totals are computed within folds, so the stage medians need not sum to the median total.}
+\caption{PD compute time by phase. Bars show medians across datasets of five-fold means. Totals are computed within folds, so the phase medians need not sum to the median total.}
 \label{fig:paper-s22}
 ```
 
@@ -980,7 +980,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `lgd_cost_by_phase.pdf`
 
 ```latex
-\caption{LGD runtime by stage. Bars show medians across datasets of five-fold means. Totals are computed within folds, so the stage medians need not sum to the median total.}
+\caption{LGD compute time by phase. Bars show medians across datasets of five-fold means. Totals are computed within folds, so the phase medians need not sum to the median total.}
 \label{fig:paper-s23}
 ```
 
@@ -989,7 +989,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_inference_per_1000.pdf`
 
 ```latex
-\caption{Prediction time by method and PD dataset. Each cell averages five test batch times after scaling each to 1,000 rows. Rows follow increasing median time across datasets. Darker cells indicate longer times.}
+\caption{Inference time by method and PD dataset. Each cell averages five test batch times after scaling each to 1,000 observations. Rows follow increasing median time across datasets. Darker cells indicate longer times.}
 \label{fig:paper-s24}
 ```
 
@@ -998,7 +998,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `lgd_inference_per_1000.pdf`
 
 ```latex
-\caption{Prediction time by method and LGD dataset. Each cell averages five test batch times after scaling each to 1,000 rows. Rows follow increasing median time across datasets. Darker cells indicate longer times.}
+\caption{Inference time by method and LGD dataset. Each cell averages five test batch times after scaling each to 1,000 observations. Rows follow increasing median time across datasets. Darker cells indicate longer times.}
 \label{fig:paper-s25}
 ```
 
@@ -1008,7 +1008,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `lgd_cost_quality_r2_inference.pdf`
 
 ```latex
-\caption{Prediction-time frontiers for PD (top) and LGD (bottom). We scale each test batch to 1,000 rows and average over folds. Across datasets we take the median time and mean score. Outlined methods are Pareto efficient. The right panels enlarge the dashed regions.}
+\caption{Inference-time frontiers for PD (top) and LGD (bottom). We scale each test batch to 1,000 observations and average over folds. Across datasets we take the median time and mean score. Outlined methods are Pareto efficient. The right panels enlarge the dashed regions.}
 \label{fig:paper-s26}
 ```
 
@@ -1019,7 +1019,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_fixed_context_average.pdf`
 
 ```latex
-\caption{PD learning curves across nine datasets. Each fold uses the same 6,000 test rows at all training sizes. We average AUC over training draws within each fold, then over five folds and finally over datasets.}
+\caption{PD learning curves across nine datasets. Each fold uses the same 6,000 test observations at all training sizes. We average AUC over training draws within each fold, then over five folds and finally over datasets.}
 \label{fig:paper-11}
 ```
 
@@ -1028,17 +1028,17 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `lgd_fixed_context_average.pdf`
 
 ```latex
-\caption{LGD learning curves across four datasets. Each fold uses the same 927 test rows at all training sizes. We average $R^2$ over training draws within each fold, then over five folds and finally over datasets.}
+\caption{LGD learning curves across four datasets. Each fold uses the same 927 test observations at all training sizes. We average $R^2$ over training draws within each fold, then over five folds and finally over datasets.}
 \label{fig:paper-12}
 ```
 
 #### Figure S27
 
-- `pd_fixed_context_design.pdf` — PD (9 datasets, 6,000 test rows per fold)
-- `lgd_fixed_context_design.pdf` — LGD (4 datasets, 927 test rows per fold)
+- `pd_fixed_context_design.pdf` — PD (9 datasets, 6,000 test observations per fold)
+- `lgd_fixed_context_design.pdf` — LGD (4 datasets, 927 test observations per fold)
 
 ```latex
-\caption{Training draws per fold in Experiment 2. Dots mark the evaluated sample sizes. Within a fold and draw, smaller samples are nested in larger ones. All methods use the same rows.}
+\caption{Training draws per fold in Experiment 2. Dots mark the evaluated sample sizes. Within a fold and draw, smaller samples are nested in larger ones. All methods use the same observations.}
 \label{fig:paper-s27}
 ```
 
@@ -1067,7 +1067,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_fixed_context_datasets.pdf`
 
 ```latex
-\caption{Learning curves for nine PD datasets. Each point averages AUC over training draws within each fold and then over five folds. Test rows stay fixed within each fold. Vertical scales vary by dataset.}
+\caption{Learning curves for nine PD datasets. Each point averages AUC over training draws within each fold and then over five folds. Test observations stay fixed within each fold. Vertical scales vary by dataset.}
 \label{fig:paper-s30}
 ```
 
@@ -1076,7 +1076,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `lgd_fixed_context_datasets.pdf`
 
 ```latex
-\caption{Learning curves for four LGD datasets. Each point averages $R^2$ over training draws within each fold and then over five folds. Test rows stay fixed within each fold. Vertical scales vary by dataset.}
+\caption{Learning curves for four LGD datasets. Each point averages $R^2$ over training draws within each fold and then over five folds. Test observations stay fixed within each fold. Vertical scales vary by dataset.}
 \label{fig:paper-s31}
 ```
 
@@ -1096,7 +1096,7 @@ Each general plot has its own caption. In the paper, panels share one caption pe
 - `pd_fixed_prevalence_gaps.pdf`
 
 ```latex
-\caption{Mean paired AUC gains of Causilo 1.5 across six datasets. Each difference uses the same training and test rows for both methods at a given default rate. Positive values favor Causilo 1.5.}
+\caption{Mean paired AUC gains of Causilo 1.5 across six datasets. Each difference uses the same training and test observations for both methods at a given default rate. Positive values favor Causilo 1.5.}
 \label{fig:paper-s32}
 ```
 

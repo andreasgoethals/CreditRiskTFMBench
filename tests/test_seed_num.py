@@ -9,7 +9,7 @@ this repo reads) carry just the LAST repeat. On the cluster that cost 15x the
 GPU hours for a number that was thrown away, and it is what pushed TabFM's
 largest dataset past a 25 h wall-clock limit.
 
-These tests pin the behaviour at both ends of the chain: the YAML configs and
+These tests pin the behavior at both ends of the chain: the YAML configs and
 ``_build_talent_args``. If the ``overrides.setdefault("seed_num", ...)`` line
 in ``_build_talent_args`` ever disappears, ``test_talent_default_is_still_15``
 documents what comes back and the other tests fail loudly.

@@ -62,10 +62,10 @@ def display_name(method) -> str:
 
 
 # ---------------------------------------------------------------------------
-#  Method CLASSES -- the bar colour code for every many-method figure
+#  Method CLASSES -- the bar color code for every many-method figure
 # ---------------------------------------------------------------------------
-# Bar charts that show ~30 methods used to be coloured by a green->red value
-# gradient, which duplicated information already printed on each bar. Colouring
+# Bar charts that show ~30 methods used to be colored by a green->red value
+# gradient, which duplicated information already printed on each bar. Coloring
 # by MODEL CLASS instead makes the family structure readable at a glance ("do
 # the foundation models cluster at the top?"), which is the actual question
 # those figures answer. Foundation models keep their crimson NAME on the tick
@@ -77,10 +77,10 @@ BOOSTING = "Gradient boosting"
 DEEP = "Deep tabular"
 CLASSICAL = "Classical ML"
 
-#: Class ORDER for legends (most to least "modern"); also the colour order.
+#: Class ORDER for legends (most to least "modern"); also the color order.
 METHOD_CLASS_ORDER = (FOUNDATION, BOOSTING, DEEP, CLASSICAL)
 
-#: Okabe-Ito-derived, colour-blind-safe, and deliberately distinct from both
+#: Okabe-Ito-derived, color-blind-safe, and deliberately distinct from both
 #: the crimson foundation-name highlight and the observed/predicted blues.
 METHOD_CLASS_COLORS: dict[str, str] = {
     FOUNDATION: "#0072B2",   # blue
@@ -129,7 +129,7 @@ def method_class(method) -> str:
 
 
 def method_class_color(method) -> str:
-    """Bar colour for ``method``, by model class."""
+    """Bar color for ``method``, by model class."""
     return METHOD_CLASS_COLORS[method_class(method)]
 
 

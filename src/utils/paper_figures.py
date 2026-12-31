@@ -22,7 +22,7 @@ class PaperFigure:
 FIGURES = (
     PaperFigure(
         "1", ("lgd_target_hists",),
-        "Realized LGD in seven portfolios. Bars show the share of loans in bins of width 0.025. "
+        "Realized LGD in seven portfolios. Bars show the share of observations in bins of width 0.025. "
         r"The last bin includes losses of 100\%. The kernel density estimate uses the same scale. "
         "Solid and dashed vertical lines mark the mean and median.",
     ),
@@ -45,13 +45,13 @@ FIGURES = (
     ),
     PaperFigure(
         "5", ("pd_pama_min2wins",),
-        "Share of first places by AUC across 70 held-out PD folds (PAMA). Tied leaders split one "
+        "Share of first places by AUC across 70 PD test folds (PAMA). Tied leaders split one "
         "win equally. Parentheses give credited wins. The red box includes TFMs below the two-win "
         "display threshold.",
     ),
     PaperFigure(
         "6", ("lgd_pama_min2wins",),
-        "Share of first places by $R^2$ across 35 held-out LGD folds (PAMA). Tied leaders split "
+        "Share of first places by $R^2$ across 35 LGD test folds (PAMA). Tied leaders split "
         "one win equally. Parentheses give credited wins. The red box includes TFMs below the "
         "two-win display threshold.",
     ),
@@ -83,13 +83,13 @@ FIGURES = (
     ),
     PaperFigure(
         "11", ("pd_fixed_context_average",),
-        "PD learning curves across nine datasets. Each fold uses the same 6,000 test rows at all training "
+        "PD learning curves across nine datasets. Each fold uses the same 6,000 test observations at all training "
         "sizes. We average AUC over training draws within each fold, then over five folds and finally "
         "over datasets.",
     ),
     PaperFigure(
         "12", ("lgd_fixed_context_average",),
-        "LGD learning curves across four datasets. Each fold uses the same 927 test rows at all training "
+        "LGD learning curves across four datasets. Each fold uses the same 927 test observations at all training "
         "sizes. We average $R^2$ over training draws within each fold, then over five folds and finally "
         "over datasets.",
     ),
@@ -192,31 +192,31 @@ FIGURES = (
     PaperFigure(
         "S16", ("pd_per_dataset_prediction_density_p1",),
         "Out-of-fold default probabilities for Bank Loan Status, Cobranded, German Credit and "
-        "GMSC. Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. "
+        "GMSC. Each ridge is scaled to its own peak and uses up to 20,000 observations per outcome. "
         "Dashed lines mark observed default rates.",
     ),
     PaperFigure(
         "S17", ("pd_per_dataset_prediction_density_p2",),
         "Out-of-fold default probabilities for HackerEarth, HMEQ, Home Credit and LendingClub. "
-        "Each ridge is scaled to its own peak and uses up to 20,000 loans per outcome. Dashed "
+        "Each ridge is scaled to its own peak and uses up to 20,000 observations per outcome. Dashed "
         "lines mark observed default rates.",
     ),
     PaperFigure(
         "S18", ("pd_per_dataset_prediction_density_p3",),
         "Out-of-fold default probabilities for Loan Default Prediction, MicroFinance, Myhom and "
-        "Taiwan Credit Card. Each ridge is scaled to its own peak and uses up to 20,000 loans per "
+        "Taiwan Credit Card. Each ridge is scaled to its own peak and uses up to 20,000 observations per "
         "outcome. Dashed lines mark observed default rates.",
     ),
     PaperFigure(
         "S19", ("pd_per_dataset_prediction_density_p4",),
         "Out-of-fold default probabilities for Thomas and Vehicle Loan. Each ridge is scaled to "
-        "its own peak and uses up to 20,000 loans per outcome. Dashed lines mark observed default "
+        "its own peak and uses up to 20,000 observations per outcome. Dashed lines mark observed default "
         "rates.",
     ),
     PaperFigure(
         "S20", ("lgd_per_dataset_prediction_density_p1",),
         "Out-of-fold predictions for the four largest LGD datasets. Shading shows the joint "
-        "density of predicted and realized losses, estimated from up to 20,000 loans per panel. "
+        "density of predicted and realized losses, estimated from up to 20,000 observations per panel. "
         "Above the diagonal, realized losses exceed predictions.",
     ),
     PaperFigure(
@@ -227,39 +227,39 @@ FIGURES = (
     ),
     PaperFigure(
         "S22", ("pd_cost_by_phase",),
-        "PD runtime by stage. Bars show medians across datasets of five-fold means. Totals are "
-        "computed within folds, so the stage medians need not sum to the median total.",
+        "PD compute time by phase. Bars show medians across datasets of five-fold means. Totals are "
+        "computed within folds, so the phase medians need not sum to the median total.",
     ),
     PaperFigure(
         "S23", ("lgd_cost_by_phase",),
-        "LGD runtime by stage. Bars show medians across datasets of five-fold means. Totals are "
-        "computed within folds, so the stage medians need not sum to the median total.",
+        "LGD compute time by phase. Bars show medians across datasets of five-fold means. Totals are "
+        "computed within folds, so the phase medians need not sum to the median total.",
     ),
     PaperFigure(
         "S24", ("pd_inference_per_1000",),
-        "Prediction time by method and PD dataset. Each cell averages five test batch times after scaling "
-        "each to 1,000 rows. Rows follow increasing median time across datasets. Darker cells indicate "
+        "Inference time by method and PD dataset. Each cell averages five test batch times after scaling "
+        "each to 1,000 observations. Rows follow increasing median time across datasets. Darker cells indicate "
         "longer times.",
     ),
     PaperFigure(
         "S25", ("lgd_inference_per_1000",),
-        "Prediction time by method and LGD dataset. Each cell averages five test batch times after "
-        "scaling each to 1,000 rows. Rows follow increasing median time across datasets. Darker cells "
+        "Inference time by method and LGD dataset. Each cell averages five test batch times after "
+        "scaling each to 1,000 observations. Rows follow increasing median time across datasets. Darker cells "
         "indicate longer times.",
     ),
     PaperFigure(
         "S26", ("pd_cost_quality_auc_inference", "lgd_cost_quality_r2_inference"),
-        "Prediction-time frontiers for PD (top) and LGD (bottom). We scale each test batch to 1,000 rows "
+        "Inference-time frontiers for PD (top) and LGD (bottom). We scale each test batch to 1,000 observations "
         "and average over folds. Across datasets we take the median time and mean score. Outlined methods "
         "are Pareto efficient. The right panels enlarge the dashed regions.",
     ),
     PaperFigure(
         "S27", ("pd_fixed_context_design", "lgd_fixed_context_design"),
         "Training draws per fold in Experiment 2. Dots mark the evaluated sample sizes. Within a fold and "
-        "draw, smaller samples are nested in larger ones. All methods use the same rows.",
+        "draw, smaller samples are nested in larger ones. All methods use the same observations.",
         (
-            "PD (9 datasets, 6,000 test rows per fold)",
-            "LGD (4 datasets, 927 test rows per fold)",
+            "PD (9 datasets, 6,000 test observations per fold)",
+            "LGD (4 datasets, 927 test observations per fold)",
         ),
     ),
     PaperFigure(
@@ -278,19 +278,19 @@ FIGURES = (
     PaperFigure(
         "S30", ("pd_fixed_context_datasets",),
         "Learning curves for nine PD datasets. Each point averages AUC over training draws within each "
-        "fold and then over five folds. Test rows stay fixed within each fold. Vertical scales vary by "
+        "fold and then over five folds. Test observations stay fixed within each fold. Vertical scales vary by "
         "dataset.",
     ),
     PaperFigure(
         "S31", ("lgd_fixed_context_datasets",),
         "Learning curves for four LGD datasets. Each point averages $R^2$ over training draws within each "
-        "fold and then over five folds. Test rows stay fixed within each fold. Vertical scales vary by "
+        "fold and then over five folds. Test observations stay fixed within each fold. Vertical scales vary by "
         "dataset.",
     ),
     PaperFigure(
         "S32", ("pd_fixed_prevalence_gaps",),
         "Mean paired AUC gains of Causilo 1.5 across six datasets. Each difference uses the same training "
-        "and test rows for both methods at a given default rate. Positive values favor Causilo 1.5.",
+        "and test observations for both methods at a given default rate. Positive values favor Causilo 1.5.",
     ),
     PaperFigure(
         "S33", ("pd_fixed_prevalence_relative",),
@@ -323,15 +323,15 @@ DIAGNOSTICS = (
     ),
     PaperFigure(
         "R2", ("mitra_versions",),
-        "Improvement from Mitra to Mitra-v2 on the same portfolios. Each dot shows the five-fold mean "
-        "score of Mitra-v2 minus that of Mitra on one dataset. The panels use different scales for AUC "
+        "Improvement from Mitra v1 to Mitra-v2 on the same portfolios. Each dot shows the five-fold mean "
+        "score of Mitra-v2 minus that of Mitra v1 on one dataset. The panels use different scales for AUC "
         "and $R^2$.",
     ),
     PaperFigure(
         "R3", ("timing",),
-        "Predictive performance and computation time for selected PD and LGD methods. Total time "
-        "includes tuning where applicable, fitting or context setup, and prediction. We scale batch "
-        "prediction time to 1,000 observations. After averaging the five folds per dataset, we report "
+        "Predictive performance and compute time for selected PD and LGD methods. Total time "
+        "adds up HPO, Train/Fit, and Inference. We scale "
+        "inference time to 1,000 observations. After averaging the five folds per dataset, we report "
         "mean scores and median times across datasets. Both time axes are logarithmic. TFMs ran on an "
         "NVIDIA H100 GPU and conventional methods on Intel Xeon Sapphire Rapids CPUs.",
     ),
@@ -359,7 +359,7 @@ DIAGNOSTICS = (
     ),
     PaperFigure(
         "R7", ("negative_r2",),
-        "Why $R^2$ can be negative for a held-out portfolio. Each dot shows AutoInt's sum of squared "
+        "Why $R^2$ can be negative on a test fold. Each dot shows AutoInt's sum of squared "
         f"errors on one test fold of {display_name('LGD6')} as a percentage of the sum obtained by predicting the "
         "test-fold mean. At 100\\% the two sums are equal and $R^2$ equals zero. Points to the right "
         "give negative $R^2$.",
@@ -367,7 +367,7 @@ DIAGNOSTICS = (
     PaperFigure(
         "R8", ("hmeq_checks",),
         "HMEQ test AUC on the same five folds. Panel A uses a narrow scale. We rescore fixed TabPFN-3.5 "
-        "predictions on subsets of loans and refit TabPFN-3 with and without debt-to-income. Panel B "
+        "predictions on subsets of observations and refit TabPFN-3 with and without debt-to-income. Panel B "
         "shows the controls on a wider scale. Dots mark means. On the two shuffled rows, capped lines "
         "span the five fold scores. The vertical line at 0.5 marks chance.",
     ),
@@ -380,12 +380,36 @@ DIAGNOSTICS = (
     ),
     PaperFigure(
         "R10", ("label_counts",),
-        "Labeled training rows and held-out test rows per fold in the revised small-sample experiment. "
-        "Each tick on the logarithmic scale marks a training size. Test rows stay fixed within each "
+        "Labeled training and test observations per fold in the revised small-sample experiment. "
+        "Each tick on the logarithmic scale marks a training size. Test observations stay fixed within each "
         "fold. The lower panel reports the number of training samples drawn per fold at each size.",
     ),
 )
-BY_PANEL = {name: figure for figure in (*FIGURES, *DIAGNOSTICS) for name in figure.panels}
+# New figures of the response letter, drawn by notebooks/paper/Response_letter.ipynb.
+# Figures R1 and R2 repeat Figures 9, 10 and S26.
+RESPONSES = (
+    PaperFigure(
+        "R3", ("response_portfolio_bias",),
+        "Portfolio bias on the revised benchmark. Each dot is one portfolio (mean of five folds). "
+        "An asterisk marks the two TFMs highlighted in the original submission.",
+    ),
+    PaperFigure(
+        "R4", ("response_checkpoint_gain",),
+        "AUC gain from continued pretraining on real data, by PD dataset (five-fold means). Only "
+        "Vehicle Loan appears in the documented pretraining data of Real-TabPFN.",
+    ),
+    PaperFigure(
+        "R5", ("response_exposure_curves",),
+        "Test for a head start on Vehicle Loan. Lines show means over five folds and shaded areas the "
+        "range across folds. The dashed line shows what TabPFNv2 gains from 100 extra labeled observations.",
+    ),
+    PaperFigure(
+        "R6", ("response_paired_gains",),
+        "Gain over tuned CatBoost on each dataset (five-fold means) for the leader in the revision and "
+        "for TabPFN-3. Values above zero favor the TFM.",
+    ),
+)
+BY_PANEL = {name: figure for figure in (*FIGURES, *DIAGNOSTICS, *RESPONSES) for name in figure.panels}
 
 
 def panel_caption(stem: str) -> str:

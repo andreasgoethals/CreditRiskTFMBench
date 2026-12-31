@@ -2,11 +2,11 @@
 
 What the shards are
 -------------------
-Experiment 2/3 parallelise a single ``(dataset, method)`` cell's sweep points
+Experiment 2/3 parallelize a single ``(dataset, method)`` cell's sweep points
 across MANY SLURM array tasks (so e.g. HackerEarth's class-imbalance sweep is
 not run serially). Each task writes its OWN
 ``<method>__shard_<jobid>_<task>.json`` -- it is the sole writer of that file,
-so no locks are needed. The summariser and the resubmit gap-scan read the
+so no locks are needed. The summarizer and the resubmit gap-scan read the
 **union** across a cell's shards, so the results are already complete and
 correct. The only downside is cosmetic: the shards accumulate as many small
 files (one per task per resubmission).
